@@ -34,6 +34,8 @@ function ItemFields({ item, result }: { item: EditableItem; result: Parameters<t
   const hasCurrent = item.variantId !== null && !clearedVariant && !picked;
   const effectiveVariant = picked?.variantId ?? (hasCurrent ? item.variantId : null);
   const isWishlist = item.status === "WISHLIST";
+  // DB chỉ cho đổi SL khi dòng chưa mua (Wishlist / Đã chốt / Hết hàng).
+  const qtyLocked = !["WISHLIST", "CONFIRMED", "OUT_OF_STOCK"].includes(item.status);
 
   return (
     <>
@@ -82,8 +84,22 @@ function ItemFields({ item, result }: { item: EditableItem; result: Parameters<t
         <Checkbox name="confirm" defaultChecked label="Chuyển sang “Đã chốt” sau khi lưu" />
       ) : null}
 
-      <Field label="Số lượng" required error={fieldError(result, "qty")}>
-        <Input name="qty" type="number" inputMode="numeric" min={1} step={1} defaultValue={item.qty} className="text-right tabular-nums" />
+      <Field
+        label="Số lượng"
+        required
+        hint={qtyLocked ? "Dòng đã mua: không đổi được số lượng." : undefined}
+        error={fieldError(result, "qty")}
+      >
+        <Input
+          name="qty"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          defaultValue={item.qty}
+          readOnly={qtyLocked}
+          className="text-right tabular-nums"
+        />
       </Field>
       <Field label="Ghi chú" error={fieldError(result, "note")}>
         <Textarea name="note" rows={2} defaultValue={item.note ?? ""} />

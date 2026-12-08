@@ -1546,6 +1546,7 @@ export type Database = {
           carrier_id: string | null;
           chargeable_weight_kg: number | null;
           code: string;
+          created_at: string;
           expected_revenue_vnd: number | null;
           gross_profit_vnd: number | null;
           line_count: number | null;
@@ -1553,6 +1554,7 @@ export type Database = {
           name: string | null;
           needs_review_count: number | null;
           revenue_vnd: number | null;
+          ship_date: string | null;
           shipping_actual_vnd: number | null;
           shipping_calculated_vnd: number | null;
           status: string;
@@ -2058,6 +2060,7 @@ export type Database = {
           deposit_pct: number;
           deposit_received_vnd: number | null;
           deposit_required_vnd: number | null;
+          deposit_shortfall_vnd: number | null;
           id: string;
           line_count: number | null;
           needs_review_count: number | null;
@@ -2087,6 +2090,9 @@ export type Database = {
     };
     Functions: {
       _insert_order_items: { Args: { p_items: Json; p_order_id: string }; Returns: number };
+      _order_is_fully_paid: { Args: { p_order_id: string }; Returns: boolean };
+      _refresh_order_status: { Args: { p_order_id: string }; Returns: undefined };
+      _trusted_write: { Args: Record<PropertyKey, never>; Returns: boolean };
       add_order_items: { Args: { p_items: Json; p_order_id: string }; Returns: number };
       admin_list_users: {
         Args: Record<PropertyKey, never>;
