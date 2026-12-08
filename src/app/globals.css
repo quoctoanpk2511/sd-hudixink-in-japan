@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+/*
+ * Design system Hudixink — washi / sumi / ai-iro / shu.
+ * Mọi màu dùng qua token; không viết mã màu cứng trong component.
+ * Tương phản (WCAG AA): ink/paper 16:1, ink-muted/paper 6.3:1, primary-fg/primary 11:1,
+ * shu-fg/shu 5.7:1, matcha-ink/matcha-soft 6:1, yamabuki-ink/yamabuki-soft 5.6:1.
+ */
+@theme {
+  /* Giấy washi & mực sumi */
+  --color-paper: #f6f3ec;
+  --color-card: #fffdf8;
+  --color-surface: #efeae0;
+  --color-ink: #1c1b19;
+  --color-ink-muted: #5e594f;
+  --color-line: #e2dbcd;
+  --color-line-strong: #cfc6b3;
+
+  /* Ai-iro (chàm) — màu chính */
+  --color-primary: #1f3a5f;
+  --color-primary-hover: #162c49;
+  --color-primary-soft: #e7edf4;
+  --color-primary-fg: #ffffff;
+  --color-sidebar: #14243b;
+  --color-sidebar-hover: #1c3150;
+  --color-sidebar-ink: #e4e9f1;
+  --color-sidebar-muted: #9fb0c7;
+
+  /* Shu (son đỏ) — con dấu hanko, dùng tiết chế */
+  --color-shu: #b8392a;
+  --color-shu-hover: #9d2e20;
+  --color-shu-soft: #f7e6e2;
+  --color-shu-ink: #8f2a1d;
+  --color-shu-fg: #ffffff;
+
+  /* Trạng thái */
+  --color-matcha: #5b7f3a;
+  --color-matcha-soft: #e8efdf;
+  --color-matcha-ink: #3f5b26;
+  --color-yamabuki: #c8901f;
+  --color-yamabuki-soft: #f8edd3;
+  --color-yamabuki-ink: #7a5510;
+  --color-danger: var(--color-shu);
+  --color-danger-soft: var(--color-shu-soft);
+  --color-info: var(--color-primary);
+  --color-info-soft: var(--color-primary-soft);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  --shadow-card: 0 1px 2px rgb(28 27 25 / 0.04);
+  --shadow-pop: 0 8px 24px rgb(20 36 59 / 0.12), 0 1px 2px rgb(20 36 59 / 0.06);
+
+  --ease-out-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@theme inline {
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-noto-serif), "Noto Serif", Georgia, serif;
+  --font-jp: var(--font-noto-serif-jp), "Noto Serif JP", "Yu Mincho", serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    min-height: 100dvh;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-serif);
+    letter-spacing: -0.005em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+  ::selection {
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fade-up { animation: fade-up 0.4s var(--ease-out-soft) both; }
+.animate-sheet-up { animation: sheet-up 0.28s var(--ease-out-soft) both; }
+.animate-fade-in { animation: fade-in 0.2s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
