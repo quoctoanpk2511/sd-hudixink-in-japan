@@ -100,7 +100,7 @@
   },
 
   "realtime": {
-    "enabled": true,
+    "enabled": false, // chưa dùng — bật lại khi cần đẩy dữ liệu realtime
     // Bind realtime via either IPv4 or IPv6. (default: IPv4)
     // "ip_version": "IPv6",
     // The maximum length in bytes of HTTP request headers. (default: 4096)
@@ -450,7 +450,7 @@
   },
 
   "edge_runtime": {
-    "enabled": true,
+    "enabled": false, // chưa dùng Edge Functions
     // Supported request policies: `oneshot`, `per_worker`.
     // `per_worker` (default) — enables hot reload during local development.
     // `oneshot` — fallback mode if hot reload causes issues (e.g. in large repos or with symlinks).
@@ -466,7 +466,7 @@
   },
 
   "analytics": {
-    "enabled": true,
+    "enabled": false, // tắt cho nhẹ máy (kéo theo vector); log vẫn xem bằng `docker logs`
     "port": 54327,
     // Configure one of the supported backends: `postgres`, `bigquery`.
     "backend": "postgres"
