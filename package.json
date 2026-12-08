@@ -17,7 +17,9 @@
     "db:check": "node scripts/db-check.mjs",
     "db:types": "supabase gen types typescript --local > src/lib/supabase/database.types.ts",
     "user:create": "node --env-file=.env.local scripts/create-user.ts",
-    "format": "prettier --write ."
+    "user:create:prod": "node --env-file=.env.production.local scripts/create-user.ts",
+    "format": "prettier --write .",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run db:check && npm run build"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

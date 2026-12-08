@@ -10,7 +10,7 @@ App chạy responsive trên điện thoại, máy tính bảng và máy tính.
 
 ## Bài toán
 
-Hiện tại đơn hàng và giá được quản lý bằng Excel (xem [report-batch-1.xlsx](report-batch-1.xlsx), báo cáo Đợt 1). Cách làm này có các vấn đề sau:
+Hiện tại đơn hàng và giá được quản lý bằng Excel (xem [report-batch-1.xlsx](data/private/report-batch-1.xlsx), báo cáo Đợt 1, chỉ có ở máy local). Cách làm này có các vấn đề sau:
 
 - Khách đặt bằng tên tự do ("Mascara Majorlica", "KCN elixir"), nên phải đối chiếu tay với bảng giá và dễ nhầm biến thể (màu 99 hay 999, Curel 150ml hay 300ml).
 - Giá vốn mua bằng JPY phải quy đổi tay; cước và đóng gói phải phân bổ tay cho từng món.
@@ -105,6 +105,16 @@ Tạo tài khoản thật (public sign-up đã tắt). Cần `SUPABASE_SECRET_KE
 npm run user:create -- --email ban@example.com --name "Họ tên" --role admin_jp --region JP
 ```
 
+Tài khoản trên Supabase cloud (production): điền `.env.production.local` rồi chạy `npm run user:create:prod -- ...`.
+
+### File môi trường (đều nằm trong `.gitignore`, không commit)
+
+| File | Dùng khi | Trỏ tới |
+|---|---|---|
+| `.env.example` | Mẫu, **được** commit, không chứa key | — |
+| `.env.local` | `npm run dev`, `npm run user:create` | Supabase local (`npx supabase status`) |
+| `.env.production.local` | `npm run build` / `start`, `npm run user:create:prod` (ưu tiên hơn `.env.local`) | Supabase cloud |
+
 Không đưa `SUPABASE_SECRET_KEY` hoặc `.env*` lên Git hay trình duyệt.
 
 ### Lệnh npm
@@ -176,7 +186,7 @@ Definition of done cho mọi thay đổi: `lint`, `typecheck`, `test`, `build` �
 ├── .github/workflows/ci.yml        # CI: lint, typecheck, test, build, db:check
 ├── docs/PLAN.md                    # Kế hoạch, mô hình dữ liệu, quyết định đã chốt
 ├── CLAUDE.md                       # Quy ước dự án cho Claude Code
-├── report-batch-1.xlsx             # Báo cáo Đợt 1 (dữ liệu tham chiếu)
+├── data/private/                   # Dữ liệu thật (report-batch-1.xlsx…), không commit
 └── package.json
 ```
 

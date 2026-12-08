@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# dữ liệu kinh doanh thật (Excel gốc, file xuất) — không commit
+/data/private/

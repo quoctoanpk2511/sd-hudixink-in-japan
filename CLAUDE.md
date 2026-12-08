@@ -23,12 +23,17 @@ npm run typecheck
 npm test             # vitest run
 npm run build
 npm run db:check     # chạy toàn bộ migration + seed trên PGlite (không cần Docker)
+npm run verify       # lint + typecheck + test + db:check + build — bắt buộc xanh trước khi commit
 npx supabase start   # stack local (cần Docker Desktop)
 npx supabase db reset
 npm run db:types     # sinh src/lib/supabase/database.types.ts (cần supabase start)
 ```
 
-**Definition of done** cho mọi thay đổi: `lint`, `typecheck`, `test`, `build` đều xanh; thay đổi SQL thì thêm `db:check`.
+**Definition of done** cho mọi thay đổi: `npm run verify` xanh (lint, typecheck, test, db:check, build).
+- Mỗi tính năng / sửa lỗi phải kèm test: logic TS → Vitest; SQL/RLS → kịch bản trong `scripts/db-check.mjs`.
+- Sau mỗi phần việc hoàn chỉnh và `verify` xanh: tự commit và push lên nhánh **`develop`** (không cần hỏi). Không commit nếu còn test đỏ. Không push lên `master`.
+
+**File môi trường** (không commit): `.env.local` (dev, Supabase local), `.env.production.local` (Supabase cloud). Chỉ `.env.example` được commit. Dữ liệu thật (Excel) để trong `data/private/` (gitignored).
 
 ## Cấu trúc
 
