@@ -574,7 +574,7 @@ async function phase1Checks(db, as, rejects) {
   check("giá gợi ý dòng D (khách Y, lãi 10%) = 420.000", N(byId[D]?.suggested_unit_price_vnd) === 420000);
   check("snapshot người bán + ngày mua", byId[A]?.vendor_id === vendor && byId[A]?.purchase_date !== null);
   check("ref_cost_jpy của biến thể = giá mua gần nhất (¥2.000)",
-    N(await val(USERS.jp, "select ref_cost_jpy from public.product_variants where id = $1", [prod.P1])) === 2000);
+    N(await val(USERS.jp, "select public.variant_ref_cost($1)", [prod.P1])) === 2000);
 
   const po2 = await purchase(USERS.jp, [{ order_item_id: E, unit_cost_jpy: 2100 }]);
   check("admin_vn không huỷ được phiếu mua",
@@ -1147,6 +1147,22 @@ async function hardeningChecks(db, as, rejects, ctx) {
   await pay(USERS.vn, custY, 100000, "deposit", [{ sales_order_id: so2, amount_vnd: 100000 }]);
   check("v_sales_order_summary: cọc nhận 100.000 > yêu cầu → thiếu 0 (không âm)",
     N(await val(USERS.vn, "select deposit_shortfall_vnd from public.v_sales_order_summary where id = $1", [so2])) === 0);
+
+  // ------------------------------------------------------------------ I6: giá vốn tham khảo
+  console.log("Gia cố · I6 giá vốn tham khảo theo cột:");
+  check("I6: không ai SELECT thẳng được product_variants.ref_cost_jpy (kể cả Super Admin)",
+    (await rejects(() => as(USERS.super, "select ref_cost_jpy from public.product_variants limit 1")))
+      && (await rejects(() => as(extra.creator, "select * from public.product_variants limit 1"))));
+  check("I6: các cột khác của biến thể vẫn đọc được",
+    (await n(extra.creator, "select id, label, weight_g, last_price_vnd from public.product_variants where id = $1", [prod.P1])) === 1);
+  check("I6: variant_ref_cost() trả giá vốn khi có finance.view_cost",
+    (await val(USERS.jp, "select public.variant_ref_cost($1)", [prod.P1])) != null);
+  check("I6: variant_ref_cost() trả NULL khi thiếu finance.view_cost",
+    (await val(extra.creator, "select public.variant_ref_cost($1)", [prod.P1])) == null);
+  const sv = await row(extra.creator, "select ref_cost_jpy from public.search_variants('P1', 50) limit 1");
+  check("I6: search_variants vẫn chạy, ẩn giá vốn khi thiếu quyền", sv == null || sv.ref_cost_jpy == null, JSON.stringify(sv));
+  check("I6: product.write vẫn cập nhật được ref_cost_jpy",
+    (await n(USERS.jp, "update public.product_variants set ref_cost_jpy = 2000 where id = $1 returning id", [prod.P1])) === 1);
 }
 
 main().catch((err) => {

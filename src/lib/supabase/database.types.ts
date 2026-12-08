@@ -2199,6 +2199,14 @@ export type Database = {
         };
         Returns: number;
       };
+      variant_ref_cost: { Args: { p_variant_id: string }; Returns: number };
+      variant_ref_costs: {
+        Args: { p_variant_ids: string[] };
+        Returns: {
+          ref_cost_jpy: number;
+          variant_id: string;
+        }[];
+      };
       vn_unaccent: { Args: { p_text: string }; Returns: string };
     };
     Enums: {

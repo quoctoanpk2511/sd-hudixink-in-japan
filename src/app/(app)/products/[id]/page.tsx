@@ -34,7 +34,6 @@ type VariantRow = {
   label: string;
   jan_code: string | null;
   weight_g: number | null;
-  ref_cost_jpy?: number | null;
   last_price_vnd: number | null;
   is_active: boolean;
   product_aliases: { id: string; alias: string }[];
@@ -49,10 +48,9 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
   const canCost = can(user, "finance.view_cost");
   const supabase = await createClient();
 
-  // Giá vốn chỉ được chọn khi có quyền xem (không gửi xuống client nếu không).
+  // Giá vốn tham khảo bị khoá theo cột ở DB; chỉ đọc qua variant_ref_costs() khi có finance.view_cost.
   const variantCols =
-    "id, variant_sku, label, jan_code, weight_g, last_price_vnd, is_active, product_aliases(id, alias)" +
-    (canCost ? ", ref_cost_jpy" : "");
+    "id, variant_sku, label, jan_code, weight_g, last_price_vnd, is_active, product_aliases(id, alias)";
 
   const [productRes, variantsRes, brands, categories] = await Promise.all([
     supabase
@@ -67,13 +65,20 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
   const product = productRes.data;
   if (!product) notFound();
 
+  const refCost = new Map<string, number | null>();
+  const variantIds = ((variantsRes.data ?? []) as unknown as VariantRow[]).map((v) => v.id);
+  if (canCost && variantIds.length > 0) {
+    const { data } = await supabase.rpc("variant_ref_costs", { p_variant_ids: variantIds });
+    for (const c of data ?? []) refCost.set(c.variant_id, c.ref_cost_jpy);
+  }
+
   const variants: VariantView[] = ((variantsRes.data ?? []) as unknown as VariantRow[]).map((v) => ({
     id: v.id,
     variantSku: v.variant_sku,
     label: v.label,
     janCode: v.jan_code,
     weightG: v.weight_g,
-    refCostJpy: canCost ? (v.ref_cost_jpy ?? null) : undefined,
+    refCostJpy: canCost ? (refCost.get(v.id) ?? null) : undefined,
     lastPriceVnd: v.last_price_vnd,
     isActive: v.is_active,
     aliases: [...v.product_aliases].sort((a, b) => a.alias.localeCompare(b.alias, "vi")),

@@ -34,8 +34,9 @@ export async function NewPurchaseContent() {
   const variantIds = [...new Set(rows.map((r) => r.variant_id).filter((v): v is string => !!v))];
   const refCost = new Map<string, number | null>();
   if (variantIds.length > 0) {
-    const { data } = await supabase.from("product_variants").select("id, ref_cost_jpy").in("id", variantIds);
-    for (const v of data ?? []) refCost.set(v.id, v.ref_cost_jpy);
+    // Giá vốn tham khảo chỉ đọc qua hàm có kiểm tra finance.view_cost (cột bị khoá ở DB).
+    const { data } = await supabase.rpc("variant_ref_costs", { p_variant_ids: variantIds });
+    for (const v of data ?? []) refCost.set(v.variant_id, v.ref_cost_jpy);
   }
 
   const lines: PurchasableLine[] = rows.map((r) => {
