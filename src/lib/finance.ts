@@ -65,8 +65,8 @@ export function suggestedPrice(input: SuggestedPriceInput): number {
 
 // ---------------------------------------------------------------- line
 
-/** Trạng thái giá của dòng: PENDING | QUOTED | ACCEPTED | REJECTED. */
-export type PriceStatus = "PENDING" | "QUOTED" | "ACCEPTED" | "REJECTED" | (string & {});
+/** Trạng thái giá của dòng: NOT_PRICED | QUOTED | ACCEPTED | REJECTED. */
+export type PriceStatus = "NOT_PRICED" | "QUOTED" | "ACCEPTED" | "REJECTED" | (string & {});
 /** Trạng thái dòng hàng: WISHLIST ... COMPLETED, CANCELLED, RETURNED. */
 export type ItemStatus = string;
 

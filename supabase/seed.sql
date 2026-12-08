@@ -149,3 +149,11 @@ from items where items.line_no = 1;
 update public.order_items
 set needs_review = true, review_reason = 'Đơn ghi "màu 99", danh mục chỉ có "màu 999"'
 where line_no = 2 and requested_text like 'mascara majorlica%';
+
+-- -----------------------------------------------------------------------------
+-- Giai đoạn 1: đơn vị vận chuyển mặc định để ước tính cước khi gợi ý giá
+-- -----------------------------------------------------------------------------
+
+update public.app_settings
+set value = to_jsonb((select c.id::text from public.carriers c where c.name = 'Ký gửi mẫu (dữ liệu demo)'))
+where key = 'default_carrier_id';

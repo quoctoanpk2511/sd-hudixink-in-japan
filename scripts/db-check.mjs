@@ -21,6 +21,8 @@ const USERS = {
   super: "00000000-0000-4000-8000-000000000001",
   jp: "00000000-0000-4000-8000-000000000002",
   vn: "00000000-0000-4000-8000-000000000003",
+  /** Tạo trong db-check: vai trò chỉ xem, không có finance.view_cost / view_profit. */
+  viewer: "00000000-0000-4000-8000-0000000000a1",
 };
 
 /** Giả lập phần Supabase mà migration phụ thuộc vào. */
@@ -39,7 +41,7 @@ const SUPABASE_STUB = `
     instance_id uuid, id uuid primary key, aud text, role text, email text unique,
     encrypted_password text, email_confirmed_at timestamptz,
     raw_app_meta_data jsonb, raw_user_meta_data jsonb,
-    created_at timestamptz, updated_at timestamptz,
+    created_at timestamptz, updated_at timestamptz, last_sign_in_at timestamptz,
     confirmation_token text, recovery_token text, email_change_token_new text, email_change text
   );
   create table auth.identities (
@@ -168,8 +170,9 @@ async function main() {
   const permsOf = async (u) =>
     (await as(u, "select count(*)::int as n from public.current_permissions()")).rows[0].n;
   check("super_admin có đủ 27 quyền", (await permsOf(USERS.super)) === 27);
-  check("admin_jp có 11 quyền", (await permsOf(USERS.jp)) === 11);
-  check("admin_vn có 15 quyền", (await permsOf(USERS.vn)) === 15);
+  // 11 / 15 quyền theo PLAN §7.3 + quyền xem tạm thời (hợp đồng Giai đoạn 1 §0.1)
+  check("admin_jp có 15 quyền (11 + 4 quyền xem tạm thời)", (await permsOf(USERS.jp)) === 15);
+  check("admin_vn có 17 quyền (15 + 2 quyền xem tạm thời)", (await permsOf(USERS.vn)) === 17);
 
   const anonCustomers = await as(null, "select count(*)::int as n from public.customers");
   check("anon không thấy khách hàng", anonCustomers.rows[0].n === 0);
@@ -324,7 +327,10 @@ async function main() {
 
   const vn = (await as(USERS.vn, lineSql)).rows[0];
   check("admin_vn thấy giá vốn", Number(vn?.unit_cost_vnd) === 336600);
-  check("admin_vn KHÔNG thấy lợi nhuận", vn?.gross_profit_vnd === null && vn?.margin === null);
+  check(
+    "admin_vn thấy lợi nhuận (quyền xem tạm thời §0.1)",
+    Number(vn?.gross_profit_vnd) === 78400 && Number(vn?.margin) === 0.1723,
+  );
 
   const batch = (
     await as(
@@ -347,9 +353,481 @@ async function main() {
     (await as(USERS.super, "delete from public.order_items returning id")).rows.length === 0,
   );
 
+  await phase1Checks(db, as, rejects);
+
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
   if (failures > 0) process.exit(1);
+}
+
+/**
+ * Giai đoạn 1 (docs/contracts/phase1.md §1): RPC, state machine, guard đợt CLOSED, quyền xem mới,
+ * và kịch bản tái hiện số liệu kiểu Đợt 1 — mọi dữ liệu chứng từ nhập qua RPC.
+ */
+async function phase1Checks(db, as, rejects) {
+  const arr = (ids) => `{${ids.join(",")}}`;
+  const json = (v) => JSON.stringify(v);
+  /** Ngữ cảnh tin cậy (postgres, auth.uid() IS NULL): chỉ dùng để dựng master data / chỉnh đồng hồ. */
+  const sys = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const row = async (user, sql, params = []) => (await as(user, sql, params)).rows[0];
+  const val = async (user, sql, params = []) => Object.values((await row(user, sql, params)) ?? {})[0];
+  const N = (x) => (x === null || x === undefined ? null : Number(x));
+  const eqArr = (a, b) => JSON.stringify((a ?? []).map(Number)) === JSON.stringify(b);
+
+  // ------------------------------------------------------------------ dữ liệu nền (tin cậy)
+  await sys("update public.app_settings set value = '170' where key = 'fx_rate_jpy_vnd'");
+  await sys(
+    `insert into auth.users (id, email, raw_user_meta_data, last_sign_in_at)
+     values ($1, 'viewer@test.local', '{"full_name":"Người xem thử"}', now())`,
+    [USERS.viewer],
+  );
+  await sys("insert into public.roles (code, name) values ('test_viewer', 'Chỉ xem (test)')");
+  await sys(`insert into public.role_permissions (role_id, permission_code)
+             select r.id, p from public.roles r, unnest(array['order.read','product.read','customer.read']) p
+             where r.code = 'test_viewer'`);
+  await sys(`insert into public.user_roles (user_id, role_id)
+             select $1, id from public.roles where code = 'test_viewer'`, [USERS.viewer]);
+
+  await sys("insert into public.brands (name) values ('Hãng thử')");
+  const prod = {};
+  for (const [key, name, weight] of [
+    ["P1", "Sản phẩm thử 120g", 120],
+    ["P2", "Sản phẩm thử 200g", 200],
+    ["P3", "Sản phẩm thử 50g", 50],
+  ]) {
+    const p = (await sys(
+      `insert into public.products (name_vi, brand_id, category_id)
+       select $1, b.id, c.id from public.brands b, public.categories c
+       where b.name = 'Hãng thử' and c.code = 'cosmetics' returning id`, [name]))[0];
+    const v = (await sys(
+      "insert into public.product_variants (product_id, weight_g) values ($1, $2) returning id",
+      [p.id, weight]))[0];
+    prod[key] = v.id;
+  }
+  const custX = (await sys("insert into public.customers (name) values ('Khách Đợt 1 X') returning id"))[0].id;
+  const custY = (await sys(
+    "insert into public.customers (name, group_code, markup_pct) values ('Khách Đợt 1 Y', 'family', 10) returning id"))[0].id;
+  const vendor = (await sys("select id from public.vendors where name = 'Matsumoto Kiyoshi'"))[0].id;
+  const carrier = (await sys("select id from public.carriers limit 1"))[0].id;
+
+  // ------------------------------------------------------------------ hàm thuần
+  console.log("Giai đoạn 1 · hàm tiện ích:");
+  check(
+    "giá gợi ý SQL: ¥1.980, cước 30.000 → 455.000 ₫ (khớp PLAN §3.8)",
+    N(await val(USERS.vn, "select public.suggested_unit_price(1980, 170, 30000, 10000, 20, 5000)")) === 455000,
+  );
+  check(
+    "giá gợi ý SQL dùng mặc định như suggestedPrice() (chỉ truyền giá ¥1.980, cước 30.000)",
+    N(await val(USERS.vn, "select public.suggested_unit_price(1980, null, 30000)")) === 455000,
+  );
+  check(
+    "phân bổ phần dư lớn nhất: 200.000 theo [120,400,150,120] = allocateCost()",
+    eqArr(await val(USERS.vn, "select public.allocate_amounts(200000, array[120,400,150,120]::numeric[])"),
+      [30380, 101266, 37974, 30380]),
+  );
+  check(
+    "phân bổ hoà ưu tiên dòng trước: 10 theo [1,1,1] = [4,3,3]",
+    eqArr(await val(USERS.vn, "select public.allocate_amounts(10, array[1,1,1]::numeric[])"), [4, 3, 3]),
+  );
+  check(
+    "bỏ dấu tiếng Việt: 'Kem Chống Nắng ĐẸP' → 'kem chong nang dep'",
+    (await val(USERS.vn, "select public.vn_unaccent('Kem Chống Nắng ĐẸP')")) === "kem chong nang dep",
+  );
+
+  // ------------------------------------------------------------------ quyền xem mới
+  console.log("Giai đoạn 1 · quyền xem tạm thời:");
+  for (const [who, u] of [["admin_jp", USERS.jp], ["admin_vn", USERS.vn]]) {
+    const perms = (await as(u, "select array_agg(c order by c) as p from public.current_permissions() c")).rows[0].p;
+    const need = ["finance.view_cost", "finance.view_profit", "report.revenue", "report.profit",
+      "payment.read", "customer.read", "order.read", "product.read"];
+    check(`${who} có đủ 8 quyền xem`, need.every((p) => perms.includes(p)), perms.join(","));
+  }
+  check(
+    "admin_jp vẫn không có quyền ghi của VN (order.create, quote.write, payment.write)",
+    !(await val(USERS.jp, "select public.has_permission('order.create') or public.has_permission('quote.write') or public.has_permission('payment.write')")),
+  );
+  const jpProfit = await row(USERS.jp,
+    "select gross_profit_vnd from public.v_order_item_financials where requested_text like '1 kcn%'");
+  check("admin_jp thấy lợi nhuận", N(jpProfit?.gross_profit_vnd) === 78400);
+  const viewerLine = await row(USERS.viewer,
+    "select unit_cost_vnd, gross_profit_vnd, revenue_vnd from public.v_order_item_financials where requested_text like '1 kcn%'");
+  check(
+    "vai trò thiếu finance.view_cost / view_profit: thấy doanh thu, KHÔNG thấy giá vốn và LN",
+    N(viewerLine?.revenue_vnd) === 455000 && viewerLine?.unit_cost_vnd === null && viewerLine?.gross_profit_vnd === null,
+  );
+
+  // ------------------------------------------------------------------ search_variants
+  console.log("Giai đoạn 1 · search_variants:");
+  const s1 = (await as(USERS.jp, "select * from public.search_variants('kcn elixir')")).rows;
+  check("'kcn elixir' (bí danh) → Kem chống nắng Elixir đứng đầu",
+    s1[0]?.product_name === "Kem chống nắng Elixir Tone up hồng", s1[0]?.product_name);
+  check("admin_jp thấy ref_cost_jpy", N(s1[0]?.ref_cost_jpy) === 1980);
+  const s2 = (await as(USERS.vn, "select * from public.search_variants('kem chong nang')")).rows;
+  check("không dấu 'kem chong nang' → tìm thấy sản phẩm có dấu",
+    s2.some((r) => r.product_name === "Kem chống nắng Elixir Tone up hồng"));
+  const s3 = (await as(USERS.vn, "select * from public.search_variants('majorlica', 3)")).rows;
+  check("'majorlica' (gõ sai) → Mascara Majolica", s3[0]?.product_name === "Mascara Majolica");
+  const s4 = (await as(USERS.viewer, "select * from public.search_variants('elixir')")).rows;
+  check("người thiếu finance.view_cost: ref_cost_jpy = NULL", s4.length > 0 && s4.every((r) => r.ref_cost_jpy === null));
+  check("anon không gọi được search_variants",
+    await rejects(() => as(null, "select * from public.search_variants('elixir')")));
+
+  // ------------------------------------------------------------------ đơn hàng
+  console.log("Giai đoạn 1 · đơn hàng:");
+  const createSO = (u, cust, items, deposit = null) =>
+    val(u, "select public.create_sales_order($1, null, null, 'zalo', $2, null, $3::jsonb)",
+      [cust, deposit, json(items)]);
+  check("admin_jp không tạo được đơn qua RPC",
+    await rejects(() => createSO(USERS.jp, custX, [{ requested_text: "x", qty: 1 }])));
+  const so1 = await createSO(USERS.vn, custX, [
+    { requested_text: "1 sản phẩm thử 120g", variant_id: prod.P1, qty: 1 },
+    { requested_text: "2 sản phẩm thử 200g", variant_id: prod.P2, qty: 2 },
+    { requested_text: "1 matcha", qty: 1, note: "khách nhắn Zalo" },
+  ]);
+  const so1Lines = (await as(USERS.vn,
+    "select id, line_no, status, needs_review, review_reason from public.order_items where sales_order_id = $1 order by line_no",
+    [so1])).rows;
+  const [A, B, M] = so1Lines.map((r) => r.id);
+  check("create_sales_order: 3 dòng, line_no 1..3", so1Lines.map((r) => r.line_no).join() === "1,2,3");
+  check("dòng có variant → CONFIRMED", so1Lines[0].status === "CONFIRMED" && so1Lines[1].status === "CONFIRMED");
+  check("dòng chưa khớp → WISHLIST + Cần xác nhận 'Chưa khớp sản phẩm'",
+    so1Lines[2].status === "WISHLIST" && so1Lines[2].needs_review && so1Lines[2].review_reason === "Chưa khớp sản phẩm");
+  check("% cọc NULL → mặc định 0",
+    N(await val(USERS.vn, "select deposit_pct from public.sales_orders where id = $1", [so1])) === 0);
+  const so2 = await createSO(USERS.vn, custY, [{ requested_text: "3 sp 50g", variant_id: prod.P3, qty: 3 }], 10);
+  check("admin_jp không thêm dòng được (order.update)",
+    await rejects(() => as(USERS.jp, "select public.add_order_items($1, $2::jsonb)",
+      [so2, json([{ requested_text: "x", variant_id: prod.P1, qty: 1 }])])));
+  const added = await val(USERS.vn, "select public.add_order_items($1, $2::jsonb)", [so2, json([
+    { requested_text: "1 sp 120g", variant_id: prod.P1, qty: 1 },
+    { requested_text: "1 sp 120g (dòng E)", variant_id: prod.P1, qty: 1 },
+    { requested_text: "1 sp 50g (dòng F)", variant_id: prod.P3, qty: 1 },
+  ])]);
+  check("add_order_items trả về số dòng = 3", added === 3);
+  const so2Lines = (await as(USERS.vn,
+    "select id, line_no from public.order_items where sales_order_id = $1 order by line_no", [so2])).rows;
+  check("add_order_items: line_no tiếp tục 2..4", so2Lines.map((r) => r.line_no).join() === "1,2,3,4");
+  const [C, D, E, F] = so2Lines.map((r) => r.id);
+  check("dòng thiếu nội dung và không có variant bị từ chối",
+    await rejects(() => as(USERS.vn, "select public.add_order_items($1, $2::jsonb)", [so2, json([{ qty: 1 }])])));
+
+  // ------------------------------------------------------------------ state machine
+  console.log("Giai đoạn 1 · luật chuyển trạng thái:");
+  const setStatus = (u, ids, status, note = null) =>
+    val(u, "select public.set_order_items_status($1::uuid[], $2, $3)", [arr(ids), status, note]);
+  check("WISHLIST → PURCHASED bị chặn", await rejects(() => setStatus(USERS.super, [M], "PURCHASED")));
+  check("CONFIRMED → PURCHASED khi chưa có giá vốn bị chặn", await rejects(() => setStatus(USERS.super, [A], "PURCHASED")));
+  check("CONFIRMED → PACKED (nhảy bước) bị chặn", await rejects(() => setStatus(USERS.jp, [A], "PACKED")));
+  check("Huỷ không ghi lý do bị chặn", await rejects(() => setStatus(USERS.vn, [M], "CANCELLED")));
+  check("admin_jp chuyển Hết hàng (CONFIRMED → OUT_OF_STOCK)", (await setStatus(USERS.jp, [E], "OUT_OF_STOCK")) === 1);
+  check("admin_jp không chốt lại được (OUT_OF_STOCK → CONFIRMED cần order.update)",
+    await rejects(() => setStatus(USERS.jp, [E], "CONFIRMED")));
+  check("admin_vn chốt lại (OUT_OF_STOCK → CONFIRMED)", (await setStatus(USERS.vn, [E], "CONFIRMED", "Có hàng lại")) === 1);
+  check("lịch sử trạng thái ghi kèm ghi chú",
+    (await val(USERS.vn,
+      "select note from public.order_item_history where order_item_id = $1 and field = 'status' order by id desc limit 1",
+      [E])) === "Có hàng lại");
+  check("đổi sang chính trạng thái hiện tại: 0 dòng", (await setStatus(USERS.vn, [E], "CONFIRMED")) === 0);
+
+  // ------------------------------------------------------------------ phiếu mua
+  console.log("Giai đoạn 1 · phiếu mua:");
+  const purchase = (u, items) =>
+    val(u, "select public.create_purchase($1, null, 'thử', $2::jsonb)", [vendor, json(items)]);
+  check("admin_vn không tạo được phiếu mua",
+    await rejects(() => purchase(USERS.vn, [{ order_item_id: A, unit_cost_jpy: 1980 }])));
+  check("không mua được dòng WISHLIST",
+    await rejects(() => purchase(USERS.jp, [{ order_item_id: M, unit_cost_jpy: 100 }])));
+  check("số lượng mua khác số lượng đặt bị chặn",
+    await rejects(() => purchase(USERS.jp, [{ order_item_id: B, qty: 1, unit_cost_jpy: 1000 }])));
+  check("đơn giá JPY lẻ bị chặn",
+    await rejects(() => purchase(USERS.jp, [{ order_item_id: A, unit_cost_jpy: 19.5 }])));
+  const po1 = await purchase(USERS.jp, [
+    { order_item_id: A, unit_cost_jpy: 1980 },
+    { order_item_id: B, unit_cost_jpy: 1000 },
+    { order_item_id: C, unit_cost_jpy: 500 },
+    { order_item_id: D, unit_cost_jpy: 2000 },
+  ]);
+  const po1Row = await row(USERS.jp, "select po_number, fx_rate_jpy_vnd from public.purchases where id = $1", [po1]);
+  check("phiếu mua snapshot tỷ giá hiện hành 170", N(po1Row?.fx_rate_jpy_vnd) === 170);
+  const costs = (await as(USERS.jp, `
+    select oi.id, oi.status, c.unit_cost_jpy, c.fx_rate_jpy_vnd, c.est_unit_shipping_vnd, c.est_unit_packing_vnd,
+           c.markup_pct, c.suggested_unit_price_vnd, c.vendor_id, c.purchase_date
+    from public.order_items oi join public.order_item_costs c on c.order_item_id = oi.id
+    where oi.id = any($1::uuid[])`, [arr([A, B, C, D])])).rows;
+  const byId = Object.fromEntries(costs.map((r) => [r.id, r]));
+  check("các dòng chuyển Đã mua", [A, B, C, D].every((id) => byId[id]?.status === "PURCHASED"));
+  check("cước ước tính = 120g × 250.000 ₫/kg = 30.000", N(byId[A]?.est_unit_shipping_vnd) === 30000);
+  check("đóng gói ước tính = cài đặt 10.000", N(byId[A]?.est_unit_packing_vnd) === 10000);
+  check("giá gợi ý dòng A = 455.000 (ví dụ PLAN)", N(byId[A]?.suggested_unit_price_vnd) === 455000);
+  check("giá gợi ý dòng B = 280.000", N(byId[B]?.suggested_unit_price_vnd) === 280000);
+  check("markup theo khách (10%) → dòng C = 120.000",
+    N(byId[C]?.markup_pct) === 10 && N(byId[C]?.suggested_unit_price_vnd) === 120000);
+  // D thuộc khách Y (lãi 10%): ceil((340.000 + 30.000 + 10.000) × 1,1 / 5.000) × 5.000; admin vẫn báo 460.000
+  check("giá gợi ý dòng D (khách Y, lãi 10%) = 420.000", N(byId[D]?.suggested_unit_price_vnd) === 420000);
+  check("snapshot người bán + ngày mua", byId[A]?.vendor_id === vendor && byId[A]?.purchase_date !== null);
+  check("ref_cost_jpy của biến thể = giá mua gần nhất (¥2.000)",
+    N(await val(USERS.jp, "select ref_cost_jpy from public.product_variants where id = $1", [prod.P1])) === 2000);
+
+  const po2 = await purchase(USERS.jp, [{ order_item_id: E, unit_cost_jpy: 2100 }]);
+  check("admin_vn không huỷ được phiếu mua",
+    await rejects(() => as(USERS.vn, "select public.cancel_purchase($1, 'x')", [po2])));
+  check("huỷ phiếu mua không ghi lý do bị chặn",
+    await rejects(() => as(USERS.jp, "select public.cancel_purchase($1, ' ')", [po2])));
+  check("dòng còn trong phiếu mua mở không quay về Đã chốt được",
+    await rejects(() => setStatus(USERS.jp, [E], "CONFIRMED")));
+  await as(USERS.jp, "select public.cancel_purchase($1, 'Nhập nhầm giá')", [po2]);
+  const eAfter = await row(USERS.jp, `
+    select oi.status, c.unit_cost_jpy, c.suggested_unit_price_vnd, p.status as po_status
+    from public.order_items oi
+    left join public.order_item_costs c on c.order_item_id = oi.id
+    cross join public.purchases p where oi.id = $1 and p.id = $2`, [E, po2]);
+  check("cancel_purchase: phiếu CANCELLED, dòng về CONFIRMED, xoá snapshot giá vốn",
+    eAfter?.po_status === "CANCELLED" && eAfter?.status === "CONFIRMED"
+      && eAfter?.unit_cost_jpy === null && eAfter?.suggested_unit_price_vnd === null);
+  check("huỷ lại phiếu đã huỷ bị chặn",
+    await rejects(() => as(USERS.jp, "select public.cancel_purchase($1, 'lần 2')", [po2])));
+
+  // ------------------------------------------------------------------ báo giá
+  console.log("Giai đoạn 1 · báo giá:");
+  const queue = (await as(USERS.vn,
+    "select id, days_since_purchase, suggested_unit_price_vnd from public.v_quote_queue where id = any($1::uuid[])",
+    [arr([A, B, C, D, E])])).rows;
+  check("v_quote_queue: 4 dòng đã mua chưa báo giá (không có dòng E đã huỷ phiếu)",
+    queue.length === 4 && !queue.some((r) => r.id === E));
+  check("v_quote_queue: days_since_purchase = 0", queue.every((r) => r.days_since_purchase === 0));
+  const quote = (u, items) => val(u, "select public.quote_order_items($1::jsonb)", [json(items)]);
+  check("admin_jp không báo giá được",
+    await rejects(() => quote(USERS.jp, [{ order_item_id: A, unit_price_vnd: 455000 }])));
+  check("không báo giá dòng chưa mua (E)",
+    await rejects(() => quote(USERS.vn, [{ order_item_id: E, unit_price_vnd: 400000 }])));
+  check("quote_order_items trả về 4", (await quote(USERS.vn, [
+    { order_item_id: A, unit_price_vnd: 455000 },
+    { order_item_id: B, unit_price_vnd: 280000 },
+    { order_item_id: C, unit_price_vnd: 120000 },
+    { order_item_id: D, unit_price_vnd: 460000 },
+  ])) === 4);
+  const respond = (u, ids, ok, note = null) =>
+    val(u, "select public.respond_quote($1::uuid[], $2, $3)", [arr(ids), ok, note]);
+  check("admin_jp không ghi nhận khách đồng ý được", await rejects(() => respond(USERS.jp, [A], true)));
+  check("respond_quote ACCEPTED 3 dòng", (await respond(USERS.vn, [A, B, C], true, "khách OK qua Zalo")) === 3);
+  const accA = await row(USERS.vn, "select price_status, accept_note, accepted_by from public.order_items where id = $1", [A]);
+  check("ghi nhận người đồng ý + ghi chú",
+    accA?.price_status === "ACCEPTED" && accA?.accept_note === "khách OK qua Zalo" && accA?.accepted_by === USERS.vn);
+  check("last_price_vnd của biến thể được cập nhật (280.000)",
+    N(await val(USERS.vn, "select last_price_vnd from public.product_variants where id = $1", [prod.P2])) === 280000);
+  check("phản hồi lại dòng đã ACCEPTED bị chặn", await rejects(() => respond(USERS.vn, [A], false)));
+  check("báo giá lại dòng đã ACCEPTED bị chặn",
+    await rejects(() => quote(USERS.vn, [{ order_item_id: A, unit_price_vnd: 1 }])));
+  const waiting = await row(USERS.vn, "select days_waiting, is_overdue from public.v_quote_waiting where id = $1", [D]);
+  check("v_quote_waiting: dòng D chờ 0 ngày, chưa quá hạn", waiting?.days_waiting === 0 && waiting?.is_overdue === false);
+  await sys("update public.order_items set quoted_at = now() - interval '5 days' where id = $1", [D]);
+  const waiting2 = await row(USERS.vn, "select days_waiting, is_overdue from public.v_quote_waiting where id = $1", [D]);
+  check("v_quote_waiting: chờ 5 ngày ≥ quote_reminder_days (3) → quá hạn",
+    waiting2?.days_waiting === 5 && waiting2?.is_overdue === true);
+  check("không có dòng A trong v_quote_waiting (đã đồng ý)",
+    (await as(USERS.vn, "select 1 from public.v_quote_waiting where id = $1", [A])).rows.length === 0);
+
+  // ------------------------------------------------------------------ đợt
+  console.log("Giai đoạn 1 · đợt vận chuyển:");
+  check("admin_vn không tạo được đợt",
+    await rejects(() => as(USERS.vn, "select public.create_batch('x', $1, null)", [carrier])));
+  const bt1 = await val(USERS.jp, "select public.create_batch('Đợt 1 tái hiện', $1, null)", [carrier]);
+  const bt1Row = await row(USERS.jp,
+    "select code, rate_per_kg, rate_currency, weight_basis, allocation_method from public.batches where id = $1", [bt1]);
+  check("create_batch sao đơn giá / cách tính cân từ carrier, phân bổ từ cài đặt",
+    N(bt1Row?.rate_per_kg) === 250000 && bt1Row?.rate_currency === "VND"
+      && bt1Row?.weight_basis === "actual" && bt1Row?.allocation_method === "by_weight");
+  const assign = (u, ids, batch) =>
+    val(u, "select public.assign_items_to_batch($1::uuid[], $2)", [arr(ids), batch]);
+  check("PURCHASED → PACKED khi chưa gán đợt bị chặn", await rejects(() => setStatus(USERS.jp, [A], "PACKED")));
+  check("admin_vn không gán đợt được", await rejects(() => assign(USERS.vn, [A], bt1)));
+  check("assign_items_to_batch trả về 4", (await assign(USERS.jp, [A, B, C, D], bt1)) === 4);
+  await as(USERS.jp, "insert into public.batch_parcels (batch_id, label, weight_kg) values ($1, 'Thùng 1', 0.79)", [bt1]);
+  await as(USERS.jp, "update public.batches set shipping_actual_vnd = 200000 where id = $1", [bt1]);
+  await as(USERS.jp, "insert into public.batch_costs (batch_id, type, amount_vnd) values ($1, 'packing', 20000)", [bt1]);
+  check("admin_vn không tính lại đợt được",
+    await rejects(() => as(USERS.vn, "select public.recalculate_batch($1)", [bt1])));
+  await as(USERS.jp, "select public.recalculate_batch($1)", [bt1]);
+  const bt1Calc = await row(USERS.jp,
+    "select chargeable_weight_kg, shipping_calculated_vnd from public.batches where id = $1", [bt1]);
+  check("cân tính cước 0,79 kg; cước tính ra 197.500 ₫",
+    N(bt1Calc?.chargeable_weight_kg) === 0.79 && N(bt1Calc?.shipping_calculated_vnd) === 197500);
+  const alloc = (await as(USERS.jp, `
+    select c.order_item_id, c.unit_shipping_vnd, c.unit_packing_vnd, c.unit_other_vnd, c.shipping_override
+    from public.order_item_costs c where c.order_item_id = any($1::uuid[])`, [arr([A, B, C, D])])).rows;
+  const al = Object.fromEntries(alloc.map((r) => [r.order_item_id, r]));
+  check("phân bổ cước thực tế theo cân: 30.380 / 50.633 / 12.658 / 30.380 ₫/đv",
+    [A, B, C, D].map((id) => N(al[id]?.unit_shipping_vnd)).join() === "30380,50633,12658,30380",
+    [A, B, C, D].map((id) => al[id]?.unit_shipping_vnd).join());
+  check("phân bổ đóng gói theo cân: 3.038 / 5.064 / 1.266 / 3.038 ₫/đv",
+    [A, B, C, D].map((id) => N(al[id]?.unit_packing_vnd)).join() === "3038,5064,1266,3038",
+    [A, B, C, D].map((id) => al[id]?.unit_packing_vnd).join());
+  check("không có chi phí khác → unit_other_vnd = 0", [A, B, C, D].every((id) => N(al[id]?.unit_other_vnd) === 0));
+
+  // Đợt 2: thiếu cân → lỗi; manual giữ dòng nhập tay
+  const bt2 = await val(USERS.jp, "select public.create_batch('Đợt 2 thử', $1, null)", [carrier]);
+  await assign(USERS.jp, [M], bt2);
+  await as(USERS.jp, "update public.batches set shipping_actual_vnd = 100000 where id = $1", [bt2]);
+  check("by_weight: dòng thiếu cân nặng → lỗi rõ ràng",
+    await rejects(() => as(USERS.jp, "select public.recalculate_batch($1)", [bt2])));
+  check("gỡ dòng khỏi đợt (batch NULL)", (await assign(USERS.jp, [M], null)) === 1);
+  await assign(USERS.jp, [E, F], bt2);
+  check("admin_vn không nhập tay chi phí được",
+    await rejects(() => as(USERS.vn, "select public.set_item_actual_costs($1, 40000, 0)", [F])));
+  await as(USERS.jp, "select public.set_item_actual_costs($1, 40000, 0)", [F]);
+  await as(USERS.jp, "update public.batches set allocation_method = 'manual' where id = $1", [bt2]);
+  await as(USERS.jp, "select public.recalculate_batch($1)", [bt2]);
+  const m2 = (await as(USERS.jp, `
+    select order_item_id, unit_shipping_vnd, unit_packing_vnd, shipping_override
+    from public.order_item_costs where order_item_id = any($1::uuid[])`, [arr([E, F])])).rows;
+  const mm = Object.fromEntries(m2.map((r) => [r.order_item_id, r]));
+  check("manual: dòng nhập tay giữ nguyên (40.000, override)",
+    N(mm[F]?.unit_shipping_vnd) === 40000 && mm[F]?.shipping_override === true);
+  check("manual: phần còn lại 60.000 cho dòng kia, đóng gói 0",
+    N(mm[E]?.unit_shipping_vnd) === 60000 && N(mm[E]?.unit_packing_vnd) === 0);
+
+  // ------------------------------------------------------------------ gửi hàng
+  console.log("Giai đoạn 1 · đóng gói / gửi / giao:");
+  check("admin_jp đóng gói 4 dòng", (await setStatus(USERS.jp, [A, B, C, D], "PACKED")) === 4);
+  check("không gỡ dòng Đã đóng gói khỏi đợt", await rejects(() => assign(USERS.jp, [A], null)));
+  check("SHIPPED khi đợt chưa có mã vận đơn bị chặn", await rejects(() => setStatus(USERS.jp, [A], "SHIPPED")));
+  await as(USERS.jp, "update public.batches set tracking_no = 'EMS-0001' where id = $1", [bt1]);
+  check("admin_jp chuyển Đã chuyển", (await setStatus(USERS.jp, [A, B, C, D], "SHIPPED")) === 4);
+  check("dòng đã gửi không đổi đợt được", await rejects(() => assign(USERS.jp, [A], bt2)));
+  check("SHIPPED → CANCELLED bị chặn (chỉ huỷ trước khi gửi)",
+    await rejects(() => setStatus(USERS.super, [A], "CANCELLED", "thử")));
+  check("admin_jp không chuyển Đã về VN được", await rejects(() => setStatus(USERS.jp, [A], "ARRIVED_VN")));
+  check("admin_vn chuyển Đã về VN", (await setStatus(USERS.vn, [A, B, C, D], "ARRIVED_VN")) === 4);
+  check("không giao dòng khách chưa đồng ý giá (D)", await rejects(() => setStatus(USERS.vn, [D], "DELIVERED")));
+  check("admin_vn giao 3 dòng", (await setStatus(USERS.vn, [A, B, C], "DELIVERED")) === 3);
+
+  // ------------------------------------------------------------------ báo cáo đợt (số liệu kiểu Đợt 1)
+  console.log("Giai đoạn 1 · báo cáo đợt (tính tay, khớp batchSummary()):");
+  // A: 455.000 − (336.600 + 30.380 + 3.038)       = 84.982
+  // B: 560.000 − 2 × (170.000 + 50.633 + 5.064)   = 108.606
+  // C: 360.000 − 3 × (85.000 + 12.658 + 1.266)    = 63.228
+  // D: QUOTED 460.000 → doanh thu dự kiến, chưa đủ dữ liệu → 1 dòng cần xác nhận
+  const sum = await row(USERS.super, "select * from public.v_batch_summary where batch_id = $1", [bt1]);
+  check("doanh thu = 1.375.000", N(sum?.revenue_vnd) === 1375000, sum?.revenue_vnd);
+  check("doanh thu dự kiến = 460.000", N(sum?.expected_revenue_vnd) === 460000, sum?.expected_revenue_vnd);
+  check("chi phí (dòng đủ dữ liệu) = 1.118.184", N(sum?.total_cost_vnd) === 1118184, sum?.total_cost_vnd);
+  check("LN gộp = 256.816", N(sum?.gross_profit_vnd) === 256816, sum?.gross_profit_vnd);
+  check("biên LN = 0,1868", N(sum?.margin) === 0.1868, sum?.margin);
+  check("số dòng = 4, cần xác nhận = 1", N(sum?.line_count) === 4 && N(sum?.needs_review_count) === 1);
+  check("v_batch_summary có cân tính cước 0,79", N(sum?.chargeable_weight_kg) === 0.79);
+  const sumViewer = await row(USERS.viewer, "select revenue_vnd, total_cost_vnd, gross_profit_vnd from public.v_batch_summary where batch_id = $1", [bt1]);
+  check("người thiếu quyền tài chính: thấy doanh thu, không thấy chi phí / LN",
+    N(sumViewer?.revenue_vnd) === 1375000 && sumViewer?.total_cost_vnd === null && sumViewer?.gross_profit_vnd === null);
+
+  const det = await row(USERS.vn, "select * from public.v_order_item_details where id = $1", [A]);
+  check("v_order_item_details: tên SP, khách, đợt, người bán, ước tính",
+    det?.product_name === "Sản phẩm thử 120g" && det?.customer_name === "Khách Đợt 1 X"
+      && det?.batch_code === bt1Row?.code && det?.vendor_name === "Matsumoto Kiyoshi"
+      && N(det?.est_unit_shipping_vnd) === 30000 && det?.accept_note === "khách OK qua Zalo"
+      && N(det?.weight_g) === 120 && det?.order_date !== null);
+
+  // ------------------------------------------------------------------ đóng sổ đợt
+  console.log("Giai đoạn 1 · đợt CLOSED:");
+  check("admin_jp không đóng sổ được (batch.close)",
+    await rejects(() => as(USERS.jp, "select public.close_batch($1)", [bt1])));
+  check("admin_jp không tự đặt status = CLOSED",
+    await rejects(() => as(USERS.jp, "update public.batches set status = 'CLOSED' where id = $1", [bt1])));
+  await as(USERS.super, "select public.close_batch($1)", [bt1]);
+  check("đóng sổ lần 2 bị chặn", await rejects(() => as(USERS.super, "select public.close_batch($1)", [bt1])));
+  check("không sửa được đợt đã đóng",
+    await rejects(() => as(USERS.super, "update public.batches set note = 'x' where id = $1", [bt1])));
+  check("không mở lại đợt đã đóng",
+    await rejects(() => as(USERS.super, "update public.batches set status = 'ARRIVED' where id = $1", [bt1])));
+  check("không thêm thùng vào đợt đã đóng",
+    await rejects(() => as(USERS.jp, "insert into public.batch_parcels (batch_id, weight_kg) values ($1, 1)", [bt1])));
+  check("không sửa chi phí đợt đã đóng",
+    await rejects(() => as(USERS.super, "update public.batch_costs set amount_vnd = 1 where batch_id = $1", [bt1])));
+  check("không xoá chi phí đợt đã đóng",
+    await rejects(() => as(USERS.super, "delete from public.batch_costs where batch_id = $1", [bt1])));
+  check("không tính lại đợt đã đóng",
+    await rejects(() => as(USERS.jp, "select public.recalculate_batch($1)", [bt1])));
+  check("không nhập tay chi phí dòng thuộc đợt đã đóng",
+    await rejects(() => as(USERS.super, "select public.set_item_actual_costs($1, 1, 1)", [A])));
+  check("không sửa trực tiếp chi phí thực tế dòng thuộc đợt đã đóng",
+    await rejects(() => as(USERS.super, "update public.order_item_costs set unit_shipping_vnd = 1 where order_item_id = $1", [A])));
+  check("không gán thêm dòng vào đợt đã đóng", await rejects(() => assign(USERS.jp, [E], bt1)));
+  const sumAfter = await row(USERS.super, "select gross_profit_vnd, status from public.v_batch_summary where batch_id = $1", [bt1]);
+  check("số liệu đợt giữ nguyên sau đóng sổ", N(sumAfter?.gross_profit_vnd) === 256816 && sumAfter?.status === "CLOSED");
+
+  // ------------------------------------------------------------------ thanh toán & hoàn tất
+  console.log("Giai đoạn 1 · thanh toán & hoàn tất đơn:");
+  check("admin_vn huỷ dòng matcha (ghi lý do)", (await setStatus(USERS.vn, [M], "CANCELLED", "Khách không lấy")) === 1);
+  check("lịch sử huỷ ghi lý do",
+    (await val(USERS.vn,
+      "select note from public.order_item_history where order_item_id = $1 and field = 'status' order by id desc limit 1",
+      [M])) === "Khách không lấy");
+  check("CANCELLED → CONFIRMED bị chặn", await rejects(() => setStatus(USERS.vn, [M], "CONFIRMED")));
+  const pay = (u, cust, amount, kind, allocs) =>
+    val(u, "select public.record_payment($1, $2, $3, 'bank_transfer', null, null, null, $4::jsonb)",
+      [cust, amount, kind, json(allocs)]);
+  check("admin_jp không ghi nhận thanh toán được",
+    await rejects(() => pay(USERS.jp, custX, 1000, "payment", [])));
+  check("phân bổ vượt số tiền bị chặn",
+    await rejects(() => pay(USERS.vn, custX, 1000, "payment", [{ sales_order_id: so1, amount_vnd: 2000 }])));
+  check("phân bổ vào đơn của khách khác bị chặn",
+    await rejects(() => pay(USERS.vn, custX, 1000, "payment", [{ sales_order_id: so2, amount_vnd: 1000 }])));
+  check("DELIVERED → COMPLETED khi chưa thanh toán đủ bị chặn",
+    await rejects(() => setStatus(USERS.vn, [A], "COMPLETED")));
+  await pay(USERS.vn, custX, 500000, "deposit", [{ sales_order_id: so1, amount_vnd: 500000 }]);
+  check("thanh toán thiếu: đơn vẫn OPEN",
+    (await val(USERS.vn, "select status from public.sales_orders where id = $1", [so1])) === "OPEN");
+  const pay2 = await pay(USERS.vn, custX, 515000, "payment", [{ sales_order_id: so1, amount_vnd: 515000 }]);
+  const so1After = await row(USERS.vn, `
+    select so.status, array_agg(oi.status order by oi.line_no) as items
+    from public.sales_orders so join public.order_items oi on oi.sales_order_id = so.id
+    where so.id = $1 group by so.status`, [so1]);
+  check("đủ 1.015.000: dòng đã giao → COMPLETED, đơn COMPLETED",
+    so1After?.status === "COMPLETED" && so1After?.items.join() === "COMPLETED,COMPLETED,CANCELLED",
+    `${so1After?.status} ${so1After?.items}`);
+  const bal = await row(USERS.vn, "select * from public.v_customer_balance where customer_id = $1", [custX]);
+  check("v_customer_balance X: đặt 1.015.000, đã giao 1.015.000, đã trả 1.015.000, nợ 0, 1 đơn",
+    N(bal?.ordered_vnd) === 1015000 && N(bal?.delivered_vnd) === 1015000 && N(bal?.paid_vnd) === 1015000
+      && N(bal?.balance_vnd) === 0 && bal?.order_count === 1, JSON.stringify(bal));
+  const balY = await row(USERS.vn, "select * from public.v_customer_balance where customer_id = $1", [custY]);
+  check("v_customer_balance Y: đặt 360.000 (dòng ACCEPTED), đã giao 360.000, nợ 360.000",
+    N(balY?.ordered_vnd) === 360000 && N(balY?.delivered_vnd) === 360000 && N(balY?.balance_vnd) === 360000,
+    JSON.stringify(balY));
+  check("admin_jp xem được thanh toán (payment.read tạm thời)",
+    N(await val(USERS.jp, "select count(*) from public.payments where customer_id = $1", [custX])) === 2);
+  check("người thiếu payment.read không thấy thanh toán",
+    N(await val(USERS.viewer, "select count(*) from public.payments")) === 0);
+  check("admin_jp không huỷ thanh toán được",
+    await rejects(() => as(USERS.jp, "select public.cancel_payment($1, 'x')", [pay2])));
+  check("huỷ thanh toán không ghi lý do bị chặn",
+    await rejects(() => as(USERS.vn, "select public.cancel_payment($1, '')", [pay2])));
+  await as(USERS.vn, "select public.cancel_payment($1, 'Chuyển khoản lỗi')", [pay2]);
+  const bal2 = await row(USERS.vn, "select paid_vnd, balance_vnd from public.v_customer_balance where customer_id = $1", [custX]);
+  check("cancel_payment: đã trả còn 500.000, nợ 515.000",
+    N(bal2?.paid_vnd) === 500000 && N(bal2?.balance_vnd) === 515000);
+  check("anon không gọi được refresh_order_status",
+    await rejects(() => as(null, "select public.refresh_order_status($1)", [so1])));
+
+  // ------------------------------------------------------------------ chất lượng dữ liệu
+  console.log("Giai đoạn 1 · chất lượng dữ liệu:");
+  const dq = (await as(USERS.vn,
+    "select id, issues from public.v_data_quality where sales_order_id = any($1::uuid[])", [arr([so1, so2])])).rows;
+  const dqd = Object.fromEntries(dq.map((r) => [r.id, r.issues]));
+  check("dòng D chỉ thiếu 'not_accepted'", (dqd[D] ?? []).join() === "not_accepted", (dqd[D] ?? []).join());
+  check("dòng đã huỷ (matcha) không nằm trong v_data_quality", !(M in dqd));
+  check("dòng đủ dữ liệu (A) không nằm trong v_data_quality", !(A in dqd));
+  check("dòng E thiếu giá vốn / giá / chưa đồng ý",
+    ["no_cost", "no_price", "not_accepted"].every((x) => (dqd[E] ?? []).includes(x)), (dqd[E] ?? []).join());
+
+  // ------------------------------------------------------------------ quản trị
+  console.log("Giai đoạn 1 · admin_list_users:");
+  const users = (await as(USERS.super, "select * from public.admin_list_users()")).rows;
+  const su = users.find((u) => u.email === "superadmin@hudixink.local");
+  check("super_admin liệt kê được người dùng kèm vai trò",
+    users.length === 5 && su?.role_codes.join() === "super_admin" && su?.is_active === true);
+  check("có last_sign_in_at từ auth.users",
+    users.find((u) => u.email === "viewer@test.local")?.last_sign_in_at instanceof Date);
+  check("admin_vn không gọi được admin_list_users",
+    await rejects(() => as(USERS.vn, "select * from public.admin_list_users()")));
 }
 
 main().catch((err) => {
