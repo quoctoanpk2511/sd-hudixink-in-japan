@@ -1,0 +1,53 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
+import { id as idSchema } from "@/lib/schemas/common";
+import { vendorSchema } from "@/lib/schemas/vendor";
+import { createClient } from "@/lib/supabase/server";
+import { formToObject } from "../products/_lib/form-data";
+import { guard } from "../products/_lib/guard";
+
+/** Tạo hoặc sửa người bán. Có `id` -> sửa; tạo mới xong về danh sách. Quyền: vendor.write. */
+export async function saveVendorAction(fd: FormData): Promise<ActionResult<{ id: string }>> {
+  const auth = await guard("vendor.write");
+  if (!auth.ok) return auth;
+  const raw = formToObject(fd, { bools: ["taxFree", "isActive"] });
+  const idParsed = idSchema("người bán").optional().safeParse(raw.id ? raw.id : undefined);
+  if (!idParsed.success) return zodFail(idParsed.error);
+  const parsed = vendorSchema.safeParse(raw);
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+  const vendorId = idParsed.data;
+
+  const res = await runAction(async () => {
+    const supabase = await createClient();
+    const row = {
+      name: v.name,
+      type: v.type,
+      url: v.url,
+      address: v.address,
+      tax_free: v.taxFree,
+      note: v.note,
+      is_active: v.isActive,
+    };
+    if (vendorId) {
+      const { data, error } = await supabase.from("vendors").update(row).eq("id", vendorId).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Không tìm thấy người bán hoặc bạn không có quyền sửa.");
+      return { id: vendorId };
+    }
+    // `code` (V-001…) do DB tự sinh.
+    const { data, error } = await supabase.from("vendors").insert({ ...row, code: "" }).select("id").single();
+    if (error) throw error;
+    return { id: data.id };
+  }, vendorId ? "Đã lưu người bán." : "Đã tạo người bán.");
+
+  if (res.ok) {
+    revalidatePath("/vendors");
+    revalidatePath(`/vendors/${res.data.id}`);
+    if (!vendorId) redirect("/vendors");
+  }
+  return res;
+}

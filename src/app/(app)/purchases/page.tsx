@@ -1,18 +1,40 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import Link from "next/link";
+import { Suspense } from "react";
+import { Plus } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PurchasesList } from "./_components/purchases-list";
 
 export const metadata: Metadata = { title: "Phiếu mua" };
 
-export default function Page() {
+function ListSkeleton() {
   return (
-    <ModulePage
-      href="/purchases"
-      description="Ghi nhận việc đi mua tại Nhật: giá JPY, ngày mua và tỷ giá."
-      bullets={[
-        "Danh sách đi mua theo người bán, tick khi đã mua",
-        "Nhập giá ¥, tỷ giá hiện hành tự điền và được lưu cố định vào phiếu",
-        "Gắn phiếu mua với dòng đơn hàng và đợt hàng",
-      ]}
-    />
+    <div className="space-y-3" aria-busy="true" aria-label="Đang tải phiếu mua">
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-14 w-full" />
+      ))}
+    </div>
+  );
+}
+
+export default function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return (
+    <>
+      <PageHeader
+        title="Phiếu mua"
+        titleJa="仕入"
+        description="Các lần đi mua ở Nhật; tỷ giá được chốt trên từng phiếu."
+        actions={
+          <Link href="/purchases/new" className={buttonVariants()}>
+            <Plus aria-hidden="true" /> Đi mua
+          </Link>
+        }
+      />
+      <Suspense fallback={<ListSkeleton />}>
+        <PurchasesList searchParams={searchParams} />
+      </Suspense>
+    </>
   );
 }

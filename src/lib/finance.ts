@@ -224,23 +224,27 @@ export function allocateCost(
 ): number[] | null {
   if (!Number.isInteger(total)) throw new Error("total must be an integer VND amount");
   if (lines.length === 0) return [];
-  let weights: number[];
+  // Trọng số nguyên (khớp SQL allocate_amounts): by_qty = qty × 100; by_weight = gram × qty × 100.
+  // Mọi phép so sánh phần dư dùng BigInt, không dùng float, nên các ca hoà luôn ưu tiên dòng trước.
+  let weights: bigint[];
   if (basis === "by_qty") {
-    weights = lines.map((l) => l.qty);
+    weights = lines.map((l) => BigInt(Math.round(l.qty * 100)));
   } else {
     if (lines.some((l) => l.unitWeightKg == null)) return null;
-    weights = lines.map((l) => l.qty * (l.unitWeightKg as number));
+    weights = lines.map(
+      (l) => BigInt(Math.round((l.unitWeightKg as number) * 1000)) * BigInt(Math.round(l.qty * 100)),
+    );
   }
-  const sum = weights.reduce((a, b) => a + b, 0);
-  if (!(sum > 0)) return null;
+  const sum = weights.reduce((a, b) => a + b, BigInt(0));
+  if (sum <= BigInt(0)) return null;
   const sign = total < 0 ? -1 : 1;
-  const abs = Math.abs(total);
-  const exact = weights.map((w) => (abs * w) / sum);
-  const parts = exact.map((x) => Math.floor(x));
-  let remainder = abs - parts.reduce((a, b) => a + b, 0);
-  const order = exact
-    .map((x, i) => ({ i, frac: x - Math.floor(x) }))
-    .sort((a, b) => b.frac - a.frac || a.i - b.i);
-  for (let k = 0; remainder > 0 && k < order.length; k++, remainder--) parts[order[k].i] += 1;
-  return parts.map((p) => (p === 0 ? 0 : p * sign));
+  const abs = BigInt(Math.abs(total));
+  const parts = weights.map((w) => (abs * w) / sum);
+  const rems = weights.map((w) => (abs * w) % sum);
+  let remainder = Number(abs - parts.reduce((a, b) => a + b, BigInt(0)));
+  const order = rems
+    .map((r, i) => ({ i, r }))
+    .sort((a, b) => (a.r === b.r ? a.i - b.i : a.r > b.r ? -1 : 1));
+  for (let k = 0; remainder > 0 && k < order.length; k++, remainder--) parts[order[k].i] += BigInt(1);
+  return parts.map((p) => (p === BigInt(0) ? 0 : Number(p) * sign));
 }

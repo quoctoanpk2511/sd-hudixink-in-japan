@@ -1,0 +1,381 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AlertTriangle, FileText, History } from "lucide-react";
+import { can, type CurrentUser } from "@/lib/auth";
+import { formatDate, formatPercent, formatVND } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+import type { Tables } from "@/lib/supabase/database.types";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { BulkActionBar } from "@/components/data/bulk-action-bar";
+import { DataList, type DataColumn } from "@/components/data/data-list";
+import { ITEM_STATUS_LABEL } from "@/lib/order-status";
+import { describeHistory, formatDateTime, type HistoryRow } from "../_lib/history";
+import {
+  CHANNEL_LABEL,
+  depositRemaining,
+  formatQty,
+  groupByStatus,
+  isAwaitingDeposit,
+  isItemEditable,
+} from "../_lib/order-logic";
+import type { AddressOption, BatchOption } from "../_lib/types";
+import { AddItemsDialog } from "./add-items-dialog";
+import { ItemStatusBadge, OrderStatusBadge, PriceStatusBadge } from "./badges";
+import { BULK_NAME, BulkItemActions } from "./bulk-item-actions";
+import { CancelOrderDialog } from "./cancel-order-dialog";
+import { EditHeaderDialog } from "./edit-header-dialog";
+import { EditItemDialog } from "./edit-item-dialog";
+import { loadCollectingBatches } from "./items-view";
+
+type Detail = Tables<"v_order_item_details">;
+const FORM_ID = "bulk-order-items";
+const HISTORY_LIMIT = 80;
+// Trạng thái dòng đã có giá vốn mà chưa báo giá (khớp v_quote_queue).
+const QUOTE_STATUSES = ["PURCHASED", "PACKED", "SHIPPED", "ARRIVED_VN"];
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 text-sm font-medium break-words text-ink">{children}</dd>
+    </div>
+  );
+}
+
+export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderId: string }) {
+  if (!/^[0-9a-f-]{36}$/i.test(orderId)) notFound();
+  const supabase = await createClient();
+
+  const [orderRes, summaryRes, itemsRes] = await Promise.all([
+    supabase.from("sales_orders").select("*").eq("id", orderId).maybeSingle(),
+    supabase.from("v_sales_order_summary").select("*").eq("id", orderId).maybeSingle(),
+    supabase.from("v_order_item_details").select("*").eq("sales_order_id", orderId).order("line_no"),
+  ]);
+  if (orderRes.error) throw orderRes.error;
+  if (itemsRes.error) throw itemsRes.error;
+  const order = orderRes.data;
+  if (!order) notFound();
+  const summary = summaryRes.data;
+  const items = (itemsRes.data ?? []) as Detail[];
+  const itemIds = items.map((i) => i.id);
+
+  const canBatch = can(user, "batch.write");
+  const [customerRes, addressRes, ownerRes, historyRes, batches] = await Promise.all([
+    supabase.from("customers").select("id, code, name, phone").eq("id", order.customer_id).maybeSingle(),
+    supabase
+      .from("customer_addresses")
+      .select("id, label, address, recipient, is_default")
+      .eq("customer_id", order.customer_id)
+      .order("is_default", { ascending: false }),
+    order.owner_id
+      ? supabase.from("profiles").select("full_name").eq("id", order.owner_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    itemIds.length > 0
+      ? supabase
+          .from("order_item_history")
+          .select("id, order_item_id, field, old_value, new_value, note, changed_at, changed_by")
+          .in("order_item_id", itemIds)
+          .order("changed_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(HISTORY_LIMIT)
+      : Promise.resolve({ data: [] as HistoryRow[] }),
+    canBatch ? loadCollectingBatches() : Promise.resolve([] as BatchOption[]),
+  ]);
+
+  const customer = customerRes.data;
+  const addresses: AddressOption[] = (addressRes.data ?? []).map((a) => ({
+    id: a.id,
+    label: a.label,
+    address: a.address,
+    recipient: a.recipient,
+    isDefault: a.is_default,
+  }));
+  const address = addresses.find((a) => a.id === order.address_id);
+  const history = (historyRes.data ?? []) as HistoryRow[];
+
+  // Tên người đổi + mã đợt cho lịch sử
+  const userIds = [...new Set(history.map((h) => h.changed_by).filter((x): x is string => !!x))];
+  const batchIds = [
+    ...new Set(history.flatMap((h) => (h.field === "batch_id" ? [h.old_value, h.new_value] : [])).filter((x): x is string => !!x)),
+  ];
+  const [usersRes, batchRes] = await Promise.all([
+    userIds.length ? supabase.from("profiles").select("id, full_name").in("id", userIds) : Promise.resolve({ data: [] }),
+    batchIds.length ? supabase.from("batches").select("id, code").in("id", batchIds) : Promise.resolve({ data: [] }),
+  ]);
+  const userNames = new Map((usersRes.data ?? []).map((u) => [u.id, u.full_name]));
+  const batchCodes = new Map((batchRes.data ?? []).map((b) => [b.id, b.code]));
+  const lineById = new Map(items.map((i) => [i.id, i]));
+  const entries = history.map((h) => describeHistory(h, { batchCodes }, userNames));
+
+  const isOpen = order.status === "OPEN";
+  const showCost = can(user, "finance.view_cost");
+  const canEditOrder = can(user, "order.update") && isOpen;
+  const canBulk =
+    isOpen && ["order.update", "order.cancel", "status.jp", "status.vn", "batch.write"].some((p) => user.permissions.includes(p));
+  const awaiting = isAwaitingDeposit(summary?.deposit_required_vnd, summary?.deposit_received_vnd);
+  const reviewCount = items.filter((i) => i.needs_review && i.status !== "CANCELLED").length;
+  const quoteWaiting = items.filter((i) => QUOTE_STATUSES.includes(i.status) && ["NOT_PRICED", "REJECTED"].includes(i.price_status)).length;
+  const canQuote = can(user, "quote.write");
+
+  const columns: DataColumn<Detail>[] = [
+    { key: "no", header: "#", className: "w-10", hideOnMobile: true, cell: (r) => <span className="text-ink-muted tabular-nums">{r.line_no}</span> },
+    {
+      key: "text",
+      header: "Lời khách / sản phẩm",
+      primary: true,
+      cell: (r) => (
+        <div className="min-w-0">
+          <p className="font-medium text-ink">
+            <span className="mr-1.5 text-ink-muted tabular-nums lg:hidden">#{r.line_no}</span>
+            {r.requested_text}
+          </p>
+          {r.product_name ? (
+            <p className="text-xs text-ink-muted">
+              {r.product_name}
+              {r.variant_label && r.variant_label !== "Mặc định" ? ` · ${r.variant_label}` : ""}
+              {r.variant_sku ? ` · ${r.variant_sku}` : ""}
+            </p>
+          ) : (
+            <p className="text-xs text-yamabuki-ink">Chưa khớp SKU</p>
+          )}
+          {r.note ? <p className="mt-0.5 text-xs text-ink-muted">Ghi chú: {r.note}</p> : null}
+          {r.needs_review ? (
+            <p className="mt-1 inline-flex items-start gap-1.5 text-xs text-yamabuki-ink">
+              <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+              <span>Cần xác nhận{r.review_reason ? `: ${r.review_reason}` : ""}</span>
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    { key: "qty", header: "SL", align: "right", cell: (r) => formatQty(r.qty) },
+    { key: "status", header: "Trạng thái hàng", cell: (r) => <ItemStatusBadge status={r.status} /> },
+    {
+      key: "price",
+      header: "Giá bán",
+      align: "right",
+      cell: (r) => (
+        <div className="flex flex-col items-end gap-0.5">
+          <PriceStatusBadge status={r.price_status} />
+          {r.unit_price_vnd != null ? (
+            <span className="text-xs text-ink-muted tabular-nums">
+              {formatVND(r.unit_price_vnd)} × {formatQty(r.qty)} = <span className="font-medium text-ink">{formatVND(r.line_amount_vnd)}</span>
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
+    ...(showCost
+      ? [
+          {
+            key: "cost",
+            header: "Giá vốn/đv",
+            align: "right" as const,
+            cell: (r: Detail) => (r.unit_cost_vnd != null ? formatVND(r.unit_cost_vnd) : <span className="text-ink-muted">—</span>),
+          },
+        ]
+      : []),
+    { key: "batch", header: "Đợt", cell: (r) => r.batch_code ?? <span className="text-ink-muted">—</span> },
+    ...(canEditOrder
+      ? [
+          {
+            key: "edit",
+            header: "Sửa",
+            align: "right" as const,
+            className: "w-14",
+            cell: (r: Detail) =>
+              isItemEditable(r.status) ? (
+                <EditItemDialog
+                  item={{
+                    id: r.id,
+                    lineNo: r.line_no,
+                    status: r.status,
+                    requestedText: r.requested_text,
+                    variantId: r.variant_id,
+                    variantTitle: r.product_name
+                      ? `${r.product_name}${r.variant_label && r.variant_label !== "Mặc định" ? ` · ${r.variant_label}` : ""}`
+                      : null,
+                    qty: r.qty,
+                    note: r.note,
+                    needsReview: r.needs_review,
+                    reviewReason: r.review_reason,
+                  }}
+                />
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+
+  const statusSummary = groupByStatus(items);
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader className="gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-2">
+              <h2 className="font-serif text-xl font-semibold text-ink">{order.so_number}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <OrderStatusBadge status={order.status} />
+                {awaiting ? <StatusBadge tone="shu" label="Chờ cọc" /> : null}
+                {reviewCount > 0 ? <StatusBadge tone="yamabuki" label={`${reviewCount} dòng cần xác nhận`} /> : null}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {quoteWaiting > 0 && canQuote ? (
+                <Link href={`/quotes?order=${order.id}`} className={buttonVariants({ variant: "secondary" })}>
+                  <FileText aria-hidden="true" />
+                  Báo giá ({quoteWaiting} dòng chờ)
+                </Link>
+              ) : null}
+              {canEditOrder ? (
+                <EditHeaderDialog
+                  orderId={order.id}
+                  addressId={order.address_id}
+                  addresses={addresses}
+                  channel={order.channel}
+                  depositPct={order.deposit_pct}
+                  note={order.note}
+                  customerName={customer?.name ?? summary?.customer_name ?? ""}
+                />
+              ) : null}
+              {can(user, "order.cancel") && isOpen ? <CancelOrderDialog orderId={order.id} soNumber={order.so_number} /> : null}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-4 border-t border-line pt-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Fact label="Khách hàng">
+              {customer?.name ?? summary?.customer_name ?? "—"}
+              {customer?.code ? <span className="block text-xs font-normal text-ink-muted">{[customer.code, customer.phone].filter(Boolean).join(" · ")}</span> : null}
+            </Fact>
+            <Fact label="Địa chỉ nhận hàng">
+              {address ? (
+                <>
+                  {address.address}
+                  {address.recipient ? <span className="block text-xs font-normal text-ink-muted">{address.recipient}</span> : null}
+                </>
+              ) : (
+                <span className="font-normal text-ink-muted">Chưa chọn</span>
+              )}
+            </Fact>
+            <Fact label="Ngày đặt · Kênh">
+              {formatDate(order.order_date)} · {CHANNEL_LABEL[order.channel] ?? order.channel}
+            </Fact>
+            <Fact label="Người phụ trách">{ownerRes.data?.full_name ?? "—"}</Fact>
+            <Fact label="% cọc">{formatPercent(order.deposit_pct / 100, 0)}</Fact>
+            <Fact label="Cọc yêu cầu">{formatVND(summary?.deposit_required_vnd ?? 0)}</Fact>
+            <Fact label="Cọc đã nhận">
+              {formatVND(summary?.deposit_received_vnd ?? 0)}
+              {awaiting ? (
+                <span className="block text-xs font-normal text-shu-ink">
+                  Còn thiếu {formatVND(depositRemaining(summary?.deposit_required_vnd, summary?.deposit_received_vnd))}
+                </span>
+              ) : null}
+            </Fact>
+            <Fact label="Tổng giá đã báo">{formatVND(summary?.quoted_total_vnd ?? 0)}</Fact>
+            {order.note ? (
+              <div className="sm:col-span-2 lg:col-span-4">
+                <Fact label="Ghi chú">{order.note}</Fact>
+              </div>
+            ) : null}
+          </dl>
+        </CardContent>
+      </Card>
+
+      <section aria-labelledby="items-title" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="items-title" className="font-serif text-lg font-semibold">
+              Dòng hàng <span className="text-ink-muted tabular-nums">({items.length})</span>
+            </h2>
+            {statusSummary.length > 0 ? (
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
+                {statusSummary.map((s) => (
+                  <span key={s.status}>
+                    {ITEM_STATUS_LABEL[s.status]}: <span className="font-medium text-ink tabular-nums">{s.count}</span>
+                  </span>
+                ))}
+              </p>
+            ) : null}
+          </div>
+          {canEditOrder ? <AddItemsDialog orderId={order.id} /> : null}
+        </div>
+        <DataList
+          columns={columns}
+          rows={items}
+          rowKey={(r) => r.id}
+          caption={`Dòng hàng của đơn ${order.so_number}`}
+          selectable={canBulk ? { name: BULK_NAME, formId: FORM_ID } : undefined}
+          empty={
+            <Card>
+              <EmptyState title="Đơn chưa có dòng hàng" icon={FileText} description="Dùng nút “Thêm dòng” để bổ sung." />
+            </Card>
+          }
+        />
+      </section>
+
+      {canBulk && items.length > 0 ? (
+        <BulkActionBar name={BULK_NAME} formId={FORM_ID}>
+          <BulkItemActions
+            formId={FORM_ID}
+            items={items.map((r) => ({ id: r.id, status: r.status }))}
+            permissions={user.permissions}
+            batches={batches}
+          />
+        </BulkActionBar>
+      ) : null}
+
+      <section aria-labelledby="history-title">
+        <Card>
+          <CardHeader>
+            <CardTitle id="history-title" className="flex items-center gap-2">
+              <History aria-hidden="true" className="size-4 text-ink-muted" />
+              Lịch sử dòng hàng
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {entries.length === 0 ? (
+              <p className="text-sm text-ink-muted">Chưa có thay đổi nào được ghi lại.</p>
+            ) : (
+              <ol className="relative space-y-4 border-l border-line-strong pl-5">
+                {entries.map((e) => {
+                  const line = lineById.get(e.itemId);
+                  return (
+                    <li key={e.id} className="relative">
+                      <span aria-hidden="true" className="absolute top-1.5 -left-[25px] size-2 rounded-full bg-shu ring-4 ring-card" />
+                      <p className="text-sm">
+                        <span className="font-medium text-ink">{e.title}</span>
+                        <span className="text-ink-muted">
+                          {" "}
+                          · dòng {line?.line_no ?? "?"}
+                          {line ? ` (${line.requested_text})` : ""}
+                        </span>
+                      </p>
+                      <p className="text-sm text-ink">
+                        {e.from ?? "—"} <span aria-hidden="true">→</span>
+                        <span className="sr-only"> chuyển thành </span> <span className="font-medium">{e.to ?? "—"}</span>
+                      </p>
+                      {e.note ? <p className="text-sm text-ink-muted">Lý do / ghi chú: {e.note}</p> : null}
+                      <p className="text-xs text-ink-muted">
+                        {formatDateTime(e.at)}
+                        {e.by ? ` · ${e.by}` : ""}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            {entries.length >= HISTORY_LIMIT ? (
+              <p className="mt-3 text-xs text-ink-muted">Chỉ hiển thị {HISTORY_LIMIT} thay đổi gần nhất.</p>
+            ) : null}
+          </CardContent>
+        </Card>
+      </section>
+    </div>
+  );
+}

@@ -1,19 +1,32 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { Suspense } from "react";
+import { PageHeader } from "@/components/layout/page-header";
+import { AccessDenied } from "@/components/layout/access-denied";
+import { getSessionUser } from "@/components/layout/session";
+import { can } from "@/lib/auth";
+import { ListSkeleton } from "./_components/skeletons";
+import { OrdersView, type SearchParams } from "./_components/orders-view";
 
 export const metadata: Metadata = { title: "Đơn hàng" };
 
-export default function Page() {
+async function Content({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const user = await getSessionUser();
+  if (!can(user, "order.read")) return <AccessDenied />;
+  const sp = await searchParams;
+  return <OrdersView user={user} sp={sp} />;
+}
+
+export default function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   return (
-    <ModulePage
-      href="/orders"
-      description="Tạo đơn nhanh, khớp SKU và theo dõi trạng thái từng dòng hàng."
-      bullets={[
-        "Tạo đơn nhanh cho khách, dán danh sách và khớp với sản phẩm theo SKU",
-        "Theo dõi trạng thái từng dòng: đã mua, đóng gói, đã chuyển, đã về VN, đã giao",
-        "Ghi nhận % cọc, cờ cần xác nhận, một đơn có thể đi nhiều đợt",
-        "Đổi trạng thái hàng loạt, xem lịch sử chứng từ",
-      ]}
-    />
+    <>
+      <PageHeader
+        title="Đơn hàng"
+        titleJa="注文"
+        description="Theo dõi đơn của khách và trạng thái từng dòng hàng, từ lúc ghi nhận đến khi giao."
+      />
+      <Suspense fallback={<ListSkeleton />}>
+        <Content searchParams={searchParams} />
+      </Suspense>
+    </>
   );
 }

@@ -1,0 +1,132 @@
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { DataList } from "@/components/data/data-list";
+import { AccessDenied } from "@/components/layout/access-denied";
+import { getSessionUser } from "@/components/layout/session";
+import { Alert } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import { can } from "@/lib/auth";
+import { costVndPerUnit } from "@/lib/finance";
+import { formatDate, formatJPY, formatVND } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+import { lineDisplayName } from "../../quotes/_lib/quote-logic";
+import { CancelPurchaseButton } from "./cancel-purchase-button";
+import { PurchaseStatusBadge } from "./purchases-list";
+
+type Line = {
+  id: string;
+  soNumber: string | null;
+  customerName: string | null;
+  name: string;
+  qty: number;
+  unitCostJpy: number;
+};
+
+export async function PurchaseDetail({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!can(user, "purchase.write")) return <AccessDenied />;
+
+  const { id } = await params;
+  if (!z.guid().safeParse(id).success) notFound();
+
+  const supabase = await createClient();
+  const { data: purchase, error } = await supabase
+    .from("purchases")
+    .select("id, po_number, purchase_date, fx_rate_jpy_vnd, status, note, vendors(name), purchase_items(id, order_item_id, qty, unit_cost_jpy)")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) return <Alert variant="error">Không tải được phiếu mua.</Alert>;
+  if (!purchase) notFound();
+
+  const vendor = (purchase.vendors as unknown as { name: string } | null)?.name ?? "—";
+  const items = purchase.purchase_items as { id: string; order_item_id: string | null; qty: number; unit_cost_jpy: number }[];
+  const orderItemIds = items.map((i) => i.order_item_id).filter((v): v is string => !!v);
+  const details = new Map<string, { so_number: string; customer_name: string | null; name: string }>();
+  if (orderItemIds.length > 0) {
+    const { data } = await supabase
+      .from("v_order_item_details")
+      .select("id, so_number, customer_name, product_name, variant_label, requested_text")
+      .in("id", orderItemIds);
+    for (const d of data ?? []) {
+      details.set(d.id, {
+        so_number: d.so_number,
+        customer_name: d.customer_name,
+        name: lineDisplayName(d.product_name, d.variant_label, d.requested_text),
+      });
+    }
+  }
+
+  const lines: Line[] = items.map((i) => {
+    const d = i.order_item_id ? details.get(i.order_item_id) : undefined;
+    return {
+      id: i.id,
+      soNumber: d?.so_number ?? null,
+      customerName: d?.customer_name ?? null,
+      name: d?.name ?? "—",
+      qty: i.qty,
+      unitCostJpy: i.unit_cost_jpy,
+    };
+  });
+  const fx = purchase.fx_rate_jpy_vnd;
+  const totalJpy = lines.reduce((s, l) => s + l.qty * l.unitCostJpy, 0);
+  const totalVnd = lines.reduce((s, l) => s + l.qty * costVndPerUnit(l.unitCostJpy, fx), 0);
+  const cancelled = purchase.status === "CANCELLED";
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardContent className="space-y-4 pt-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-serif text-xl font-semibold tabular-nums">{purchase.po_number}</p>
+              <div className="mt-1">
+                <PurchaseStatusBadge status={purchase.status} />
+              </div>
+            </div>
+            {!cancelled ? <CancelPurchaseButton purchaseId={purchase.id} poNumber={purchase.po_number} /> : null}
+          </div>
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt className="text-xs text-ink-muted">Người bán</dt>
+              <dd className="font-medium">{vendor}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-muted">Ngày mua</dt>
+              <dd className="font-medium">{formatDate(purchase.purchase_date)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-muted">Tỷ giá đã chốt</dt>
+              <dd className="font-medium tabular-nums">1 ¥ = {formatVND(fx)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-muted">Tổng cộng</dt>
+              <dd className="font-medium tabular-nums">
+                {formatJPY(totalJpy)} <span className="text-ink-muted">≈ {formatVND(totalVnd)}</span>
+              </dd>
+            </div>
+          </dl>
+          {purchase.note ? <p className="border-t border-line pt-3 text-sm whitespace-pre-wrap">{purchase.note}</p> : null}
+        </CardContent>
+      </Card>
+
+      <DataList
+        caption="Các dòng của phiếu mua"
+        rows={lines}
+        rowKey={(l) => l.id}
+        columns={[
+          { key: "name", header: "Sản phẩm", primary: true, cell: (l) => l.name },
+          { key: "so", header: "Đơn", cell: (l) => <span className="tabular-nums">{l.soNumber ?? "—"}</span> },
+          { key: "cust", header: "Khách", cell: (l) => l.customerName ?? "—" },
+          { key: "qty", header: "SL", align: "right", cell: (l) => l.qty },
+          { key: "jpy", header: "Đơn giá", align: "right", cell: (l) => formatJPY(l.unitCostJpy) },
+          {
+            key: "vnd",
+            header: "Quy VND (tỷ giá phiếu)",
+            align: "right",
+            cell: (l) => formatVND(l.qty * costVndPerUnit(l.unitCostJpy, fx)),
+          },
+        ]}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,57 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { can, getCurrentUser, PermissionError } from "@/lib/auth";
+import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
+import type { Permission } from "@/lib/permissions";
+import { fxRateSchema } from "@/lib/schemas";
+import { createClient } from "@/lib/supabase/server";
+import { defaultsSchema, formDataToObject, toSettingEntries } from "./defaults-input";
+
+/** Kiểm tra quyền (một trong các quyền) bên trong runAction để lỗi thành ActionResult. */
+function gate(perms: Permission[]) {
+  return runAction(async () => {
+    const user = await getCurrentUser();
+    if (!can(user, { anyOf: perms })) throw new PermissionError(perms[0]);
+  });
+}
+
+/** Tỷ giá: cần settings.fx hoặc settings.write (RLS kiểm tra lại ở DB). */
+export async function updateFxRateAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const allowed = await gate(["settings.fx", "settings.write"]);
+  if (!allowed.ok) return allowed;
+  const parsed = fxRateSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return zodFail(parsed.error);
+
+  const result = await runAction(async () => {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("app_settings")
+      .update({ value: parsed.data.fxRate })
+      .eq("key", "fx_rate_jpy_vnd")
+      .select("key");
+    if (error) throw error;
+    if (!data?.length) throw new PermissionError("settings.fx");
+  }, "Đã cập nhật tỷ giá. Chứng từ cũ giữ nguyên tỷ giá đã chốt.");
+  if (result.ok) revalidatePath("/settings");
+  return result;
+}
+
+/** Các cài đặt mặc định: cần settings.write. */
+export async function updateDefaultsAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const allowed = await gate(["settings.write"]);
+  if (!allowed.ok) return allowed;
+  const parsed = defaultsSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return zodFail(parsed.error);
+
+  const result = await runAction(async () => {
+    const supabase = await createClient();
+    for (const { key, value } of toSettingEntries(parsed.data)) {
+      const { data, error } = await supabase.from("app_settings").update({ value }).eq("key", key).select("key");
+      if (error) throw error;
+      if (!data?.length) throw new PermissionError("settings.write");
+    }
+  }, "Đã lưu cài đặt mặc định.");
+  if (result.ok) revalidatePath("/settings");
+  return result;
+}

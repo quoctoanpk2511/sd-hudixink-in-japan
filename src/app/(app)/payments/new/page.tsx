@@ -1,0 +1,101 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { can } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/components/layout/session";
+import { AccessDenied } from "@/components/layout/access-denied";
+import { PageHeader } from "@/components/layout/page-header";
+import { Alert } from "@/components/ui/alert";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PaymentForm } from "../_components/payment-form";
+
+export const metadata: Metadata = { title: "Ghi nhận thanh toán" };
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function FormSkeleton() {
+  return (
+    <div className="space-y-6" aria-hidden="true">
+      {[0, 1].map((i) => (
+        <Card key={i}>
+          <CardHeader>
+            <Skeleton className="h-5 w-48" />
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, j) => (
+              <Skeleton key={j} className="h-11 w-full" />
+            ))}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+async function Body({ searchParams }: { searchParams: SearchParams }) {
+  const [user, sp] = await Promise.all([getSessionUser(), searchParams]);
+  if (!can(user, "payment.write")) return <AccessDenied />;
+  const first = (k: string) => {
+    const v = sp[k];
+    return (Array.isArray(v) ? v[0] : v) ?? "";
+  };
+
+  const supabase = await createClient();
+  const [customersRes, ordersRes] = await Promise.all([
+    supabase.from("v_customer_balance").select("customer_id, code, name").order("name"),
+    supabase
+      .from("v_sales_order_summary")
+      .select("id, so_number, customer_id, order_date, quoted_total_vnd, deposit_required_vnd, deposit_received_vnd")
+      .eq("status", "OPEN")
+      .order("order_date", { ascending: true })
+      .limit(1000),
+  ]);
+  if (customersRes.error || ordersRes.error) {
+    return <Alert variant="error">Không tải được dữ liệu khách hàng / đơn hàng. Vui lòng thử lại.</Alert>;
+  }
+
+  const customers = (customersRes.data ?? []).map((c) => ({ id: c.customer_id, code: c.code, name: c.name }));
+  const orders = (ordersRes.data ?? []).map((o) => ({
+    id: o.id,
+    customerId: o.customer_id,
+    soNumber: o.so_number,
+    orderDate: o.order_date,
+    quotedTotalVnd: o.quoted_total_vnd ?? 0,
+    depositRequiredVnd: o.deposit_required_vnd ?? 0,
+    depositReceivedVnd: o.deposit_received_vnd ?? 0,
+  }));
+
+  // ?order=<id> có thể kèm hoặc không kèm ?customer=<id>.
+  const orderParam = first("order");
+  const preOrder = orders.find((o) => o.id === orderParam);
+  const customerParam = first("customer");
+  const customerId =
+    preOrder?.customerId ?? (customers.some((c) => c.id === customerParam) ? customerParam : "");
+  const orderId = preOrder && preOrder.customerId === customerId ? preOrder.id : "";
+
+  return (
+    <PaymentForm
+      key={`${customerId}:${orderId}`}
+      customers={customers}
+      orders={orders}
+      initialCustomerId={customerId}
+      initialOrderId={orderId}
+    />
+  );
+}
+
+export default function Page({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <>
+      <PageHeader
+        title="Ghi nhận thanh toán"
+        titleJa="入金"
+        description="Nhập khoản tiền nhận từ khách và phân bổ vào đơn hàng đang mở."
+      />
+      <Suspense fallback={<FormSkeleton />}>
+        <Body searchParams={searchParams} />
+      </Suspense>
+    </>
+  );
+}

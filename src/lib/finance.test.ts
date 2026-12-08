@@ -236,6 +236,12 @@ describe("allocateCost", () => {
       expect(sum(allocateCost(total, lines, "by_qty")!)).toBe(total);
     }
   });
+  it("ties in remainder go to earlier lines (exact integer comparison, matches SQL)", () => {
+    const lines = [2, 1, 1, 1, 1, 2, 4].map((qty) => ({ qty }));
+    expect(allocateCost(1014416, lines, "by_qty")).toEqual([
+      169069, 84535, 84535, 84535, 84535, 169069, 338138,
+    ]);
+  });
   it("zero qty line gets 0", () => {
     expect(allocateCost(100, [{ qty: 0 }, { qty: 2 }], "by_qty")).toEqual([0, 100]);
   });

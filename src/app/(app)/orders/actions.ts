@@ -1,0 +1,360 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requirePermission } from "@/lib/auth";
+import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
+import { STATUS_PERMISSION, type ItemStatusCode } from "@/lib/order-status";
+import {
+  addOrderItemsSchema,
+  assignBatchSchema,
+  createOrderSchema,
+  id as idSchema,
+  setItemsStatusSchema,
+} from "@/lib/schemas";
+import type { TablesUpdate } from "@/lib/supabase/database.types";
+import { createClient } from "@/lib/supabase/server";
+import { requireAnyPermission } from "./_lib/guard";
+import { parseItemRows, planCancelOrder, sanitizeSearch, toRpcItems } from "./_lib/order-logic";
+import { cancelOrderSchema, searchTextSchema, updateItemSchema, updateOrderHeaderSchema } from "./_lib/schemas";
+import type { AddressOption, CustomerHit, VariantHit } from "./_lib/types";
+
+function str(fd: FormData, key: string): string {
+  const v = fd.get(key);
+  return typeof v === "string" ? v : "";
+}
+
+function refresh(orderId?: string) {
+  revalidatePath("/orders");
+  if (orderId) revalidatePath(`/orders/${orderId}`);
+}
+
+// ---------------------------------------------------------------------------
+// Tìm kiếm (gọi từ component client, có debounce)
+// ---------------------------------------------------------------------------
+
+/** Gợi ý SKU theo lời khách (RPC search_variants). Quyền: order.create hoặc order.update. */
+export async function searchVariantsAction(query: string): Promise<ActionResult<VariantHit[]>> {
+  return runAction(async () => {
+    await requireAnyPermission(["order.create", "order.update"]);
+    const parsed = searchTextSchema.safeParse(query);
+    if (!parsed.success) return [];
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("search_variants", { p_query: parsed.data, p_limit: 8 });
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      variantId: r.variant_id,
+      productId: r.product_id,
+      sku: r.sku,
+      variantSku: r.variant_sku ?? null,
+      productName: r.product_name,
+      variantLabel: r.variant_label ?? null,
+      brandName: r.brand_name ?? null,
+      weightG: r.weight_g ?? null,
+      refCostJpy: r.ref_cost_jpy ?? null,
+    }));
+  });
+}
+
+/** Tìm khách theo tên / mã. Quyền: order.create (RLS còn đòi customer.read). */
+export async function searchCustomersAction(query: string): Promise<ActionResult<CustomerHit[]>> {
+  return runAction(async () => {
+    await requirePermission("order.create");
+    const q = sanitizeSearch(query);
+    if (q.length < 1) return [];
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("customers")
+      .select("id, code, name, phone")
+      .eq("is_active", true)
+      .or(`name.ilike.%${q}%,code.ilike.%${q}%`)
+      .order("name")
+      .limit(8);
+    if (error) throw error;
+    return (data ?? []).map((c) => ({ id: c.id, code: c.code, name: c.name, phone: c.phone }));
+  });
+}
+
+/** Địa chỉ của một khách. Quyền: order.create. */
+export async function loadAddressesAction(customerId: string): Promise<ActionResult<AddressOption[]>> {
+  return runAction(async () => {
+    await requirePermission("order.create");
+    const parsed = idSchema("khách hàng").safeParse(customerId);
+    if (!parsed.success) return [];
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("customer_addresses")
+      .select("id, label, address, recipient, is_default")
+      .eq("customer_id", parsed.data)
+      .order("is_default", { ascending: false })
+      .order("created_at");
+    if (error) throw error;
+    return (data ?? []).map((a) => ({
+      id: a.id,
+      label: a.label,
+      address: a.address,
+      recipient: a.recipient,
+      isDefault: a.is_default,
+    }));
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tạo đơn / thêm dòng
+// ---------------------------------------------------------------------------
+
+/** Tạo đơn (RPC create_sales_order). Quyền: order.create. */
+export async function createOrderAction(formData: FormData): Promise<ActionResult<{ id: string }>> {
+  const denied = await guard("order.create");
+  if (denied) return denied;
+  const parsed = createOrderSchema.safeParse({
+    customerId: str(formData, "customerId"),
+    addressId: str(formData, "addressId"),
+    orderDate: str(formData, "orderDate"),
+    channel: str(formData, "channel") || "zalo",
+    depositPct: str(formData, "depositPct"),
+    note: str(formData, "note"),
+    items: parseItemRows(formData),
+  });
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+
+  return runAction(async () => {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("create_sales_order", {
+      p_customer_id: v.customerId,
+      p_address_id: v.addressId as string,
+      p_order_date: v.orderDate,
+      p_channel: v.channel,
+      p_deposit_pct: v.depositPct as number,
+      p_note: v.note as string,
+      p_items: toRpcItems(v.items),
+    });
+    if (error) throw error;
+    refresh();
+    return { id: data };
+  }, "Đã tạo đơn hàng.");
+}
+
+/** Thêm dòng vào đơn có sẵn (RPC add_order_items). Quyền: order.update. */
+export async function addItemsAction(formData: FormData): Promise<ActionResult<{ count: number }>> {
+  const denied = await guard("order.update");
+  if (denied) return denied;
+  const parsed = addOrderItemsSchema.safeParse({
+    orderId: str(formData, "orderId"),
+    items: parseItemRows(formData),
+  });
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+
+  return runAction(async () => {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("add_order_items", {
+      p_order_id: v.orderId,
+      p_items: toRpcItems(v.items),
+    });
+    if (error) throw error;
+    refresh(v.orderId);
+    return { count: data };
+  }, "Đã thêm dòng hàng.");
+}
+
+// ---------------------------------------------------------------------------
+// Sửa header / dòng
+// ---------------------------------------------------------------------------
+
+/** Sửa header đơn: địa chỉ, kênh, % cọc, ghi chú (khách không đổi). Quyền: order.update. */
+export async function updateOrderHeaderAction(formData: FormData): Promise<ActionResult> {
+  const denied = await guard("order.update");
+  if (denied) return denied;
+  const parsed = updateOrderHeaderSchema.safeParse({
+    orderId: str(formData, "orderId"),
+    addressId: str(formData, "addressId"),
+    channel: str(formData, "channel"),
+    depositPct: str(formData, "depositPct"),
+    note: str(formData, "note"),
+  });
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+
+  return runAction(async () => {
+    const supabase = await createClient();
+    if (v.addressId) {
+      // Địa chỉ phải thuộc khách của đơn.
+      const { data: order } = await supabase.from("sales_orders").select("customer_id").eq("id", v.orderId).maybeSingle();
+      if (!order) throw new Error("Không tìm thấy đơn hàng.");
+      const { data: addr } = await supabase
+        .from("customer_addresses")
+        .select("id")
+        .eq("id", v.addressId)
+        .eq("customer_id", order.customer_id)
+        .maybeSingle();
+      if (!addr) throw new Error("Địa chỉ không thuộc khách hàng của đơn.");
+    }
+    const update: { address_id: string | null; channel: string; note: string | null; deposit_pct?: number } = {
+      address_id: v.addressId,
+      channel: v.channel,
+      note: v.note,
+    };
+    if (v.depositPct !== null) update.deposit_pct = v.depositPct;
+    const { data, error } = await supabase.from("sales_orders").update(update).eq("id", v.orderId).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Không cập nhật được đơn (đơn không tồn tại hoặc bạn không có quyền).");
+    refresh(v.orderId);
+  }, "Đã cập nhật đơn hàng.");
+}
+
+/** Sửa dòng: khớp SKU, SL, ghi chú, cờ cần xác nhận. Quyền: order.update. */
+export async function updateItemAction(formData: FormData): Promise<ActionResult> {
+  const denied = await guard("order.update");
+  if (denied) return denied;
+  const parsed = updateItemSchema.safeParse({
+    itemId: str(formData, "itemId"),
+    variantId: str(formData, "variantId"),
+    qty: str(formData, "qty"),
+    note: str(formData, "note"),
+    needsReview: formData.get("needsReview"),
+    reviewReason: str(formData, "reviewReason"),
+    confirm: formData.get("confirm"),
+  });
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+
+  return runAction(async () => {
+    const supabase = await createClient();
+    const { data: cur, error: curErr } = await supabase
+      .from("order_items")
+      .select("id, status, sales_order_id, variant_id")
+      .eq("id", v.itemId)
+      .maybeSingle();
+    if (curErr) throw curErr;
+    if (!cur) throw new Error("Không tìm thấy dòng hàng.");
+    if (["CANCELLED", "RETURNED", "COMPLETED"].includes(cur.status)) {
+      throw new Error("Dòng đã huỷ / trả / hoàn tất, không sửa được.");
+    }
+    const variantId = v.variantId ?? cur.variant_id;
+    if (cur.status !== "WISHLIST" && !variantId) throw new Error("Dòng đã chốt phải có sản phẩm (SKU).");
+
+    const update: TablesUpdate<"order_items"> = {
+      qty: v.qty,
+      note: v.note,
+      needs_review: v.needsReview,
+      review_reason: v.needsReview ? (v.reviewReason ?? "Cần xác nhận") : null,
+    };
+    if (v.variantId) update.variant_id = v.variantId;
+    if (cur.status === "WISHLIST" && v.confirm && variantId) update.status = "CONFIRMED";
+
+    const { data, error } = await supabase.from("order_items").update(update).eq("id", v.itemId).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Không cập nhật được dòng (không có quyền hoặc dòng không tồn tại).");
+    refresh(cur.sales_order_id);
+  }, "Đã cập nhật dòng hàng.");
+}
+
+// ---------------------------------------------------------------------------
+// Trạng thái / đợt / huỷ
+// ---------------------------------------------------------------------------
+
+/**
+ * Đổi trạng thái hàng loạt (RPC set_order_items_status).
+ * Quyền: theo trạng thái đích (STATUS_PERMISSION); CANCELLED/RETURNED bắt buộc lý do.
+ */
+export async function setItemsStatusAction(formData: FormData): Promise<ActionResult<{ count: number }>> {
+  const parsed = setItemsStatusSchema.safeParse({
+    itemIds: formData.getAll("ids").filter((x): x is string => typeof x === "string"),
+    status: str(formData, "status"),
+    note: str(formData, "note"),
+  });
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+
+  const perm = STATUS_PERMISSION[v.status as ItemStatusCode];
+  if (!perm) return { ok: false, error: "Trạng thái này do hệ thống tự đặt, không đổi thủ công được." };
+  const denied = await guard(perm);
+  if (denied) return denied;
+
+  return runAction(async () => {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("set_order_items_status", {
+      p_item_ids: v.itemIds,
+      p_status: v.status,
+      p_note: v.note as string,
+    });
+    if (error) throw error;
+    refresh();
+    revalidatePath("/orders/[id]", "page");
+    return { count: data };
+  }, "Đã đổi trạng thái.");
+}
+
+/** Gán dòng vào đợt hoặc gỡ (batchId rỗng). Quyền: batch.write. */
+export async function assignBatchAction(formData: FormData): Promise<ActionResult<{ count: number }>> {
+  const denied = await guard("batch.write");
+  if (denied) return denied;
+  const parsed = assignBatchSchema.safeParse({
+    itemIds: formData.getAll("ids").filter((x): x is string => typeof x === "string"),
+    batchId: str(formData, "batchId"),
+  });
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+
+  return runAction(
+    async () => {
+      const supabase = await createClient();
+      const { data, error } = await supabase.rpc("assign_items_to_batch", {
+        p_item_ids: v.itemIds,
+        p_batch_id: v.batchId as string,
+      });
+      if (error) throw error;
+      refresh();
+      revalidatePath("/orders/[id]", "page");
+      return { count: data };
+    },
+    v.batchId ? "Đã gán vào đợt." : "Đã gỡ khỏi đợt.",
+  );
+}
+
+/** Huỷ cả đơn: huỷ mọi dòng còn huỷ được, kèm lý do. Quyền: order.cancel. */
+export async function cancelOrderAction(formData: FormData): Promise<ActionResult> {
+  const denied = await guard("order.cancel");
+  if (denied) return denied;
+  const parsed = cancelOrderSchema.safeParse({ orderId: str(formData, "orderId"), note: str(formData, "note") });
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+
+  return runAction(async () => {
+    const supabase = await createClient();
+    const { data: items, error } = await supabase
+      .from("order_items")
+      .select("id, status")
+      .eq("sales_order_id", v.orderId);
+    if (error) throw error;
+    const plan = planCancelOrder(items ?? []);
+    if (plan.blocking.length > 0) {
+      throw new Error(
+        `Có ${plan.blocking.length} dòng đã gửi đi / đã giao, không huỷ cả đơn được. Hãy xử lý riêng các dòng đó.`,
+      );
+    }
+    if (plan.cancellableIds.length === 0) throw new Error("Đơn không còn dòng nào để huỷ.");
+    const { error: rpcErr } = await supabase.rpc("set_order_items_status", {
+      p_item_ids: plan.cancellableIds,
+      p_status: "CANCELLED",
+      p_note: v.note,
+    });
+    if (rpcErr) throw rpcErr;
+    refresh(v.orderId);
+  }, "Đã huỷ đơn hàng.");
+}
+
+/** Trả về ActionResult lỗi nếu thiếu quyền, ngược lại null. */
+async function guard(perm: Parameters<typeof requirePermission>[0]): Promise<ActionResult<never> | null> {
+  try {
+    await requirePermission(perm);
+    return null;
+  } catch (e) {
+    const r = await runAction<never>(async () => {
+      throw e;
+    });
+    return r as ActionResult<never>;
+  }
+}
+

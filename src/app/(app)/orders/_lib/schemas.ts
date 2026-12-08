@@ -1,0 +1,34 @@
+import { z } from "zod";
+import { ORDER_CHANNELS, checkbox, id, optionalId, optionalPercent, optionalText } from "@/lib/schemas";
+
+export const updateOrderHeaderSchema = z.object({
+  orderId: id("đơn hàng"),
+  addressId: optionalId,
+  channel: z.enum(ORDER_CHANNELS, { error: "Kênh đặt hàng không hợp lệ" }),
+  depositPct: optionalPercent("% cọc").refine((v) => v === null || v <= 100, { error: "% cọc tối đa 100" }),
+  note: optionalText(),
+});
+
+export const updateItemSchema = z.object({
+  itemId: id("dòng hàng"),
+  variantId: optionalId,
+  qty: z.preprocess(
+    (v) => (typeof v === "string" ? Number(v.replace(",", ".")) : v),
+    z.number({ error: "Số lượng không hợp lệ" }).positive({ error: "Số lượng phải lớn hơn 0" }).max(99999),
+  ),
+  note: optionalText(1000),
+  needsReview: checkbox,
+  reviewReason: optionalText(300),
+  confirm: checkbox,
+});
+
+export const cancelOrderSchema = z.object({
+  orderId: id("đơn hàng"),
+  note: z
+    .string({ error: "Vui lòng nhập lý do huỷ đơn" })
+    .trim()
+    .min(1, { error: "Vui lòng nhập lý do huỷ đơn" })
+    .max(1000),
+});
+
+export const searchTextSchema = z.string().trim().min(2).max(100);
