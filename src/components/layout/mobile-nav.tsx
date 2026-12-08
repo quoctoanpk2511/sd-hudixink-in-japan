@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LogOut, MoreHorizontal, X } from "lucide-react";
 import { signOut } from "@/app/(auth)/login/actions";
 import { cn } from "@/lib/utils";
+import { NavLink } from "./nav-link";
 import { isActivePath, NAV_ICONS, type NavEntry } from "./nav-icons";
 
 type MobileNavProps = { main: NavEntry[]; more: NavEntry[]; userName: string };
@@ -36,11 +36,11 @@ export function MobileNav({ main, more, userName }: MobileNavProps) {
           const active = isActivePath(pathname, item.href);
           const Icon = NAV_ICONS[item.icon];
           return (
-            <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={itemClass(active)}>
+            <NavLink key={item.href} href={item.href} spinnerClassName="top-1.5 right-2" aria-current={active ? "page" : undefined} className={itemClass(active)}>
               {active ? <span aria-hidden="true" className="absolute top-0 h-[3px] w-8 rounded-b bg-shu" /> : null}
               <Icon className="size-5" strokeWidth={active ? 2 : 1.6} aria-hidden="true" />
               <span className="max-w-full truncate">{item.label}</span>
-            </Link>
+            </NavLink>
           );
         })}
         {more.length > 0 ? (
@@ -85,8 +85,9 @@ export function MobileNav({ main, more, userName }: MobileNavProps) {
               const Icon = NAV_ICONS[item.icon];
               return (
                 <li key={item.href}>
-                  <Link
+                  <NavLink
                     href={item.href}
+                    spinnerClassName="top-1/2 right-3 -translate-y-1/2"
                     onClick={() => setOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
@@ -99,7 +100,7 @@ export function MobileNav({ main, more, userName }: MobileNavProps) {
                     <span lang="ja" className="font-jp text-xs text-ink-muted">
                       {item.labelJa}
                     </span>
-                  </Link>
+                  </NavLink>
                 </li>
               );
             })}

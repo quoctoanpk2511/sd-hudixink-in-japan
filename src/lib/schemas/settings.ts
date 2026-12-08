@@ -30,3 +30,38 @@ export const rolePermissionSchema = z.object({
   permissionCode: z.string().min(1),
   granted: z.boolean(),
 });
+
+const stripDiacritics = (s: string) =>
+  s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
+const clean = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+/** Tài khoản nhận tiền (VietQR). Để trống cả 3 trường tài khoản = xoá cấu hình (bin/accountNo/accountName = null). */
+export const bankSettingsSchema = z
+  .object({
+    bankBin: z.preprocess(clean, z.string()),
+    bankAccountNo: z.preprocess((v) => clean(v).replace(/\s+/g, ""), z.string()),
+    bankAccountName: z.preprocess((v) => stripDiacritics(clean(v)).toUpperCase().replace(/\s+/g, " "), z.string()),
+    paymentContentPrefix: z.preprocess(
+      (v) => (clean(v) === "" ? "HDX" : clean(v).toUpperCase()),
+      z.string().regex(/^[A-Z0-9]{1,10}$/, { error: "Tiền tố nội dung gồm 1–10 chữ cái/số, không dấu" }),
+    ),
+  })
+  .superRefine((v, ctx) => {
+    if (!(v.bankBin || v.bankAccountNo || v.bankAccountName)) return;
+    const bad = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+    if (!/^\d{6}$/.test(v.bankBin)) bad("bankBin", "Vui lòng chọn ngân hàng hoặc nhập mã BIN 6 chữ số");
+    if (!/^[A-Za-z0-9]{1,19}$/.test(v.bankAccountNo)) bad("bankAccountNo", "Số tài khoản gồm 1–19 chữ/số");
+    if (!v.bankAccountName) bad("bankAccountName", "Vui lòng nhập tên chủ tài khoản");
+    else if (!/^[A-Z0-9 ]{1,50}$/.test(v.bankAccountName))
+      bad("bankAccountName", "Tên chủ tài khoản chỉ gồm chữ IN HOA không dấu, số và khoảng trắng, tối đa 50 ký tự");
+  })
+  .transform((v) => {
+    const set = !!(v.bankBin || v.bankAccountNo || v.bankAccountName);
+    return {
+      bin: set ? v.bankBin : null,
+      accountNo: set ? v.bankAccountNo : null,
+      accountName: set ? v.bankAccountName : null,
+      prefix: v.paymentContentPrefix,
+    };
+  });
+export type BankSettingsInput = z.infer<typeof bankSettingsSchema>;

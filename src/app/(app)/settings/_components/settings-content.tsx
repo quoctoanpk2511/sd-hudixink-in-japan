@@ -3,10 +3,13 @@ import { ArrowRight, FileSpreadsheet } from "lucide-react";
 import { AccessDenied } from "@/components/layout/access-denied";
 import { getSessionUser } from "@/components/layout/session";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { can } from "@/lib/auth";
+import { getBankSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { jsonNumber, jsonString } from "../settings-meta";
+import { BankForm } from "./bank-form";
 import { DefaultsForm, type DefaultsValues } from "./defaults-form";
 import { FxForm } from "./fx-form";
 import { HistoryTable, type HistoryRow } from "./history-table";
@@ -28,7 +31,8 @@ export async function SettingsContent() {
   const canImport = can(user, { anyOf: ["product.write", "order.create"] });
 
   const supabase = await createClient();
-  const [settingsRes, carriersRes, historyRes] = await Promise.all([
+  const [bank, settingsRes, carriersRes, historyRes] = await Promise.all([
+    canWrite ? getBankSettings() : Promise.resolve(null),
     supabase.from("app_settings").select("key, value"),
     supabase.from("carriers").select("id, name").eq("is_active", true).order("name"),
     supabase
@@ -101,6 +105,40 @@ export async function SettingsContent() {
         </Card>
       ) : null}
 
+      {canWrite && bank ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Tài khoản nhận tiền (VietQR) · 口座</CardTitle>
+            <CardDescription>
+              Dùng để tạo mã QR và tin nhắn nhắc nợ cho khách. Chỉ Super Admin thấy và sửa mục này.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-ink-muted">Trạng thái:</span>
+              {bank.configured && bank.accountNo ? (
+                <>
+                  <Badge variant="matcha">Đã cấu hình</Badge>
+                  <span className="font-medium">
+                    {bank.bank?.shortName ?? `BIN ${bank.bin}`} · <span className="tabular-nums">{maskAccount(bank.accountNo)}</span>
+                  </span>
+                </>
+              ) : (
+                <Badge variant="yamabuki">Chưa cấu hình</Badge>
+              )}
+            </p>
+            <BankForm
+              values={{
+                bin: bank.bin ?? "",
+                accountNo: bank.accountNo ?? "",
+                accountName: bank.accountName ?? "",
+                prefix: bank.prefix,
+              }}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
       {canImport ? (
         <Card>
           <Link
@@ -120,6 +158,11 @@ export async function SettingsContent() {
       ) : null}
     </div>
   );
+}
+
+/** "0011001234567" -> "•••• 4567". */
+function maskAccount(no: string) {
+  return no.length <= 4 ? no : `•••• ${no.slice(-4)}`;
 }
 
 export function SettingsSkeleton() {

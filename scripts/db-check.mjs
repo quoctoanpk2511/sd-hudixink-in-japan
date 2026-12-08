@@ -362,6 +362,7 @@ async function main() {
   );
 
   await phase1Checks(db, as, rejects);
+  await receivablesChecks(db, as, rejects);
 
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
@@ -1163,6 +1164,221 @@ async function hardeningChecks(db, as, rejects, ctx) {
   check("I6: search_variants vẫn chạy, ẩn giá vốn khi thiếu quyền", sv == null || sv.ref_cost_jpy == null, JSON.stringify(sv));
   check("I6: product.write vẫn cập nhật được ref_cost_jpy",
     (await n(USERS.jp, "update public.product_variants set ref_cost_jpy = 2000 where id = $1 returning id", [prod.P1])) === 1);
+}
+
+/**
+ * Giai đoạn 2 · Công nợ theo khách + VietQR (migration 20261210000100_receivables.sql):
+ * cài đặt tài khoản nhận tiền, v_customer_ledger (bất biến với v_customer_balance), FIFO nợ cũ nhất.
+ */
+async function receivablesChecks(db, as, rejects) {
+  const json = (v) => JSON.stringify(v);
+  const sys = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const row = async (user, sql, params = []) => (await as(user, sql, params)).rows[0];
+  const val = async (user, sql, params = []) => Object.values((await row(user, sql, params)) ?? {})[0];
+  const n = async (user, sql, params = []) => (await as(user, sql, params)).rows.length;
+  const N = (x) => (x === null || x === undefined ? null : Number(x));
+
+  // ------------------------------------------------------------------ cài đặt VietQR
+  console.log("Giai đoạn 2 · cài đặt VietQR:");
+  const qs = Object.fromEntries((await sys(
+    `select key, value from public.app_settings
+     where key in ('bank_bin', 'bank_account_no', 'bank_account_name', 'payment_content_prefix')`,
+  )).map((r) => [r.key, r.value]));
+  check("4 khoá VietQR: tài khoản để trống (null), tiền tố mặc định 'HDX'",
+    Object.keys(qs).length === 4 && qs.bank_bin === null && qs.bank_account_no === null
+      && qs.bank_account_name === null && qs.payment_content_prefix === "HDX", json(qs));
+  check("mọi người đăng nhập đọc được cài đặt VietQR",
+    (await n(USERS.jp, "select 1 from public.app_settings where key like 'bank_%'")) === 3);
+  const setBin = (u, v) =>
+    n(u, "update public.app_settings set value = $1::jsonb where key = 'bank_bin' returning key", [json(v)]);
+  check("admin_jp (chỉ settings.fx) không sửa được bank_bin", (await setBin(USERS.jp, "970436")) === 0);
+  check("admin_vn không sửa được bank_bin", (await setBin(USERS.vn, "970436")) === 0);
+  check("admin_jp không sửa được tiền tố nội dung",
+    (await n(USERS.jp, "update public.app_settings set value = '\"ABC\"' where key = 'payment_content_prefix' returning key")) === 0);
+  check("admin_vn không thêm được khoá cài đặt mới",
+    await rejects(() => as(USERS.vn, "insert into public.app_settings (key, value) values ('bank_x', 'null')")));
+  check("super_admin sửa được bank_bin", (await setBin(USERS.super, "970436")) === 1);
+  const bh = (await sys(
+    "select old_value, new_value, changed_by from public.app_settings_history where key = 'bank_bin' order by id desc limit 1"))[0];
+  check("lịch sử ghi thay đổi bank_bin kèm người sửa",
+    bh?.old_value === null && bh?.new_value === "970436" && bh?.changed_by === USERS.super, json(bh));
+  check("BIN không đủ 6 chữ số bị từ chối", await rejects(() => setBin(USERS.super, "97043")));
+  check("BIN kiểu số (không phải chuỗi) bị từ chối", await rejects(() =>
+    as(USERS.super, "update public.app_settings set value = '970436' where key = 'bank_bin'")));
+  check("tên chủ tài khoản có dấu bị từ chối", await rejects(() =>
+    as(USERS.super, "update public.app_settings set value = '\"Nguyễn Văn A\"' where key = 'bank_account_name'")));
+  check("tên chủ tài khoản IN HOA không dấu hợp lệ",
+    (await n(USERS.super, "update public.app_settings set value = '\"NGUYEN VAN A\"' where key = 'bank_account_name' returning key")) === 1);
+  check("super_admin đặt lại bank_bin = null được", (await setBin(USERS.super, null)) === 1);
+  check("super_admin xoá bank_bin bằng chuỗi rỗng được (cách app lưu khi xoá)", (await setBin(USERS.super, "")) === 1);
+  check("tiền tố rỗng bị từ chối", await rejects(() =>
+    as(USERS.super, "update public.app_settings set value = '\"\"' where key = 'payment_content_prefix'")));
+  check("bank_bin đặt lại null", (await setBin(USERS.super, null)) === 1);
+  await sys("update public.app_settings set value = 'null' where key = 'bank_account_name'");
+
+  // ------------------------------------------------------------------ dữ liệu: khách R
+  // Dòng đơn tạo qua RPC; giao hàng dựng trong ngữ cảnh tin cậy (tắt guard dòng đơn) để chủ động
+  // mốc thời gian giao. Trigger ghi lịch sử vẫn chạy.
+  const custR = (await sys("insert into public.customers (name) values ('Khách công nợ R') returning id"))[0].id;
+  const variant = async (name) => (await sys(
+    `select v.id from public.product_variants v join public.products p on p.id = v.product_id
+     where p.name_vi = $1 limit 1`, [name]))[0].id;
+  const P1 = await variant("Sản phẩm thử 120g");
+  const P2 = await variant("Sản phẩm thử 200g");
+  const P3 = await variant("Sản phẩm thử 50g");
+  const createSO = (items) =>
+    val(USERS.vn, "select public.create_sales_order($1, null, null, 'zalo', null, null, $2::jsonb)", [custR, json(items)]);
+  const pay = (amount, kind, paidAt, allocs, ref = null) =>
+    val(USERS.vn, "select public.record_payment($1, $2, $3, 'bank_transfer', $4::timestamptz, $5, null, $6::jsonb)",
+      [custR, amount, kind, paidAt, ref, json(allocs)]);
+  const ledgerOf = async (u) => (await as(u,
+    "select * from public.v_customer_ledger where customer_id = $1 order by entry_at, kind", [custR])).rows;
+  const balanceOf = (u = USERS.vn) =>
+    row(u, "select * from public.v_customer_balance where customer_id = $1", [custR]);
+  const isAt = async (u, sql, ts) =>
+    (await val(u, `select (${sql}) = $2::timestamptz from public.v_customer_balance where customer_id = $1`, [custR, ts])) === true;
+
+  console.log("Giai đoạn 2 · sổ công nợ (v_customer_ledger):");
+  const so1 = await createSO([
+    { requested_text: "R1 dòng 1", variant_id: P1, qty: 2 },
+    { requested_text: "R1 dòng 2", variant_id: P2, qty: 1 },
+    { requested_text: "R1 dòng 3 (huỷ)", variant_id: P3, qty: 1 },
+  ]);
+  const so2 = await createSO([
+    { requested_text: "R2 dòng 1", variant_id: P1, qty: 1 },
+    { requested_text: "R2 dòng 2 (không có lịch sử)", variant_id: P2, qty: 1 },
+  ]);
+  const ids = async (so) => (await sys(
+    "select id from public.order_items where sales_order_id = $1 order by line_no", [so])).map((r) => r.id);
+  const [L1, L2, L3] = await ids(so1);
+  const [L4, L5] = await ids(so2);
+
+  // Cọc trước khi giao: công nợ âm.
+  await pay(100000, "deposit", "2026-11-01T00:00:00Z", [{ sales_order_id: so1, amount_vnd: 100000 }], "CK cọc");
+  const b0 = await balanceOf();
+  check("cọc trước khi giao: nợ −100.000, chưa có lần giao, oldest_unpaid NULL",
+    N(b0?.balance_vnd) === -100000 && b0?.last_delivery_at === null && b0?.oldest_unpaid_delivery_at === null,
+    json(b0));
+  check("cọc trước khi giao: sổ có 1 dòng Có 100.000 gắn đơn R1",
+    await (async () => {
+      const l = await ledgerOf(USERS.vn);
+      return l.length === 1 && l[0].kind === "deposit" && N(l[0].credit_vnd) === 100000 && N(l[0].debit_vnd) === 0
+        && l[0].sales_order_id === so1 && /^SO-/.test(l[0].so_number ?? "") && l[0].description === "CK cọc";
+    })());
+
+  await sys("alter table public.order_items disable trigger b_guard");
+  try {
+    const deliver = async (id, price, at) => {
+      await sys("update public.order_items set price_status = 'ACCEPTED', unit_price_vnd = $2 where id = $1", [id, price]);
+      await sys("update public.order_items set status = 'DELIVERED' where id = $1", [id]);
+      if (at) {
+        await sys(`update public.order_item_history set changed_at = $2::timestamptz
+                   where order_item_id = $1 and field = 'status' and new_value = 'DELIVERED'`, [id, at]);
+      } else {
+        await sys("delete from public.order_item_history where order_item_id = $1", [id]);
+      }
+    };
+    await deliver(L1, 150000, "2026-11-05T00:00:00Z"); // 2 × 150.000 = 300.000
+    await deliver(L2, 200000, "2026-11-10T00:00:00Z"); // 200.000
+    await deliver(L4, 120000, "2026-11-15T00:00:00Z"); // 120.000
+    await deliver(L5, 30000, null); // 30.000, entry_at = updated_at
+    // Dòng đã đồng ý giá nhưng huỷ: không vào công nợ.
+    await sys("update public.order_items set price_status = 'ACCEPTED', unit_price_vnd = 50000, status = 'CANCELLED' where id = $1", [L3]);
+  } finally {
+    await sys("alter table public.order_items enable trigger b_guard");
+  }
+
+  await pay(250000, "payment", "2026-11-12T00:00:00Z",
+    [{ sales_order_id: so1, amount_vnd: 150000 }, { sales_order_id: so2, amount_vnd: 100000 }]);
+  const cancelled = await pay(999000, "payment", "2026-11-25T00:00:00Z", []);
+  await as(USERS.vn, "select public.cancel_payment($1, 'Ghi nhầm')", [cancelled]);
+  await pay(20000, "refund", "2026-11-20T00:00:00Z", []);
+
+  const led = await ledgerOf(USERS.vn);
+  const byRef = Object.fromEntries(led.map((r) => [r.ref_id, r]));
+  check("sổ R: 4 lần giao + cọc + thanh toán + hoàn tiền = 7 dòng (bỏ dòng huỷ, thanh toán huỷ)",
+    led.length === 7 && !(L3 in byRef) && !(cancelled in byRef),
+    led.map((r) => `${r.kind}:${N(r.debit_vnd)}/${N(r.credit_vnd)}`).join(" "));
+  check("dòng giao: Nợ = SL × giá (2 × 150.000), có số đơn / dòng / tên sản phẩm",
+    N(byRef[L1]?.debit_vnd) === 300000 && N(byRef[L1]?.credit_vnd) === 0 && N(byRef[L1]?.qty) === 2
+      && byRef[L1]?.line_no === 1 && byRef[L1]?.sales_order_id === so1
+      && byRef[L1]?.description === "Sản phẩm thử 120g" && byRef[L1]?.method === null,
+    json(byRef[L1]));
+  check("dòng giao: entry_at = lần đầu chuyển DELIVERED trong lịch sử",
+    await val(USERS.vn, "select entry_at = '2026-11-05T00:00:00Z'::timestamptz from public.v_customer_ledger where ref_id = $1", [L1]));
+  check("dòng giao không có lịch sử: entry_at = order_items.updated_at",
+    await val(USERS.vn, `select l.entry_at = oi.updated_at from public.v_customer_ledger l
+                         join public.order_items oi on oi.id = l.ref_id where l.ref_id = $1`, [L5]));
+  const split = led.find((r) => r.kind === "payment");
+  check("thanh toán phân bổ 2 đơn: sales_order_id / so_number NULL, mô tả = phương thức",
+    split && split.sales_order_id === null && split.so_number === null && N(split.credit_vnd) === 250000
+      && split.description === "Chuyển khoản" && split.method === "bank_transfer", json(split));
+  const refund = led.find((r) => r.kind === "refund");
+  check("hoàn tiền ghi Nợ 20.000", refund && N(refund.debit_vnd) === 20000 && N(refund.credit_vnd) === 0, json(refund));
+
+  const b = await balanceOf();
+  check("v_customer_balance R: giao 650.000, đã trả 330.000, nợ 320.000",
+    N(b?.delivered_vnd) === 650000 && N(b?.paid_vnd) === 330000 && N(b?.balance_vnd) === 320000, json(b));
+  const sum = led.reduce((s, r) => s + N(r.debit_vnd) - N(r.credit_vnd), 0);
+  check("bất biến R: Σ(Nợ − Có) sổ = balance_vnd", sum === N(b?.balance_vnd), `${sum} vs ${b?.balance_vnd}`);
+
+  const invariantSql = `
+    select count(*)::int from (
+      select coalesce(b.customer_id, l.customer_id) as customer_id
+      from public.v_customer_balance b
+      full join (select customer_id, sum(debit_vnd - credit_vnd) as net
+                 from public.v_customer_ledger group by customer_id) l on l.customer_id = b.customer_id
+      where coalesce(l.net, 0) <> coalesce(b.balance_vnd, 0)
+    ) x`;
+  check("bất biến mọi khách (admin_vn): Σ sổ = balance_vnd", (await val(USERS.vn, invariantSql)) === 0);
+  check("bất biến mọi khách (super_admin): Σ sổ = balance_vnd", (await val(USERS.super, invariantSql)) === 0);
+  check("có ít nhất 3 khách có phát sinh trong sổ (dữ liệu Giai đoạn 1 + R)",
+    N(await val(USERS.vn, "select count(distinct customer_id) from public.v_customer_ledger")) >= 3);
+
+  console.log("Giai đoạn 2 · cột mới của v_customer_balance:");
+  check("last_payment_at = 12/11 (bỏ hoàn tiền 20/11 và thanh toán huỷ 25/11)",
+    await isAt(USERS.vn, "last_payment_at", "2026-11-12T00:00:00Z"));
+  check("last_delivery_at = updated_at của dòng giao muộn nhất",
+    await val(USERS.vn, `select b.last_delivery_at = oi.updated_at from public.v_customer_balance b, public.order_items oi
+                         where b.customer_id = $1 and oi.id = $2`, [custR, L5]));
+  check("FIFO: đã trả 330.000 phủ lần giao 5/11 (300.000) → nợ cũ nhất từ 10/11",
+    await isAt(USERS.vn, "oldest_unpaid_delivery_at", "2026-11-10T00:00:00Z"));
+  await pay(200000, "payment", "2026-11-26T00:00:00Z", [], "Trả thêm");
+  check("FIFO: trả thêm 200.000 (luỹ kế 530.000 > 500.000) → nợ cũ nhất từ 15/11",
+    await isAt(USERS.vn, "oldest_unpaid_delivery_at", "2026-11-15T00:00:00Z"));
+  await pay(120000, "payment", "2026-11-27T00:00:00Z", []);
+  const bPaid = await balanceOf();
+  check("trả đủ (nợ 0): oldest_unpaid_delivery_at NULL, last_payment_at = 27/11",
+    N(bPaid?.balance_vnd) === 0 && bPaid?.oldest_unpaid_delivery_at === null
+      && (await isAt(USERS.vn, "last_payment_at", "2026-11-27T00:00:00Z")), json(bPaid));
+  check("bất biến sau khi trả đủ", (await val(USERS.vn, invariantSql)) === 0);
+  check("cột cũ của v_customer_balance giữ nguyên thứ tự",
+    (await sys(`select string_agg(column_name, ',' order by ordinal_position) as c
+                from information_schema.columns where table_schema = 'public' and table_name = 'v_customer_balance'`))[0].c
+      === "customer_id,code,name,ordered_vnd,delivered_vnd,paid_vnd,balance_vnd,order_count,"
+        + "last_payment_at,last_delivery_at,oldest_unpaid_delivery_at");
+
+  console.log("Giai đoạn 2 · quyền xem sổ công nợ:");
+  check("người thiếu payment.read (có order.read) thấy dòng đơn nhưng 0 dòng sổ công nợ",
+    (await n(USERS.viewer, "select 1 from public.order_items where id = $1", [L1])) === 1
+      && N(await val(USERS.viewer, "select count(*) from public.v_customer_ledger")) === 0);
+  check("anon không đọc được sổ công nợ",
+    await rejects(() => as(null, "select * from public.v_customer_ledger"))
+      || N(await val(null, "select count(*) from public.v_customer_ledger")) === 0);
+  // admin_jp đang có payment.read tạm thời (hợp đồng Giai đoạn 1 §0.1). Theo PLAN §7.3 (không có
+  // payment.read): thu hồi tạm trong phép thử, admin_jp phải thấy 0 dòng sổ.
+  check("admin_jp (payment.read tạm thời §0.1) thấy sổ như admin_vn",
+    N(await val(USERS.jp, "select count(*) from public.v_customer_ledger where customer_id = $1", [custR])) === 9
+      && N(await val(USERS.vn, "select count(*) from public.v_customer_ledger where customer_id = $1", [custR])) === 9);
+  await sys(`delete from public.role_permissions where permission_code = 'payment.read'
+             and role_id = (select id from public.roles where code = 'admin_jp')`);
+  check("admin_jp theo PLAN §7.3 (không payment.read): 0 dòng sổ công nợ",
+    N(await val(USERS.jp, "select count(*) from public.v_customer_ledger")) === 0);
+  const jpBal = await row(USERS.jp, "select paid_vnd, last_payment_at from public.v_customer_balance where customer_id = $1", [custR]);
+  check("admin_jp không payment.read: v_customer_balance không lộ thanh toán (paid 0, last_payment_at NULL)",
+    N(jpBal?.paid_vnd) === 0 && jpBal?.last_payment_at === null, json(jpBal));
+  await sys(`insert into public.role_permissions (role_id, permission_code)
+             select id, 'payment.read' from public.roles where code = 'admin_jp'`);
 }
 
 main().catch((err) => {

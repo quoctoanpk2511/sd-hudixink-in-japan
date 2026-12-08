@@ -109,11 +109,27 @@
   to { opacity: 1; }
 }
 
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* Thanh tiến trình điều hướng: tiến nhanh rồi chậm dần, dừng ở ~90% chờ trang tới. */
+@keyframes nav-progress {
+  0% { transform: scaleX(0.04); }
+  20% { transform: scaleX(0.45); }
+  60% { transform: scaleX(0.78); }
+  100% { transform: scaleX(0.92); }
+}
+
+/* fill-mode backwards: hết animation thì transform về none, không làm hỏng phần tử position: fixed bên trong. */
+.animate-page-enter { animation: page-enter 0.18s var(--ease-out-soft) backwards; }
+.animate-nav-progress { animation: nav-progress 6s var(--ease-out-soft) both; }
 .animate-fade-up { animation: fade-up 0.4s var(--ease-out-soft) both; }
 .animate-sheet-up { animation: sheet-up 0.28s var(--ease-out-soft) both; }
 .animate-fade-in { animation: fade-in 0.2s ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-page-enter { animation: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

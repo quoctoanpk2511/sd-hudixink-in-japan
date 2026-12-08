@@ -12,6 +12,7 @@ export type NavIcon =
   | "vendors"
   | "carriers"
   | "payments"
+  | "receivables"
   | "reports"
   | "settings"
   | "users";
@@ -37,6 +38,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/orders", label: "Đơn hàng", labelJa: "注文", icon: "orders", permission: "order.read", mobilePriority: 2 },
       { href: "/quotes", label: "Báo giá", labelJa: "見積", icon: "quotes", permission: "quote.write", mobilePriority: 3 },
       { href: "/payments", label: "Thanh toán", labelJa: "入金", icon: "payments", permission: "payment.read", mobilePriority: 5 },
+      { href: "/receivables", label: "Công nợ", labelJa: "売掛金", icon: "receivables", permission: "payment.read", mobilePriority: 5 },
     ],
   },
   {

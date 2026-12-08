@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { AccessDenied } from "@/components/layout/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
 import { getSessionUser } from "@/components/layout/session";
@@ -140,6 +140,17 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
               hint="Đã giao trừ đã thanh toán"
             />
           </section>
+        ) : null}
+        {canBalance ? (
+          <p>
+            <Link
+              href={`/receivables/${c.id}`}
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary hover:underline focus-visible:underline"
+            >
+              Xem sổ công nợ
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>
+          </p>
         ) : null}
 
         <Card>

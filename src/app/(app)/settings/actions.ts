@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { can, getCurrentUser, PermissionError } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import type { Permission } from "@/lib/permissions";
-import { fxRateSchema } from "@/lib/schemas";
+import { bankSettingsSchema, fxRateSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 import { defaultsSchema, formDataToObject, toSettingEntries } from "./defaults-input";
 
@@ -53,5 +53,35 @@ export async function updateDefaultsAction(_prev: ActionResult | null, formData:
     }
   }, "Đã lưu cài đặt mặc định.");
   if (result.ok) revalidatePath("/settings");
+  return result;
+}
+
+/** Tài khoản nhận tiền VietQR + tiền tố nội dung: cần settings.write. Để trống = xoá cấu hình. */
+export async function updateBankSettingsAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const allowed = await gate(["settings.write"]);
+  if (!allowed.ok) return allowed;
+  const parsed = bankSettingsSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return zodFail(parsed.error);
+  const d = parsed.data;
+
+  const result = await runAction(async () => {
+    const supabase = await createClient();
+    // Json null không ghi được qua PostgREST; "" được đọc như chưa cấu hình (xem getBankSettings).
+    const entries: { key: string; value: string }[] = [
+      { key: "bank_bin", value: d.bin ?? "" },
+      { key: "bank_account_no", value: d.accountNo ?? "" },
+      { key: "bank_account_name", value: d.accountName ?? "" },
+      { key: "payment_content_prefix", value: d.prefix },
+    ];
+    for (const { key, value } of entries) {
+      const { data, error } = await supabase.from("app_settings").update({ value }).eq("key", key).select("key");
+      if (error) throw error;
+      if (!data?.length) throw new PermissionError("settings.write");
+    }
+  }, "Đã lưu tài khoản nhận tiền.");
+  if (result.ok) {
+    revalidatePath("/settings");
+    revalidatePath("/receivables");
+  }
   return result;
 }

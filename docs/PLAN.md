@@ -626,7 +626,8 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 - [x] E2E Playwright (`npm run e2e`, cần Supabase local): luồng khách → đơn → phiếu mua → báo giá → đợt → cọc, phân quyền, mobile
 
 ### Giai đoạn 2 — Vận hành (≈ 2 tuần)
-- [ ] Công nợ theo khách, VietQR
+- [x] Công nợ theo khách, VietQR (màn `/receivables`, sổ chi tiết, nhắc nợ, mã QR; **chờ chủ shop nhập tài khoản nhận tiền** ở Cài đặt và đối chiếu mã BIN)
+- [x] Hiệu ứng chuyển trang: skeleton theo trang, thanh tiến trình, hiện dần nội dung
 - [ ] Danh sách đi mua theo người bán cho Admin JP
 - [ ] Dán danh sách tự do → tách dòng tự động
 - [ ] Khách từ chối báo giá → hàng tồn → chuyển sang khách khác

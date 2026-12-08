@@ -1578,10 +1578,31 @@ export type Database = {
           code: string;
           customer_id: string;
           delivered_vnd: number | null;
+          last_delivery_at: string | null;
+          last_payment_at: string | null;
           name: string;
+          oldest_unpaid_delivery_at: string | null;
           order_count: number | null;
           ordered_vnd: number | null;
           paid_vnd: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      v_customer_ledger: {
+        Row: {
+          credit_vnd: number | null;
+          customer_id: string | null;
+          debit_vnd: number | null;
+          description: string | null;
+          entry_at: string | null;
+          kind: string | null;
+          line_no: number | null;
+          method: string | null;
+          qty: number | null;
+          ref_id: string | null;
+          sales_order_id: string | null;
+          so_number: string | null;
         };
         ComputedFields: never;
         Relationships: [];

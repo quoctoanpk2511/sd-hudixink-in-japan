@@ -12,11 +12,13 @@ import {
   UserCard,
   UserCardSkeleton,
 } from "./nav-data";
+import { NavProgress } from "./nav-progress";
 
 /** Khung tĩnh: render ngay; phần phụ thuộc session stream trong <Suspense>. */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
+      <NavProgress />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-fg"

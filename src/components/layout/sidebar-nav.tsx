@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { NavLink } from "./nav-link";
 import { isActivePath, NAV_ICONS, type NavGroupEntry } from "./nav-icons";
 
 export function SidebarNav({ groups }: { groups: NavGroupEntry[] }) {
@@ -20,8 +20,9 @@ export function SidebarNav({ groups }: { groups: NavGroupEntry[] }) {
               const Icon = NAV_ICONS[item.icon];
               return (
                 <li key={item.href}>
-                  <Link
+                  <NavLink
                     href={item.href}
+                    spinnerClassName="top-1/2 right-3 -translate-y-1/2"
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "group relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors",
@@ -36,10 +37,10 @@ export function SidebarNav({ groups }: { groups: NavGroupEntry[] }) {
                     ) : null}
                     <Icon className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <span className="flex-1 truncate">{item.label}</span>
-                    <span lang="ja" className="font-jp text-xs text-sidebar-muted">
+                    <span lang="ja" className="font-jp text-xs text-sidebar-muted transition-opacity group-has-[[data-pending=true]]:opacity-0">
                       {item.labelJa}
                     </span>
-                  </Link>
+                  </NavLink>
                 </li>
               );
             })}
