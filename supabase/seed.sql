@@ -11,9 +11,9 @@
 with demo(id, email, full_name, region, role_code) as (
   values
     ('00000000-0000-4000-8000-000000000001'::uuid, 'superadmin@hudixink.local', 'Chủ hệ thống', null,  'super_admin'),
-    ('00000000-0000-4000-8000-000000000002'::uuid, 'jp@hudixink.local',         'Admin Nhật',   'JP',  'admin_jp'),
-    ('00000000-0000-4000-8000-000000000003'::uuid, 'vn1@hudixink.local',        'Admin VN 1',   'VN',  'admin_vn'),
-    ('00000000-0000-4000-8000-000000000004'::uuid, 'vn2@hudixink.local',        'Admin VN 2',   'VN',  'admin_vn')
+    ('00000000-0000-4000-8000-000000000002'::uuid, 'jpadmin1@hudixink.local',   'Admin JP 1',   'JP',  'admin_jp'),
+    ('00000000-0000-4000-8000-000000000003'::uuid, 'vnadmin1@hudixink.local',   'Admin VN 1',   'VN',  'admin_vn'),
+    ('00000000-0000-4000-8000-000000000004'::uuid, 'vnadmin2@hudixink.local',   'Admin VN 2',   'VN',  'admin_vn')
 ),
 ins_users as (
   insert into auth.users (

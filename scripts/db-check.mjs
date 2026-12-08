@@ -142,6 +142,21 @@ async function main() {
   check("tỷ giá mặc định 170", Number(c.fx) === 170, `got ${c.fx}`);
   check("4 profile được tạo từ auth.users", c.profiles === 4, `got ${c.profiles}`);
 
+  const demo = await db.query(`
+    select u.email, r.code as role
+    from auth.users u
+    join public.user_roles ur on ur.user_id = u.id
+    join public.roles r on r.id = ur.role_id
+    order by u.email`);
+  const demoList = demo.rows.map((r) => `${r.email}:${r.role}`).join(",");
+  check(
+    "tài khoản demo đúng định dạng <vùng>admin<n>",
+    demoList ===
+      "jpadmin1@hudixink.local:admin_jp,superadmin@hudixink.local:super_admin," +
+        "vnadmin1@hudixink.local:admin_vn,vnadmin2@hudixink.local:admin_vn",
+    demoList,
+  );
+
   const so = await as(USERS.vn, "select public.next_document_number('sales_order') as n");
   check("số chứng từ dạng SO-YYYY-NNNN", /^SO-\d{4}-\d{4}$/.test(so.rows[0].n), so.rows[0].n);
   check(

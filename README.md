@@ -95,9 +95,9 @@ Tài khoản demo local (từ `supabase/seed.sql`, mật khẩu chung `Hudixink@
 | Email | Vai trò |
 |---|---|
 | superadmin@hudixink.local | Super Admin |
-| jp@hudixink.local | Admin JP |
-| vn1@hudixink.local | Admin VN |
-| vn2@hudixink.local | Admin VN |
+| jpadmin1@hudixink.local | Admin JP |
+| vnadmin1@hudixink.local | Admin VN |
+| vnadmin2@hudixink.local | Admin VN |
 
 Tạo tài khoản thật (public sign-up đã tắt). Cần `SUPABASE_SECRET_KEY` trong `.env.local`:
 

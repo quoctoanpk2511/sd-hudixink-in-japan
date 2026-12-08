@@ -25,7 +25,7 @@ export function LoginForm() {
           defaultValue={state.email}
           aria-invalid={state.error ? true : undefined}
           aria-describedby={state.error ? "login-error" : undefined}
-          placeholder="ten@congty.vn"
+          placeholder="Nhập email đăng nhập"
         />
       </div>
       <div className="space-y-1.5">
