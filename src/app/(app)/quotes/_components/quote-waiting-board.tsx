@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { CopyButton } from "@/components/data/copy-button";
 import { Alert } from "@/components/ui/alert";
@@ -63,7 +63,10 @@ function WaitingOrderForm({
                 name="ids"
                 value={l.id}
                 checked={selected[l.id] !== false}
-                onChange={(e) => setSelected((s) => ({ ...s, [l.id]: e.currentTarget.checked }))}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  setSelected((s) => ({ ...s, [l.id]: on }));
+                }}
                 aria-label={`Chọn ${l.name}`}
                 className="-ml-1 shrink-0"
               />
@@ -155,9 +158,12 @@ function WaitingOrderForm({
 export function QuoteWaitingBoard({
   customers,
   canRespond,
+  empty,
 }: {
   customers: WaitingCustomer[];
   canRespond: boolean;
+  /** Hiện khi hết dòng; board vẫn mount để giữ thông báo vừa ghi nhận. */
+  empty?: ReactNode;
 }) {
   const [state, action, pending] = useActionState(respondQuoteAction, null);
 
@@ -174,6 +180,7 @@ export function QuoteWaitingBoard({
         <Alert variant="info">Bạn chỉ có quyền xem; ghi nhận phản hồi của khách cần quyền quote.accept.</Alert>
       ) : null}
 
+      {customers.length === 0 ? empty : null}
       {customers.map((c) => (
         <section key={c.customerId} aria-labelledby={`wcust-${c.customerId}`} className="space-y-3">
           <h2 id={`wcust-${c.customerId}`} className="font-serif text-lg font-semibold text-ink">

@@ -612,17 +612,18 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 - [x] `src/lib/finance.ts` + unit test; CI (lint, typecheck, test, build, db:check)
 - [x] CLAUDE.md + định nghĩa agent (`.claude/agents/`) cho làm việc nhiều agent
 
-### Giai đoạn 1 — MVP thay thế Excel (≈ 3 tuần)
-- [ ] Master data: Sản phẩm (biến thể, bí danh), Khách hàng, Người bán, Đơn vị vận chuyển
-- [ ] Màn Admin: cài đặt mặc định (`app_settings`: tỷ giá 170, lãi 20%, làm tròn 5.000 ₫, đóng gói 10.000 ₫, cọc 0%), lịch sử thay đổi
-- [ ] Import "List đồ" và "Order List" từ Excel
-- [ ] Đơn hàng: tạo nhanh, khớp SKU, % cọc, trạng thái hàng, đổi hàng loạt, cờ cần xác nhận, một đơn nhiều đợt
-- [ ] Phiếu mua: giá JPY, ngày mua, tỷ giá hiện hành tự điền và lưu cố định
-- [ ] Báo giá: giá gợi ý, màn "Chờ báo giá", sao chép nội dung báo giá, ghi nhận khách đồng ý
-- [ ] Đợt: danh sách thùng, cách tính cân, chi phí, phân bổ cước
-- [ ] Ghi nhận cọc và thanh toán cơ bản
-- [ ] Báo cáo theo đợt + xuất Excel
-- [ ] **Tiêu chí hoàn thành:** nhập lại dữ liệu Đợt 1 và ra đúng số liệu như `report-batch-1.xlsx` (sau khi đổi kVND sang VND)
+### Giai đoạn 1 — MVP thay thế Excel (≈ 3 tuần) ✅
+- [x] Master data: Sản phẩm (biến thể, bí danh), Khách hàng, Người bán, Đơn vị vận chuyển
+- [x] Màn Admin: cài đặt mặc định (`app_settings`: tỷ giá 170, lãi 20%, làm tròn 5.000 ₫, đóng gói 10.000 ₫, cọc 0%), lịch sử thay đổi
+- [x] Import "List đồ" và "Order List" từ Excel
+- [x] Đơn hàng: tạo nhanh, khớp SKU, % cọc, trạng thái hàng, đổi hàng loạt, cờ cần xác nhận, một đơn nhiều đợt
+- [x] Phiếu mua: giá JPY, ngày mua, tỷ giá hiện hành tự điền và lưu cố định
+- [x] Báo giá: giá gợi ý, màn "Chờ báo giá", sao chép nội dung báo giá, ghi nhận khách đồng ý
+- [x] Đợt: danh sách thùng, cách tính cân, chi phí, phân bổ cước
+- [x] Ghi nhận cọc và thanh toán cơ bản
+- [x] Báo cáo theo đợt + xuất Excel
+- [x] **Tiêu chí hoàn thành:** nhập lại dữ liệu Đợt 1 và ra đúng số liệu như `report-batch-1.xlsx` (sau khi đổi kVND sang VND): kiểm tra tự động trong `src/lib/excel/batch1-reconcile.test.ts`, khớp từng dòng và tổng đợt (doanh thu, chi phí, LN, biên LN, 10 dòng cần xác nhận)
+- [x] E2E Playwright (`npm run e2e`, cần Supabase local): luồng khách → đơn → phiếu mua → báo giá → đợt → cọc, phân quyền, mobile
 
 ### Giai đoạn 2 — Vận hành (≈ 2 tuần)
 - [ ] Công nợ theo khách, VietQR

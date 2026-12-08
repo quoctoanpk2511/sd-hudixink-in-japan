@@ -171,7 +171,7 @@ export function CreateOrderForm({ today, defaultDepositPct }: { today: string; d
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+    <form onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
       <Card>
         <CardHeader>
           <CardTitle>Thông tin đơn</CardTitle>

@@ -101,18 +101,17 @@ async function QueueTab({ orderId, canQuote }: { orderId?: string; canQuote: boo
     daysSincePurchase: r.days_since_purchase,
   }));
 
-  if (lines.length === 0) {
-    return (
-      <Card>
-        <EmptyState
-          icon={ClipboardCheck}
-          title="Không có dòng nào chờ báo giá"
-          description="Dòng hàng sẽ xuất hiện ở đây sau khi đã mua ở Nhật và có giá vốn."
-        />
-      </Card>
-    );
-  }
-  return <QuoteQueueBoard groups={groupByCustomerOrder(lines)} canQuote={canQuote} />;
+  const empty = (
+    <Card>
+      <EmptyState
+        icon={ClipboardCheck}
+        title="Không có dòng nào chờ báo giá"
+        description="Dòng hàng sẽ xuất hiện ở đây sau khi đã mua ở Nhật và có giá vốn."
+      />
+    </Card>
+  );
+  // Luôn mount board (kể cả khi rỗng) để không mất kết quả báo giá vừa tạo.
+  return <QuoteQueueBoard groups={groupByCustomerOrder(lines)} canQuote={canQuote} empty={empty} />;
 }
 
 async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespond: boolean }) {
@@ -141,17 +140,6 @@ async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespon
     isOverdue: r.is_overdue ?? false,
   }));
 
-  if (lines.length === 0) {
-    return (
-      <Card>
-        <EmptyState
-          icon={Hourglass}
-          title="Không có báo giá nào đang chờ khách"
-          description="Sau khi báo giá, các dòng sẽ nằm ở đây cho tới khi khách đồng ý hoặc từ chối."
-        />
-      </Card>
-    );
-  }
 
   const customers: WaitingCustomer[] = groupByCustomerOrder(lines).map((c) => ({
     customerId: c.customerId,
@@ -177,5 +165,15 @@ async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespon
       Number(a.orders.some((o) => o.lines.some((l) => l.isOverdue))),
   );
 
-  return <QuoteWaitingBoard customers={customers} canRespond={canRespond} />;
+  const empty = (
+    <Card>
+      <EmptyState
+        icon={Hourglass}
+        title="Không có báo giá nào đang chờ khách"
+        description="Sau khi báo giá, các dòng sẽ nằm ở đây cho tới khi khách đồng ý hoặc từ chối."
+      />
+    </Card>
+  );
+  // Luôn mount board (kể cả khi rỗng) để không mất thông báo vừa ghi nhận.
+  return <QuoteWaitingBoard customers={customers} canRespond={canRespond} empty={empty} />;
 }

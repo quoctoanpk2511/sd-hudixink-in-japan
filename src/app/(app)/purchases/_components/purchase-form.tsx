@@ -126,7 +126,10 @@ export function PurchaseForm({
                     name="ids"
                     value={l.id}
                     checked={!!selected[l.id]}
-                    onChange={(e) => setSelected((s) => ({ ...s, [l.id]: e.currentTarget.checked }))}
+                    onChange={(e) => {
+                      const on = e.currentTarget.checked;
+                      setSelected((s) => ({ ...s, [l.id]: on }));
+                    }}
                     aria-label={`Chọn ${l.name} cho ${l.customerName}`}
                     className="-ml-1 shrink-0"
                   />

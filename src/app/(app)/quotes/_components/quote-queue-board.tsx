@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { CopyButton } from "@/components/data/copy-button";
 import { Alert } from "@/components/ui/alert";
@@ -211,9 +211,12 @@ function QueueOrderForm({
 export function QuoteQueueBoard({
   groups,
   canQuote,
+  empty,
 }: {
   groups: CustomerGroup<QueueLine>[];
   canQuote: boolean;
+  /** Hiện khi hết dòng; board vẫn mount để giữ thông báo / nội dung báo giá vừa tạo. */
+  empty?: ReactNode;
 }) {
   const [state, action, pending] = useActionState(quoteItemsAction, null);
 
@@ -241,6 +244,7 @@ export function QuoteQueueBoard({
         )
       ) : null}
 
+      {groups.length === 0 ? empty : null}
       {groups.map((c) => (
         <section key={c.customerId} aria-labelledby={`cust-${c.customerId}`} className="space-y-3">
           <h2 id={`cust-${c.customerId}`} className="font-serif text-lg font-semibold text-ink">
