@@ -268,7 +268,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
             </Fact>
             <Fact label="Người phụ trách">{ownerRes.data?.full_name ?? "—"}</Fact>
             <Fact label="% cọc">{formatPercent(order.deposit_pct / 100, 0)}</Fact>
-            <Fact label="Cọc yêu cầu">{formatVND(summary?.deposit_required_vnd ?? 0)}</Fact>
+            <Fact label="Cọc yêu cầu">{formatVND(summary?.deposit_required_vnd)}</Fact>
             <Fact label="Cọc đã nhận">
               {formatVND(summary?.deposit_received_vnd ?? 0)}
               {awaiting ? (
@@ -277,7 +277,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
                 </span>
               ) : null}
             </Fact>
-            <Fact label="Tổng giá đã báo">{formatVND(summary?.quoted_total_vnd ?? 0)}</Fact>
+            <Fact label="Tổng giá đã báo">{formatVND(summary?.quoted_total_vnd)}</Fact>
             {order.note ? (
               <div className="sm:col-span-2 lg:col-span-4">
                 <Fact label="Ghi chú">{order.note}</Fact>

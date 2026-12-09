@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  AlertTriangle,
   CheckCircle2,
   ChevronRight,
   FileQuestion,
@@ -60,15 +59,6 @@ export async function Dashboard() {
   if (d.quoteQueue) {
     tasks.push({ href: "/quotes", label: "Dòng chờ báo giá", count: d.quoteQueue, tone: "ai", icon: <TrendingUp /> });
   }
-  if (d.quoteOverdue) {
-    tasks.push({
-      href: "/quotes?tab=waiting",
-      label: "Báo giá quá hạn, cần nhắc khách",
-      count: d.quoteOverdue,
-      tone: "shu",
-      icon: <AlertTriangle />,
-    });
-  }
   if (d.awaitingDeposit?.count) {
     tasks.push({
       href: "/payments?tab=deposit",
@@ -120,8 +110,8 @@ export async function Dashboard() {
               href="/quotes?tab=waiting"
               label="Chờ khách phản hồi"
               value={d.quoteWaiting}
-              hint={d.quoteOverdue ? `${d.quoteOverdue} dòng quá hạn` : "Không có dòng quá hạn"}
-              tone={d.quoteOverdue ? "yamabuki" : "neutral"}
+              hint={d.quoteOldestDays ? `Lâu nhất đã báo ${d.quoteOldestDays} ngày` : "Không có báo giá cũ"}
+              tone="neutral"
               icon={<MessageSquareMore />}
             />
           ) : null}

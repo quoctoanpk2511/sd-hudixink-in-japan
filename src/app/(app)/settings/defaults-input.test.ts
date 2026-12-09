@@ -13,7 +13,6 @@ function form(over: Record<string, string> = {}) {
     defaultWeightBasis: "actual",
     defaultVolumetricDivisor: "6000",
     defaultAllocationMethod: "by_weight",
-    quoteReminderDays: "3",
     ...over,
   };
   for (const [k, v] of Object.entries(base)) fd.set(k, v);
@@ -35,7 +34,6 @@ describe("defaultsSchema + toSettingEntries", () => {
       default_weight_basis: "actual",
       default_volumetric_divisor: 6000,
       default_allocation_method: "by_weight",
-      quote_reminder_days: 3,
     });
   });
   it("từ chối cọc > 100, cách tính cân sai, thiếu % lãi", () => {

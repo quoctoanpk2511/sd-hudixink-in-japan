@@ -52,7 +52,7 @@ async function ReportsBody({ searchParams }: { searchParams: Promise<{ tab?: str
         {active === "batches" ? (
           <BatchesTab canViewCost={canViewCost} canViewProfit={canViewProfit} />
         ) : active === "customers" ? (
-          <CustomersTab canReadPayments={can(user, "payment.read")} />
+          <CustomersTab canReadPayments={can(user, "payment.read")} canViewPrice={can(user, "finance.view_price")} />
         ) : active === "quality" ? (
           <QualityTab canViewCost={canViewCost} />
         ) : (

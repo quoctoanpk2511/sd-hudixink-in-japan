@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs } from "@/components/ui/tabs";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { buildOrderQuoteText, groupByCustomerOrder, lineDisplayName } from "../_lib/quote-logic";
+import { buildOrderQuoteText, groupByCustomerOrder, lineDisplayName, sortWaitingOldestFirst } from "../_lib/quote-logic";
 import type { QueueLine, WaitingCustomer, WaitingLine } from "../_lib/types";
 import { QuoteQueueBoard } from "./quote-queue-board";
 import { QuoteWaitingBoard } from "./quote-waiting-board";
@@ -137,7 +137,6 @@ async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespon
     qty: r.qty,
     unitPrice: r.unit_price_vnd,
     daysWaiting: r.days_waiting ?? 0,
-    isOverdue: r.is_overdue ?? false,
   }));
 
 
@@ -155,15 +154,8 @@ async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespon
       ),
     })),
   }));
-  // Đơn có dòng quá hạn lên trước.
-  for (const c of customers) {
-    c.orders.sort((a, b) => Number(b.lines.some((l) => l.isOverdue)) - Number(a.lines.some((l) => l.isOverdue)));
-  }
-  customers.sort(
-    (a, b) =>
-      Number(b.orders.some((o) => o.lines.some((l) => l.isOverdue))) -
-      Number(a.orders.some((o) => o.lines.some((l) => l.isOverdue))),
-  );
+  // Báo giá lâu nhất lên trước (chỉ để admin theo dõi, không có hạn).
+  sortWaitingOldestFirst(customers);
 
   const empty = (
     <Card>

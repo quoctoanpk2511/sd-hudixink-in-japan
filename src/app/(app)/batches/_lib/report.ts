@@ -62,7 +62,8 @@ export function missingReasons(row: ReportItemRow, viewer: Pick<ReportViewer, "c
   const out: string[] = [];
   if (row.variant_id == null) out.push("Chưa khớp sản phẩm");
   if (row.price_status === "REJECTED") out.push("Khách từ chối giá");
-  else if (row.unit_price_vnd == null) out.push("Chưa báo giá");
+  // Theo price_status, không theo unit_price_vnd: giá là NULL cả khi người xem thiếu finance.view_price.
+  else if (row.price_status === "NOT_PRICED") out.push("Chưa báo giá");
   else if (row.price_status === "QUOTED") out.push("Chờ khách xác nhận giá");
   else if (row.price_status !== "ACCEPTED") out.push("Giá chưa được khách chấp nhận");
   if (viewer.canViewCost) {

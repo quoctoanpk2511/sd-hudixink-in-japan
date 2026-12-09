@@ -15,6 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { can } from "@/lib/auth";
+import { BALANCE_RULE } from "@/lib/permissions";
 import { formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { ListSkeleton } from "../products/_components/skeletons";
@@ -80,7 +81,7 @@ async function CustomerList({ searchParams }: { searchParams: SearchParams }) {
   const rows = (data ?? []) as Row[];
 
   // Công nợ chỉ đọc khi có payment.read (RLS cũng chặn ở DB).
-  const canBalance = can(user, "payment.read");
+  const canBalance = can(user, BALANCE_RULE);
   const balances = new Map<string, number>();
   if (canBalance && rows.length) {
     const b = await supabase

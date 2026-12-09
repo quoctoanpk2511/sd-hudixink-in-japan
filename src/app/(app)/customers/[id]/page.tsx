@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { can } from "@/lib/auth";
+import { BALANCE_RULE } from "@/lib/permissions";
 import { formatDate, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { DetailSkeleton } from "../../products/_components/skeletons";
@@ -47,7 +48,7 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
   if (!isUuid(id)) notFound();
 
   const canWrite = can(user, "customer.write");
-  const canBalance = can(user, "payment.read");
+  const canBalance = can(user, BALANCE_RULE);
   const canOrders = can(user, "order.read");
   const supabase = await createClient();
 

@@ -115,3 +115,21 @@ export function buildOrderQuoteText(customerName: string, soNumber: string, line
   if (priced.length === 0) return "";
   return buildQuoteMessage({ customerName, soNumber, lines: priced });
 }
+
+type WaitingTree = { orders: { lines: readonly { daysWaiting: number }[] }[] };
+
+function oldest(lines: readonly { daysWaiting: number }[]): number {
+  return lines.reduce((m, l) => Math.max(m, l.daysWaiting), 0);
+}
+
+/**
+ * Tab "Chờ khách phản hồi": báo giá lâu nhất lên trước (theo khách, rồi theo đơn).
+ * Báo giá không có hạn và không tự nhắc; số ngày chỉ để admin theo dõi. Sắp xếp tại chỗ, ổn định.
+ */
+export function sortWaitingOldestFirst<C extends WaitingTree>(customers: C[]): C[] {
+  for (const c of customers) c.orders.sort((a, b) => oldest(b.lines) - oldest(a.lines));
+  customers.sort(
+    (a, b) => Math.max(0, ...b.orders.map((o) => oldest(o.lines))) - Math.max(0, ...a.orders.map((o) => oldest(o.lines))),
+  );
+  return customers;
+}

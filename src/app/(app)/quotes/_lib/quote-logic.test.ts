@@ -7,6 +7,7 @@ import {
   parseQuoteForm,
   parseRespondForm,
   priceFloor,
+  sortWaitingOldestFirst,
 } from "./quote-logic";
 
 const row = (customerId: string, salesOrderId: string, id: string) => ({
@@ -113,5 +114,27 @@ describe("buildOrderQuoteText", () => {
     expect(text).toContain("Chị Xuân ơi, đơn SO-1");
     expect(text).not.toContain("Khác");
     expect(buildOrderQuoteText("A", "SO-2", [{ name: "x", qty: 1, unitPrice: null }])).toBe("");
+  });
+});
+
+describe("sortWaitingOldestFirst", () => {
+  const order = (id: string, ...days: number[]) => ({ id, lines: days.map((d) => ({ daysWaiting: d })) });
+  it("khách và đơn có báo giá lâu nhất lên trước", () => {
+    const customers = [
+      { id: "A", orders: [order("A1", 1), order("A2", 2)] },
+      { id: "B", orders: [order("B1", 0, 9)] },
+      { id: "C", orders: [order("C1", 5)] },
+    ];
+    sortWaitingOldestFirst(customers);
+    expect(customers.map((c) => c.id)).toEqual(["B", "C", "A"]);
+    expect(customers[2].orders.map((o) => o.id)).toEqual(["A2", "A1"]);
+  });
+  it("giữ nguyên thứ tự khi bằng nhau, không lỗi khi rỗng", () => {
+    const customers = [
+      { id: "X", orders: [order("X1", 3)] },
+      { id: "Y", orders: [order("Y1", 3)] },
+    ];
+    expect(sortWaitingOldestFirst(customers).map((c) => c.id)).toEqual(["X", "Y"]);
+    expect(sortWaitingOldestFirst([])).toEqual([]);
   });
 });

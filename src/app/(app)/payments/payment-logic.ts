@@ -29,8 +29,9 @@ export type AllocatableOrder = {
   id: string;
   soNumber: string;
   orderDate: string;
-  quotedTotalVnd: number;
-  depositRequiredVnd: number;
+  /** null khi người xem thiếu finance.view_price (DB ẩn giá bán): coi như chưa biết, không phải 0. */
+  quotedTotalVnd: number | null;
+  depositRequiredVnd: number | null;
   depositReceivedVnd: number;
 };
 
@@ -38,17 +39,19 @@ export type Allocation = { salesOrderId: string; amountVnd: number };
 
 /** Số cọc còn thiếu của đơn (>= 0). */
 export function depositShortfall(o: Pick<AllocatableOrder, "depositRequiredVnd" | "depositReceivedVnd">): number {
+  if (o.depositRequiredVnd == null) return 0;
   return Math.max(0, o.depositRequiredVnd - o.depositReceivedVnd);
 }
 
 /** Đơn đang "Chờ cọc": cọc yêu cầu > đã nhận. */
 export function isAwaitingDeposit(o: Pick<AllocatableOrder, "depositRequiredVnd" | "depositReceivedVnd">): boolean {
-  return o.depositRequiredVnd > o.depositReceivedVnd;
+  return o.depositRequiredVnd != null && o.depositRequiredVnd > o.depositReceivedVnd;
 }
 
 /** Số tiền còn có thể thu của đơn theo loại thanh toán. */
 function need(o: AllocatableOrder, kind: PaymentKind): number {
   if (kind === "deposit") return depositShortfall(o);
+  if (o.quotedTotalVnd == null) return 0;
   return Math.max(0, o.quotedTotalVnd - o.depositReceivedVnd);
 }
 

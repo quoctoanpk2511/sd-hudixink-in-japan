@@ -26,10 +26,8 @@
 ## Đang chờ người dùng
 
 - **Tài khoản nhận tiền VietQR:** chủ shop nhập ở Cài đặt, rồi đối chiếu mã BIN ngân hàng (hiện để trống = chưa cấu hình, nút QR chưa dùng được).
-- **Câu hỏi còn mở (PLAN §11):**
-  1. Admin VN có được xem lợi nhuận / biên LN / báo cáo LN không? (mặc định: không)
-  2. Admin JP có cần thấy giá bán đã báo khách không? (mặc định: có)
-  3. Khách không trả lời báo giá: nhắc sau bao nhiêu ngày, có tự coi là từ chối không? (đề xuất: nhắc sau 3 ngày, không tự từ chối)
+- Câu hỏi PLAN §11 đã chốt (§10 #13–#15): Super Admin bật/tắt quyền xem lợi nhuận (Admin VN) và xem giá bán (Admin JP) ở `/admin/roles`, hiện bật cả hai; báo giá không có hạn, chỉ hiện số ngày đã báo.
+- Tài khoản nhận tiền **không chặn** app: chỉ nút tạo mã QR báo chưa cấu hình.
 
 ## Lịch sử commit gần đây
 
@@ -43,5 +41,7 @@
 
 ## Ghi chú cho phiên sau
 
-- Migration mới nhất: `supabase/migrations/20261210000100_receivables.sql`. Thêm file mới, không sửa file đã merge.
+- Migration mới nhất: `supabase/migrations/20261210000200_price_visibility.sql` (quyền `finance.view_price`, khoá cột giá bán). Thêm file mới, không sửa file đã merge.
+- `database.types.ts` được sửa tay cho 2 view mới (`v_order_item_prices`, `v_variant_prices`); chạy lại `npm run db:types` khi có Docker.
+- Đăng nhập local cần Docker Desktop + `npx supabase start`.
 - Trước khi commit: `npm run verify` phải xanh. E2E (`npm run e2e`) cần `npx supabase start`.

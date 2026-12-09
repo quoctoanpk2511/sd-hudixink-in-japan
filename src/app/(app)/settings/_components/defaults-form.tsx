@@ -19,7 +19,6 @@ export type DefaultsValues = {
   defaultWeightBasis: string;
   defaultVolumetricDivisor: number;
   defaultAllocationMethod: string;
-  quoteReminderDays: number;
 };
 
 export function DefaultsForm({
@@ -73,9 +72,6 @@ export function DefaultsForm({
             <option value="by_qty">Theo số lượng</option>
             <option value="manual">Nhập tay</option>
           </Select>
-        </Field>
-        <Field label="Nhắc báo giá chưa phản hồi sau (ngày)" hint="Chỉ nhắc, không tự chuyển sang từ chối." error={err("quoteReminderDays")}>
-          <Input name="quoteReminderDays" inputMode="numeric" defaultValue={String(values.quoteReminderDays)} />
         </Field>
       </div>
       <FormMessage result={state} />

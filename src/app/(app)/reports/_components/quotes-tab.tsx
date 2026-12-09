@@ -4,12 +4,12 @@ import { StatCard } from "@/components/ui/stat-card";
 import { countQuoteQueues } from "./quotes-count";
 
 export async function QuotesTab() {
-  const { queue, waiting, overdue } = await countQuoteQueues();
+  const { queue, waiting, oldestDays } = await countQuoteQueues();
 
   const cards = [
     { label: "Chờ báo giá", value: queue, hint: "Dòng đã mua, chưa có giá hoặc khách từ chối", tone: "yamabuki" as const },
     { label: "Chờ khách phản hồi", value: waiting, hint: "Đã báo giá, khách chưa trả lời", tone: "ai" as const },
-    { label: "Quá hạn nhắc", value: overdue, hint: "Đã chờ quá số ngày nhắc trong cài đặt", tone: overdue > 0 ? ("shu" as const) : ("neutral" as const) },
+    { label: "Báo giá lâu nhất", value: oldestDays === null ? "—" : `${oldestDays} ngày`, hint: "Số ngày kể từ ngày báo giá, chỉ để theo dõi", tone: "neutral" as const },
   ];
 
   return (

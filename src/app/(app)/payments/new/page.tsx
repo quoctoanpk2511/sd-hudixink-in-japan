@@ -61,8 +61,9 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
     customerId: o.customer_id,
     soNumber: o.so_number,
     orderDate: o.order_date,
-    quotedTotalVnd: o.quoted_total_vnd ?? 0,
-    depositRequiredVnd: o.deposit_required_vnd ?? 0,
+    // Giá bán bị ẩn khi thiếu finance.view_price: giữ null để hiện "—", không đổi thành 0.
+    quotedTotalVnd: o.quoted_total_vnd,
+    depositRequiredVnd: o.deposit_required_vnd,
     depositReceivedVnd: o.deposit_received_vnd ?? 0,
   }));
 

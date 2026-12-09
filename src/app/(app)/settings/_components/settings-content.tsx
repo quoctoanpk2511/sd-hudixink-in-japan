@@ -64,7 +64,6 @@ export async function SettingsContent() {
     defaultWeightBasis: jsonString(settings.get("default_weight_basis")) ?? "actual",
     defaultVolumetricDivisor: jsonNumber(settings.get("default_volumetric_divisor")) ?? 6000,
     defaultAllocationMethod: jsonString(settings.get("default_allocation_method")) ?? "by_weight",
-    quoteReminderDays: jsonNumber(settings.get("quote_reminder_days")) ?? 3,
   };
 
   const fxHistory = history.filter((h) => h.key === "fx_rate_jpy_vnd").slice(0, 15);

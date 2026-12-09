@@ -34,7 +34,7 @@ type Row = {
   is_active: boolean;
   brands: { name: string } | null;
   categories: { name: string } | null;
-  product_variants: { id: string; is_active: boolean; last_price_vnd: number | null }[];
+  product_variants: { id: string; is_active: boolean }[];
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -78,7 +78,7 @@ async function ProductList({ searchParams }: { searchParams: SearchParams }) {
   let query = supabase
     .from("products")
     .select(
-      "id, sku, name_vi, name_origin, is_active, brands(name), categories(name), product_variants(id, is_active, last_price_vnd)",
+      "id, sku, name_vi, name_origin, is_active, brands(name), categories(name), product_variants(id, is_active)",
       { count: "exact" },
     )
     .order("created_at", { ascending: false })
@@ -94,6 +94,16 @@ async function ProductList({ searchParams }: { searchParams: SearchParams }) {
 
   const { data, count, error } = await query;
   const rows = (data ?? []) as unknown as Row[];
+  // Giá bán gần nhất bị khoá theo cột; đọc qua v_variant_prices (null khi thiếu finance.view_price).
+  const lastPrice = new Map<string, number | null>();
+  if (rows.length > 0) {
+    const prices = await supabase
+      .from("v_variant_prices")
+      .select("variant_id, last_price_vnd")
+      .in("product_id", rows.map((r) => r.id));
+    if (prices.error) throw prices.error;
+    for (const p of prices.data ?? []) if (p.variant_id) lastPrice.set(p.variant_id, p.last_price_vnd);
+  }
   const total = count ?? 0;
   const canWrite = can(user, "product.write");
   const params = { q: q || undefined, category: category || undefined, status: status || undefined };
@@ -130,7 +140,7 @@ async function ProductList({ searchParams }: { searchParams: SearchParams }) {
       header: "Giá bán gần nhất",
       align: "right",
       cell: (r) => {
-        const range = priceRange(r.product_variants.filter((v) => v.is_active).map((v) => v.last_price_vnd));
+        const range = priceRange(r.product_variants.filter((v) => v.is_active).map((v) => lastPrice.get(v.id) ?? null));
         if (!range) return "—";
         return range.min === range.max ? formatVND(range.min) : `${formatVND(range.min)} – ${formatVND(range.max)}`;
       },

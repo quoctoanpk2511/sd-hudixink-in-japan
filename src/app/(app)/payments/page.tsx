@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Plus } from "lucide-react";
 import { can } from "@/lib/auth";
+import { BALANCE_RULE } from "@/lib/permissions";
 import { getSessionUser } from "@/components/layout/session";
 import { AccessDenied } from "@/components/layout/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
@@ -49,7 +50,10 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
     const v = sp[k];
     return Array.isArray(v) ? v[0] : v;
   };
-  const tab = ["list", "balance", "deposit"].includes(first("tab") ?? "") ? (first("tab") as string) : "list";
+  // Công nợ và chờ cọc tính từ giá bán: chỉ hiện khi có cả finance.view_price.
+  const canBalance = can(user, BALANCE_RULE);
+  const allowed = canBalance ? ["list", "balance", "deposit"] : ["list"];
+  const tab = allowed.includes(first("tab") ?? "") ? (first("tab") as string) : "list";
   const params = { tab, customer: first("customer"), kind: first("kind"), page: first("page") };
 
   return (
@@ -60,8 +64,12 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
         label="Mục thanh toán"
         items={[
           { value: "list", label: "Thanh toán" },
-          { value: "balance", label: "Công nợ" },
-          { value: "deposit", label: "Chờ cọc" },
+          ...(canBalance
+            ? [
+                { value: "balance", label: "Công nợ" },
+                { value: "deposit", label: "Chờ cọc" },
+              ]
+            : []),
         ]}
       />
       <Suspense key={JSON.stringify(params)} fallback={<ListSkeleton />}>

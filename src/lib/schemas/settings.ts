@@ -19,10 +19,6 @@ export const appSettingsSchema = z.object({
   defaultDepositPct: optionalPercent("% cọc mặc định"),
   defaultCarrierId: optionalId,
   defaultAllocationMethod: z.enum(["by_weight", "by_qty", "manual"], { error: "Cách phân bổ không hợp lệ" }),
-  quoteReminderDays: z.preprocess(
-    (v) => (typeof v === "string" ? Number(v) : v),
-    z.number({ error: "Số ngày không hợp lệ" }).int().min(1, { error: "Tối thiểu 1 ngày" }).max(60),
-  ),
 });
 
 export const rolePermissionSchema = z.object({

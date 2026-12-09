@@ -1,12 +1,14 @@
 import "server-only";
 import { can, type CurrentUser } from "@/lib/auth";
+import { BALANCE_RULE } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 
 export type DashboardData = {
   needsReview: number | null;
   quoteQueue: number | null;
   quoteWaiting: number | null;
-  quoteOverdue: number | null;
+  /** Số ngày của báo giá chờ lâu nhất; chỉ để theo dõi, không có hạn. */
+  quoteOldestDays: number | null;
   awaitingDeposit: { count: number; shortfallVnd: number } | null;
   batches: { collecting: number; shipped: number } | null;
   receivableVnd: number | null;
@@ -26,18 +28,21 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
 
   const canOrders = can(user, "order.read");
   const canQuote = can(user, { anyOf: ["quote.write", "quote.accept"] });
-  const canPay = can(user, "payment.read");
+  // Cọc và công nợ tính từ giá bán: cần cả quyền xem giá bán.
+  const canPay = can(user, BALANCE_RULE);
   const canBatch = can(user, "batch.write");
   const canRevenue = can(user, "report.revenue");
   const canProfit = can(user, "finance.view_profit");
 
   const head = { count: "exact", head: true } as const;
 
-  const [needsReview, quoteQueue, quoteWaiting, quoteOverdue, deposit, batches, balances, latest] = await Promise.all([
+  const [needsReview, quoteQueue, quoteWaiting, quoteOldest, deposit, batches, balances, latest] = await Promise.all([
     canOrders ? count(supabase.from("v_data_quality").select("id", head).eq("needs_review", true)) : null,
     canQuote ? count(supabase.from("v_quote_queue").select("id", head)) : null,
     canQuote ? count(supabase.from("v_quote_waiting").select("id", head)) : null,
-    canQuote ? count(supabase.from("v_quote_waiting").select("id", head).eq("is_overdue", true)) : null,
+    canQuote
+      ? supabase.from("v_quote_waiting").select("days_waiting").order("days_waiting", { ascending: false }).limit(1)
+      : null,
     canPay
       ? supabase
           .from("v_sales_order_summary")
@@ -101,7 +106,7 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
     needsReview,
     quoteQueue,
     quoteWaiting,
-    quoteOverdue,
+    quoteOldestDays: quoteOldest ? (ok(quoteOldest).data?.[0]?.days_waiting ?? null) : null,
     awaitingDeposit,
     batches: batchCounts,
     receivableVnd,

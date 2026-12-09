@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PERMISSIONS, hasPermission } from "./permissions";
+import { BALANCE_RULE, PERMISSIONS, hasPermission } from "./permissions";
 
 describe("hasPermission", () => {
   it("no rule -> allowed", () => {
@@ -15,6 +15,17 @@ describe("hasPermission", () => {
     expect(hasPermission(["finance.view_profit"], rule)).toBe(true);
     expect(hasPermission(["order.read"], rule)).toBe(false);
     expect(hasPermission([], { anyOf: [] })).toBe(false);
+  });
+  it("allOf", () => {
+    const rule = { allOf: ["payment.read", "finance.view_price"] } as const;
+    expect(hasPermission(["payment.read", "finance.view_price"], rule)).toBe(true);
+    expect(hasPermission(["payment.read"], rule)).toBe(false);
+    expect(hasPermission(["finance.view_price"], rule)).toBe(false);
+    expect(hasPermission(["order.read"], { allOf: [] })).toBe(false);
+  });
+  it("BALANCE_RULE cần cả xem thanh toán và xem giá bán", () => {
+    expect(hasPermission(["payment.read"], BALANCE_RULE)).toBe(false);
+    expect(hasPermission(["payment.read", "finance.view_price"], BALANCE_RULE)).toBe(true);
   });
   it("permission codes are unique", () => {
     expect(new Set(PERMISSIONS).size).toBe(PERMISSIONS.length);

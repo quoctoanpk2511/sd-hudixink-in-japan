@@ -574,14 +574,19 @@ Menu và nút chỉ hiện khi người dùng có quyền tương ứng. UI: Tai
 | `quote.write` | Chốt giá bán, báo giá | ✓ | — | ✓ |
 | `quote.accept` | Ghi nhận khách đồng ý / từ chối | ✓ | — | ✓ |
 | `finance.view_cost` | Xem giá vốn, tỷ giá, giá gợi ý | ✓ | ✓ | ✓ |
-| `finance.view_profit` | Xem lợi nhuận, biên LN | ✓ | — | — |
+| `finance.view_price` | Xem giá bán đã báo khách, doanh thu, công nợ | ✓ | ✓ | ✓ |
+| `finance.view_profit` | Xem lợi nhuận, biên LN | ✓ | — | ✓ |
 | `payment.write` | Ghi nhận cọc / thanh toán | ✓ | — | ✓ |
 | `report.revenue` | Báo cáo doanh thu | ✓ | — | ✓ |
-| `report.profit` | Báo cáo lợi nhuận | ✓ | — | — |
+| `report.profit` | Báo cáo lợi nhuận | ✓ | — | ✓ |
 | `settings.write` | Các cài đặt mặc định khác | ✓ | — | — |
 | `user.manage`, `role.manage` | Quản lý người dùng & vai trò | ✓ | — | — |
 
 Các quyền về tài chính được thực thi ở tầng DB: view tài chính chỉ trả cột giá vốn / lợi nhuận cho người có quyền. Ẩn trên UI là chưa đủ.
+
+Giá bán (`order_items.unit_price_vnd`, `product_variants.last_price_vnd`) bị khoá theo cột: không ai SELECT thẳng được, chỉ đọc qua `v_order_item_prices` / `v_variant_prices` và các view tài chính, trả NULL khi thiếu `finance.view_price`. Màn công nợ / chờ cọc cần cả `payment.read` và `finance.view_price`.
+
+Super Admin bật / tắt các quyền này cho từng vai trò ở màn **Vai trò & quyền** (`/admin/roles`). Thiết kế mặc định là Admin VN không xem lợi nhuận và Admin JP không xem giá bán; hiện tại chủ shop chọn **bật cả hai** (xem §10 #13, #14).
 
 ---
 
@@ -660,9 +665,10 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 | 10 | Giá gợi ý | Lãi **20%**, làm tròn **lên 5.000 ₫**, đóng gói ước tính **10.000 ₫/sản phẩm** | `default_markup_pct = 20`, `price_rounding_vnd = 5000`, `default_packing_per_unit_vnd = 10000` (§3.8) |
 | 11 | Admin VN xem giá vốn | **Có** | `admin_vn` có quyền `finance.view_cost` (§7.3) |
 | 12 | Khách đồng ý giá | **Ghi nhận riêng** | `QUOTED` → `ACCEPTED` làm tay; doanh thu chỉ tính dòng `ACCEPTED` (§3.2.2, §3.10) |
+| 13 | Admin VN xem lợi nhuận | Super Admin bật / tắt được. Mặc định thiết kế là **không**, hiện tại **bật** | `admin_vn` có `finance.view_profit`, `report.profit`; gỡ ở `/admin/roles` (§7.3) |
+| 14 | Admin JP xem giá bán | Super Admin bật / tắt được. Mặc định thiết kế là **không**, hiện tại **bật** | Quyền mới `finance.view_price`, khoá cột giá ở DB (§7.3) |
+| 15 | Khách chưa trả lời báo giá | Báo giá qua kênh khác, **không có hạn, không tự nhắc, không tự từ chối** | Màn Báo giá chỉ hiện "Đã báo N ngày" và xếp báo giá lâu nhất lên trước; bỏ cài đặt `quote_reminder_days` khỏi giao diện |
 
 ## 11. Câu hỏi còn mở
 
-1. **Admin VN xem lợi nhuận:** Admin VN đã thấy giá vốn. Có cho họ xem luôn lợi nhuận, biên LN và báo cáo lợi nhuận không? (Hiện mặc định là không.)
-2. **Admin JP xem giá bán:** Admin JP có cần thấy giá bán đã báo cho khách không? (Hiện mặc định là có, vì họ có quyền `finance.view_cost`.)
-3. **Khách không trả lời báo giá:** sau bao nhiêu ngày thì nhắc lại? Có tự coi là từ chối không? (Đề xuất: chỉ nhắc sau 3 ngày, không tự từ chối.)
+Hiện không có. Ba câu hỏi trước đã chốt ở §10 #13–#15 (2026-12-09).

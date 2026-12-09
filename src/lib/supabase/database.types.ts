@@ -1867,6 +1867,16 @@ export type Database = {
           },
         ];
       };
+      v_order_item_prices: {
+        Row: {
+          has_price: boolean | null;
+          order_item_id: string | null;
+          sales_order_id: string | null;
+          unit_price_vnd: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       v_quote_queue: {
         Row: {
           accept_note: string | null;
@@ -2107,6 +2117,15 @@ export type Database = {
             referencedColumns: ["customer_id"];
           },
         ];
+      };
+      v_variant_prices: {
+        Row: {
+          last_price_vnd: number | null;
+          product_id: string | null;
+          variant_id: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
       };
     };
     Functions: {

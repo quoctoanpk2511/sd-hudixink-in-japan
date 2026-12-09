@@ -6,7 +6,17 @@ import { Table, TBody, TCell, TFootRow, THead, THeadCell, TRow } from "./table-p
 import { formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
-export async function CustomersTab({ canReadPayments }: { canReadPayments: boolean }) {
+export async function CustomersTab({
+  canReadPayments,
+  canViewPrice,
+}: {
+  canReadPayments: boolean;
+  canViewPrice: boolean;
+}) {
+  // Doanh thu / công nợ theo khách tính từ giá bán; DB trả null khi thiếu finance.view_price.
+  if (!canViewPrice) {
+    return <Alert variant="info">Báo cáo theo khách cần quyền xem giá bán (finance.view_price).</Alert>;
+  }
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("v_customer_balance")

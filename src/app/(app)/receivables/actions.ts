@@ -58,6 +58,7 @@ export async function getPaymentQrAction(input: {
 
   return runAction(async () => {
     await requirePermission("payment.read");
+    await requirePermission("finance.view_price");
     const settings = await getBankSettings();
     if (!settings.configured || !settings.bin || !settings.accountNo || !settings.accountName) {
       throw userError(NO_BANK);
@@ -105,6 +106,7 @@ export async function getReminderTextAction(customerId: string): Promise<ActionR
 
   return runAction(async () => {
     await requirePermission("payment.read");
+    await requirePermission("finance.view_price");
     const [settings, { customer, balanceVnd }] = await Promise.all([getBankSettings(), readBalance(parsed.data)]);
     if (!(balanceVnd > 0)) throw userError("Khách không còn công nợ cần nhắc.");
     const bank =

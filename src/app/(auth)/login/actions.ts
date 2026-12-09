@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { WRONG_CREDENTIALS, loginErrorMessage } from "./login-error";
 
 export type LoginState = { error?: string; email?: string };
 
@@ -23,9 +24,8 @@ export async function signIn(_prev: LoginState, formData: FormData): Promise<Log
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error || !data.user) {
-    return { error: "Email hoặc mật khẩu không đúng", email };
-  }
+  if (error) return { error: loginErrorMessage(error), email };
+  if (!data.user) return { error: WRONG_CREDENTIALS, email };
 
   const { data: profile } = await supabase
     .from("profiles")

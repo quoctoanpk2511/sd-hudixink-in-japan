@@ -39,6 +39,5 @@ export function toSettingEntries(input: DefaultsInput): SettingEntry[] {
     { key: "default_weight_basis", value: input.defaultWeightBasis },
     { key: "default_volumetric_divisor", value: input.defaultVolumetricDivisor },
     { key: "default_allocation_method", value: input.defaultAllocationMethod },
-    { key: "quote_reminder_days", value: input.quoteReminderDays },
   ];
 }

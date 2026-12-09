@@ -34,7 +34,6 @@ type VariantRow = {
   label: string;
   jan_code: string | null;
   weight_g: number | null;
-  last_price_vnd: number | null;
   is_active: boolean;
   product_aliases: { id: string; alias: string }[];
 };
@@ -48,11 +47,11 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
   const canCost = can(user, "finance.view_cost");
   const supabase = await createClient();
 
-  // Giá vốn tham khảo bị khoá theo cột ở DB; chỉ đọc qua variant_ref_costs() khi có finance.view_cost.
-  const variantCols =
-    "id, variant_sku, label, jan_code, weight_g, last_price_vnd, is_active, product_aliases(id, alias)";
+  // Giá vốn tham khảo và giá bán gần nhất bị khoá theo cột ở DB: giá vốn đọc qua variant_ref_costs()
+  // (finance.view_cost), giá bán qua view v_variant_prices (null khi thiếu finance.view_price).
+  const variantCols = "id, variant_sku, label, jan_code, weight_g, is_active, product_aliases(id, alias)";
 
-  const [productRes, variantsRes, brands, categories] = await Promise.all([
+  const [productRes, variantsRes, brands, categories, pricesRes] = await Promise.all([
     supabase
       .from("products")
       .select("id, sku, name_vi, name_origin, brand_id, category_id, uom, markup_pct, shipping_restrictions, source_url, note, is_active, brands(name), categories(name)")
@@ -61,10 +60,13 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
     supabase.from("product_variants").select(variantCols).eq("product_id", id).order("created_at"),
     canWrite ? supabase.from("brands").select("id, name").eq("is_active", true).order("name") : Promise.resolve({ data: [] }),
     canWrite ? supabase.from("categories").select("id, name").eq("is_active", true).order("sort_order") : Promise.resolve({ data: [] }),
+    supabase.from("v_variant_prices").select("variant_id, last_price_vnd").eq("product_id", id),
   ]);
   const product = productRes.data;
   if (!product) notFound();
 
+  if (pricesRes.error) throw pricesRes.error;
+  const lastPrice = new Map((pricesRes.data ?? []).map((p) => [p.variant_id, p.last_price_vnd]));
   const refCost = new Map<string, number | null>();
   const variantIds = ((variantsRes.data ?? []) as unknown as VariantRow[]).map((v) => v.id);
   if (canCost && variantIds.length > 0) {
@@ -79,7 +81,7 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
     janCode: v.jan_code,
     weightG: v.weight_g,
     refCostJpy: canCost ? (refCost.get(v.id) ?? null) : undefined,
-    lastPriceVnd: v.last_price_vnd,
+    lastPriceVnd: lastPrice.get(v.id) ?? null,
     isActive: v.is_active,
     aliases: [...v.product_aliases].sort((a, b) => a.alias.localeCompare(b.alias, "vi")),
   }));

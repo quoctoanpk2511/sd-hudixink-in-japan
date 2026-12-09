@@ -24,8 +24,8 @@ export type WaitingLine = OrderRef & {
   name: string;
   qty: number;
   unitPrice: number | null;
+  /** Số ngày kể từ ngày báo giá, chỉ để theo dõi (báo giá không có hạn, không tự nhắc). */
   daysWaiting: number;
-  isOverdue: boolean;
 };
 
 /** Một đơn trong tab "Chờ khách phản hồi", kèm nội dung báo giá dựng sẵn ở server. */

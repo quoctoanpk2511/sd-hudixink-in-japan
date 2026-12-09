@@ -16,6 +16,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatCard } from "@/components/ui/stat-card";
 import { can } from "@/lib/auth";
+import { BALANCE_RULE } from "@/lib/permissions";
 import { formatDate, formatVND } from "@/lib/format";
 import { buildReminderText, paymentTransferContent, withRunningBalance, type LedgerKind } from "@/lib/receivables";
 import { getBankSettings } from "@/lib/settings";
@@ -56,7 +57,7 @@ export default function Page({ params }: { params: Promise<{ customerId: string 
 
 async function Detail({ params }: { params: Promise<{ customerId: string }> }) {
   const [{ customerId }, user] = await Promise.all([params, getSessionUser()]);
-  if (!can(user, "payment.read")) return <AccessDenied />;
+  if (!can(user, BALANCE_RULE)) return <AccessDenied />;
   if (!isUuid(customerId)) notFound();
 
   const supabase = await createClient();

@@ -5,6 +5,7 @@ import {
   validateAllocations,
   compactAllocations,
   isAwaitingDeposit,
+  depositShortfall,
   type AllocatableOrder,
 } from "./payment-logic";
 import { recordPaymentSchema } from "@/lib/schemas/payment";
@@ -90,5 +91,16 @@ describe("recordPaymentFormToInput", () => {
     const fd = new FormData();
     fd.set("allocations", "{oops");
     expect(recordPaymentFormToInput(fd).allocations).toEqual([]);
+  });
+});
+
+describe("giá bán bị ẩn (null)", () => {
+  const hidden = { id: A, soNumber: "SO-1", orderDate: "2026-12-01", quotedTotalVnd: null, depositRequiredVnd: null, depositReceivedVnd: 0 };
+  it("không coi là chờ cọc, không tính thiếu cọc", () => {
+    expect(isAwaitingDeposit(hidden)).toBe(false);
+    expect(depositShortfall(hidden)).toBe(0);
+  });
+  it("nhiều đơn: không tự phân bổ vào đơn không rõ giá", () => {
+    expect(defaultAllocations(100_000, [hidden, { ...hidden, id: B, soNumber: "SO-2" }], "payment")).toEqual([]);
   });
 });

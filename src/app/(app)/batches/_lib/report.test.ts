@@ -73,6 +73,12 @@ describe("báo cáo đợt", () => {
     expect(missingReasons(row, { canViewCost: false })).toEqual([]);
   });
 
+  it("giá bị ẩn (thiếu finance.view_price) không bị báo nhầm là Chưa báo giá", () => {
+    const hidden = { ...base, unit_price_vnd: null, revenue_vnd: null };
+    expect(missingReasons(hidden, { canViewCost: true })).toEqual([]);
+    expect(missingReasons({ ...hidden, price_status: "NOT_PRICED" }, { canViewCost: true })).toEqual(["Chưa báo giá"]);
+  });
+
   it("dòng needs_review có tiền tố XÁC NHẬN để Excel tô nền", () => {
     const note = lineNote({ ...base, needs_review: true, review_reason: "Khách nói loại khác", note: "ghi chú" }, full);
     expect(note).toBe("XÁC NHẬN: Khách nói loại khác; ghi chú");

@@ -12,9 +12,8 @@ import { formatVND } from "@/lib/format";
 import { respondQuoteAction } from "../actions";
 import type { WaitingCustomer, WaitingOrder } from "../_lib/types";
 
-function WaitLabel({ days, overdue }: { days: number; overdue: boolean }) {
-  const text = days <= 0 ? "Báo hôm nay" : `Đã chờ ${days} ngày`;
-  return overdue ? <Badge variant="shu">{text} · quá hạn nhắc</Badge> : <Badge variant="neutral">{text}</Badge>;
+function WaitLabel({ days }: { days: number }) {
+  return <Badge variant="neutral">{days <= 0 ? "Báo hôm nay" : `Đã báo ${days} ngày`}</Badge>;
 }
 
 function WaitingOrderForm({
@@ -32,9 +31,12 @@ function WaitingOrderForm({
     Object.fromEntries(order.lines.map((l) => [l.id, true])),
   );
   const chosen = order.lines.filter((l) => selected[l.id] !== false);
-  const total = chosen.reduce((s, l) => s + l.qty * (l.unitPrice ?? 0), 0);
+  // Giá bị ẩn (thiếu finance.view_price) thì không cộng thành 0 mà hiện "—".
+  const total = chosen.some((l) => l.unitPrice == null)
+    ? null
+    : chosen.reduce((s, l) => s + l.qty * (l.unitPrice ?? 0), 0);
   const noteId = `note-${order.salesOrderId}`;
-  const anyOverdue = order.lines.some((l) => l.isOverdue);
+  const maxDays = Math.max(...order.lines.map((l) => l.daysWaiting));
 
   return (
     <form
@@ -48,7 +50,7 @@ function WaitingOrderForm({
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/60 px-4 py-3">
         <h3 className="flex flex-wrap items-center gap-2 font-serif text-base font-semibold text-ink">
           Đơn <span className="tabular-nums">{order.soNumber}</span>
-          {anyOverdue ? <Badge variant="shu">Cần nhắc khách</Badge> : null}
+          <WaitLabel days={maxDays} />
         </h3>
         {order.messageText ? (
           <CopyButton text={order.messageText} label="Sao chép báo giá" size="sm" />
@@ -80,7 +82,7 @@ function WaitingOrderForm({
                   {formatVND(l.unitPrice)}
                   {l.qty > 1 ? <span className="text-ink-muted"> / đv</span> : null}
                 </span>
-                <WaitLabel days={l.daysWaiting} overdue={l.isOverdue} />
+                <WaitLabel days={l.daysWaiting} />
               </div>
             </div>
             {canRespond ? (

@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatCard } from "@/components/ui/stat-card";
 import { can } from "@/lib/auth";
+import { BALANCE_RULE } from "@/lib/permissions";
 import { formatDate, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { firstParam, sanitizeSearch } from "../products/_lib/form-data";
@@ -59,7 +60,7 @@ export default function Page({ searchParams }: { searchParams: SearchParams }) {
 
 async function ReceivablesList({ searchParams }: { searchParams: SearchParams }) {
   const [user, sp] = await Promise.all([getSessionUser(), searchParams]);
-  if (!can(user, "payment.read")) return <AccessDenied />;
+  if (!can(user, BALANCE_RULE)) return <AccessDenied />;
 
   const q = sanitizeSearch(firstParam(sp.q));
   const f = firstParam(sp.filter);
