@@ -559,9 +559,9 @@ Menu và nút chỉ hiện khi người dùng có quyền tương ứng. UI: Tai
 | Quyền | Mô tả | super_admin | admin_jp | admin_vn |
 |---|---|:-:|:-:|:-:|
 | `product.read` / `product.write` | Xem / sửa sản phẩm | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| `customer.read` / `customer.write` | Xem / sửa khách hàng | ✓ / ✓ | ✓ / — | ✓ / ✓ |
+| `customer.read` / `customer.write` | Xem / sửa khách hàng | ✓ / ✓ | ✓¹ / — | ✓ / ✓ |
 | `order.read` | Xem đơn hàng | ✓ | ✓ | ✓ |
-| `payment.read` | Xem thanh toán, công nợ | ✓ | — | ✓ |
+| `payment.read` | Xem thanh toán, công nợ | ✓ | ✓ | ✓ |
 | `vendor.write`, `carrier.write` | Sửa người bán, đơn vị vận chuyển | ✓ | ✓ | — |
 | `order.create` / `order.update` | Tạo / sửa đơn | ✓ | — | ✓ |
 | `order.cancel` | Huỷ dòng / đơn | ✓ | — | ✓ |
@@ -573,14 +573,16 @@ Menu và nút chỉ hiện khi người dùng có quyền tương ứng. UI: Tai
 | `status.vn` | Chuyển Đã về VN / Đã giao | ✓ | — | ✓ |
 | `quote.write` | Chốt giá bán, báo giá | ✓ | — | ✓ |
 | `quote.accept` | Ghi nhận khách đồng ý / từ chối | ✓ | — | ✓ |
-| `finance.view_cost` | Xem giá vốn, tỷ giá, giá gợi ý | ✓ | ✓ | ✓ |
+| `finance.view_cost` | Xem giá vốn, tỷ giá; giá gợi ý cần thêm `finance.view_price` | ✓ | ✓ | ✓ |
 | `finance.view_price` | Xem giá bán đã báo khách, doanh thu, công nợ | ✓ | ✓ | ✓ |
-| `finance.view_profit` | Xem lợi nhuận, biên LN | ✓ | — | ✓ |
+| `finance.view_profit` | Xem lợi nhuận, biên LN | ✓ | ✓¹ | ✓ |
 | `payment.write` | Ghi nhận cọc / thanh toán | ✓ | — | ✓ |
-| `report.revenue` | Báo cáo doanh thu | ✓ | — | ✓ |
-| `report.profit` | Báo cáo lợi nhuận | ✓ | — | ✓ |
+| `report.revenue` | Báo cáo doanh thu | ✓ | ✓¹ | ✓ |
+| `report.profit` | Báo cáo lợi nhuận | ✓ | ✓¹ | ✓ |
 | `settings.write` | Các cài đặt mặc định khác | ✓ | — | — |
 | `user.manage`, `role.manage` | Quản lý người dùng & vai trò | ✓ | — | — |
+
+Bảng trên là phân bổ **hiện tại** trong DB. ¹ Quyền xem cấp thêm cho Admin JP từ Giai đoạn 1 ([docs/contracts/phase1.md](contracts/phase1.md) §0.1), đang giữ nguyên; Super Admin gỡ được ở `/admin/roles`. `payment.read` của Admin JP đã được chủ shop chốt giữ (§10 #16).
 
 Các quyền về tài chính được thực thi ở tầng DB: view tài chính chỉ trả cột giá vốn / lợi nhuận cho người có quyền. Ẩn trên UI là chưa đủ.
 
@@ -632,13 +634,13 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 
 ### Giai đoạn 2 — Vận hành (≈ 2 tuần)
 - [x] Công nợ theo khách, VietQR (màn `/receivables`, sổ chi tiết, nhắc nợ, mã QR; **chờ chủ shop nhập tài khoản nhận tiền** ở Cài đặt và đối chiếu mã BIN)
-- [x] Hiệu ứng chuyển trang: skeleton theo trang, thanh tiến trình, hiện dần nội dung
-- [ ] Danh sách đi mua theo người bán cho Admin JP
+- [x] Hiệu ứng chuyển trang: skeleton theo trang, thanh tiến trình, hiện dần nội dung; skeleton vùng nội dung hiện ngay khi bấm link (không chờ prefetch)
+- [x] Danh sách đi mua theo người bán cho Admin JP (`/purchases/shopping`: gom theo lịch sử mua, giá ¥ lần trước, gợi ý nơi rẻ hơn, tick rồi tạo phiếu mua có sẵn cửa hàng và dòng)
 - [ ] Dán danh sách tự do → tách dòng tự động
 - [ ] Khách từ chối báo giá → hàng tồn → chuyển sang khách khác
 - [ ] Kanban trạng thái, lịch sử chứng từ
 - [ ] Báo cáo theo khách / sản phẩm / tháng, LN ước tính so với thực tế, dashboard
-- [ ] Super Admin tạo vai trò mới và gán quyền trên giao diện
+- [x] Super Admin tạo vai trò mới và gán quyền trên giao diện (`/admin/roles`, có từ Giai đoạn 1)
 
 ### Giai đoạn 3 — Mở rộng
 - [ ] PWA, quét mã vạch JAN
@@ -668,7 +670,9 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 | 13 | Admin VN xem lợi nhuận | Super Admin bật / tắt được. Mặc định thiết kế là **không**, hiện tại **bật** | `admin_vn` có `finance.view_profit`, `report.profit`; gỡ ở `/admin/roles` (§7.3) |
 | 14 | Admin JP xem giá bán | Super Admin bật / tắt được. Mặc định thiết kế là **không**, hiện tại **bật** | Quyền mới `finance.view_price`, khoá cột giá ở DB (§7.3) |
 | 15 | Khách chưa trả lời báo giá | Báo giá qua kênh khác, **không có hạn, không tự nhắc, không tự từ chối** | Màn Báo giá chỉ hiện "Đã báo N ngày" và xếp báo giá lâu nhất lên trước; bỏ cài đặt `quote_reminder_days` khỏi giao diện |
+| 16 | Admin JP xem thanh toán / công nợ | **Có** (giữ quyền cấp tạm từ Giai đoạn 1) | `admin_jp` có `payment.read` (§7.3) |
+| 17 | Giá gợi ý | Cần **cả** `finance.view_cost` và `finance.view_price`, vì giá bán thường bằng giá gợi ý | Khoá cột `order_item_costs.suggested_unit_price_vnd` ở DB |
 
 ## 11. Câu hỏi còn mở
 
-Hiện không có. Ba câu hỏi trước đã chốt ở §10 #13–#15 (2026-12-09).
+Hiện không có. Các câu hỏi trước đã chốt ở §10 #13–#17 (2026-12-09).

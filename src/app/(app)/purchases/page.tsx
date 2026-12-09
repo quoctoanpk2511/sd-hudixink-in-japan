@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Plus } from "lucide-react";
+import { ListChecks, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,9 +27,14 @@ export default function Page({ searchParams }: { searchParams: Promise<Record<st
         titleJa="仕入"
         description="Các lần đi mua ở Nhật; tỷ giá được chốt trên từng phiếu."
         actions={
-          <Link href="/purchases/new" className={buttonVariants()}>
-            <Plus aria-hidden="true" /> Đi mua
-          </Link>
+          <>
+            <Link href="/purchases/shopping" className={buttonVariants({ variant: "outline" })}>
+              <ListChecks aria-hidden="true" /> Danh sách đi mua
+            </Link>
+            <Link href="/purchases/new" className={buttonVariants()}>
+              <Plus aria-hidden="true" /> Đi mua
+            </Link>
+          </>
         }
       />
       <Suspense fallback={<ListSkeleton />}>

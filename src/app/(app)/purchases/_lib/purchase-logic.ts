@@ -87,3 +87,136 @@ export function parseOutOfStockIntent(fd: FormData): string | null {
   const intent = String(fd.get("intent") ?? "");
   return intent.startsWith("oos:") ? intent.slice(4) || null : null;
 }
+
+// -----------------------------------------------------------------------------
+// Danh sách đi mua theo người bán (PLAN §3.4 P1, §6). Gom theo lịch sử mua (§10 quyết định 2026-12-09):
+// món từng mua ở cửa hàng nào thì hiện trong danh sách của cửa hàng đó, kèm giá ¥ lần gần nhất ở đó.
+// Món chưa từng mua (hoặc chưa khớp sản phẩm) nằm ở nhóm "Chưa rõ nơi mua".
+// -----------------------------------------------------------------------------
+
+/** Một lần mua trong quá khứ (dòng phiếu mua chưa huỷ, có người bán). */
+export type PurchaseHistoryEntry = {
+  variantId: string;
+  vendorId: string;
+  vendorName: string;
+  /** null khi người xem thiếu finance.view_cost. */
+  unitCostJpy: number | null;
+  purchaseDate: string;
+  /** Số lần mua mà mục này đại diện (dữ liệu đã gom sẵn ở DB); mặc định 1. */
+  timesBought?: number;
+};
+
+/** Một món (gom theo biến thể) cần mua, như trong danh sách của một cửa hàng. */
+export type ShoppingItem<T> = {
+  key: string;
+  name: string;
+  totalQty: number;
+  lines: T[];
+  /** Giá ¥ / đv lần gần nhất ở cửa hàng này. */
+  lastCostJpy: number | null;
+  lastDate: string | null;
+  timesBought: number;
+  /** Cửa hàng khác từng bán rẻ hơn (giá lần gần nhất ở đó), nếu có. */
+  cheaperAt: { vendorName: string; costJpy: number } | null;
+};
+
+export type ShoppingVendor<T> = {
+  /** null = "Chưa rõ nơi mua". */
+  vendorId: string | null;
+  vendorName: string;
+  items: ShoppingItem<T>[];
+};
+
+type VendorStat = { vendorId: string; vendorName: string; lastCostJpy: number | null; lastDate: string; times: number };
+
+/** Lần mua gần nhất theo (biến thể, người bán). */
+function statsByVariant(history: readonly PurchaseHistoryEntry[]): Map<string, Map<string, VendorStat>> {
+  const out = new Map<string, Map<string, VendorStat>>();
+  for (const h of history) {
+    let byVendor = out.get(h.variantId);
+    if (!byVendor) out.set(h.variantId, (byVendor = new Map()));
+    const s = byVendor.get(h.vendorId);
+    if (!s) {
+      byVendor.set(h.vendorId, {
+        vendorId: h.vendorId,
+        vendorName: h.vendorName,
+        lastCostJpy: h.unitCostJpy,
+        lastDate: h.purchaseDate,
+        times: h.timesBought ?? 1,
+      });
+    } else {
+      s.times += h.timesBought ?? 1;
+      if (h.purchaseDate > s.lastDate) {
+        s.lastDate = h.purchaseDate;
+        s.lastCostJpy = h.unitCostJpy;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Dựng danh sách đi mua. Một món có thể xuất hiện ở nhiều cửa hàng (mọi nơi từng mua).
+ * Cửa hàng xếp theo số món giảm dần rồi theo tên; "Chưa rõ nơi mua" luôn cuối. Món trong cửa hàng xếp theo tên.
+ */
+export function buildShoppingList<T extends { groupKey: string; name: string; qty: number; variantId: string | null }>(
+  lines: readonly T[],
+  history: readonly PurchaseHistoryEntry[],
+): ShoppingVendor<T>[] {
+  const stats = statsByVariant(history);
+  const products = groupByProduct(lines);
+  const vendors = new Map<string, ShoppingVendor<T>>();
+  const unknown: ShoppingVendor<T> = { vendorId: null, vendorName: "Chưa rõ nơi mua", items: [] };
+
+  for (const g of products) {
+    const variantId = g.lines[0]?.variantId ?? null;
+    const byVendor = variantId ? stats.get(variantId) : undefined;
+    const base = { key: g.key, name: g.name, totalQty: g.totalQty, lines: g.lines };
+    if (!byVendor || byVendor.size === 0) {
+      unknown.items.push({ ...base, lastCostJpy: null, lastDate: null, timesBought: 0, cheaperAt: null });
+      continue;
+    }
+    for (const s of byVendor.values()) {
+      let cheaperAt: ShoppingItem<T>["cheaperAt"] = null;
+      if (s.lastCostJpy != null) {
+        for (const o of byVendor.values()) {
+          if (o.vendorId === s.vendorId || o.lastCostJpy == null || o.lastCostJpy >= s.lastCostJpy) continue;
+          if (!cheaperAt || o.lastCostJpy < cheaperAt.costJpy) cheaperAt = { vendorName: o.vendorName, costJpy: o.lastCostJpy };
+        }
+      }
+      let v = vendors.get(s.vendorId);
+      if (!v) vendors.set(s.vendorId, (v = { vendorId: s.vendorId, vendorName: s.vendorName, items: [] }));
+      v.items.push({ ...base, lastCostJpy: s.lastCostJpy, lastDate: s.lastDate, timesBought: s.times, cheaperAt });
+    }
+  }
+
+  const sorted = [...vendors.values()].sort(
+    (a, b) => b.items.length - a.items.length || a.vendorName.localeCompare(b.vendorName, "vi"),
+  );
+  return unknown.items.length > 0 ? [...sorted, unknown] : sorted;
+}
+
+/** Tham số URL để mở form "Đi mua" với cửa hàng và các dòng đã chọn sẵn. */
+export function shoppingToPurchaseHref(vendorId: string | null, orderItemIds: readonly string[]): string {
+  const p = new URLSearchParams();
+  if (vendorId) p.set("vendor", vendorId);
+  if (orderItemIds.length > 0) p.set("items", orderItemIds.join(","));
+  const q = p.toString();
+  return q ? `/purchases/new?${q}` : "/purchases/new";
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Đọc ?vendor= và ?items= (danh sách id, phân cách dấu phẩy); bỏ giá trị không phải UUID. */
+export function parsePurchasePreset(sp: { vendor?: string | string[]; items?: string | string[] }): {
+  vendorId: string | null;
+  orderItemIds: string[];
+} {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+  const vendor = one(sp.vendor).trim();
+  const ids = one(sp.items)
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => UUID_RE.test(s));
+  return { vendorId: UUID_RE.test(vendor) ? vendor : null, orderItemIds: [...new Set(ids)].slice(0, 500) };
+}

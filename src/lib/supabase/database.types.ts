@@ -1877,6 +1877,14 @@ export type Database = {
         ComputedFields: never;
         Relationships: [];
       };
+      v_order_item_suggested_prices: {
+        Row: {
+          order_item_id: string | null;
+          suggested_unit_price_vnd: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       v_quote_queue: {
         Row: {
           accept_note: string | null;
@@ -2123,6 +2131,18 @@ export type Database = {
           last_price_vnd: number | null;
           product_id: string | null;
           variant_id: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      v_variant_vendor_history: {
+        Row: {
+          last_purchase_date: string | null;
+          last_unit_cost_jpy: number | null;
+          times_bought: number | null;
+          variant_id: string | null;
+          vendor_id: string | null;
+          vendor_name: string | null;
         };
         ComputedFields: never;
         Relationships: [];

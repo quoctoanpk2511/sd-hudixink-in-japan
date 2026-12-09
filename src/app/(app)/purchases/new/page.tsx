@@ -5,7 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ListChecks } from "lucide-react";
 import { NewPurchaseContent } from "../_components/new-purchase-content";
 
 export const metadata: Metadata = { title: "Đi mua" };
@@ -27,7 +27,7 @@ function Loading() {
   );
 }
 
-export default function Page() {
+export default function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
     <>
       <PageHeader
@@ -35,13 +35,18 @@ export default function Page() {
         titleJa="買い出し"
         description="Chọn các dòng đã chốt, nhập giá mua thực tế và tạo phiếu mua."
         actions={
-          <Link href="/purchases" className={buttonVariants({ variant: "outline" })}>
-            <ArrowLeft aria-hidden="true" /> Phiếu mua
-          </Link>
+          <>
+            <Link href="/purchases" className={buttonVariants({ variant: "outline" })}>
+              <ArrowLeft aria-hidden="true" /> Phiếu mua
+            </Link>
+            <Link href="/purchases/shopping" className={buttonVariants({ variant: "outline" })}>
+              <ListChecks aria-hidden="true" /> Danh sách đi mua
+            </Link>
+          </>
         }
       />
       <Suspense fallback={<Loading />}>
-        <NewPurchaseContent />
+        <NewPurchaseContent searchParams={searchParams} />
       </Suspense>
     </>
   );

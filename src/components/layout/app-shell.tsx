@@ -12,6 +12,7 @@ import {
   UserCard,
   UserCardSkeleton,
 } from "./nav-data";
+import { MainPending } from "./main-pending";
 import { NavProgress } from "./nav-progress";
 
 /** Khung tĩnh: render ngay; phần phụ thuộc session stream trong <Suspense>. */
@@ -59,7 +60,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main id="main" className="pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-64">
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</div>
+        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+          <MainPending>{children}</MainPending>
+        </div>
       </main>
 
       {/* Mobile bottom nav */}

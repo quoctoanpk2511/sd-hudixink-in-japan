@@ -8,11 +8,15 @@ import { can } from "@/lib/auth";
 import { DEFAULT_FX_RATE } from "@/lib/finance";
 import { createClient } from "@/lib/supabase/server";
 import { lineDisplayName } from "../../quotes/_lib/quote-logic";
-import { groupByProduct, type PurchasableLine } from "../_lib/purchase-logic";
+import { groupByProduct, parsePurchasePreset, type PurchasableLine } from "../_lib/purchase-logic";
 import { PurchaseForm } from "./purchase-form";
 
-export async function NewPurchaseContent() {
-  const user = await getSessionUser();
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export async function NewPurchaseContent({ searchParams }: { searchParams: SearchParams }) {
+  const [user, sp] = await Promise.all([getSessionUser(), searchParams]);
+  const preset = parsePurchasePreset(sp);
   if (!can(user, "purchase.write")) return <AccessDenied />;
 
   const supabase = await createClient();
@@ -39,6 +43,19 @@ export async function NewPurchaseContent() {
     for (const v of data ?? []) refCost.set(v.variant_id, v.ref_cost_jpy);
   }
 
+  // Giá ¥ lần gần nhất ở cửa hàng được chọn sẵn (từ Danh sách đi mua) ưu tiên hơn giá tham khảo.
+  const lastAtVendor = new Map<string, number>();
+  if (preset.vendorId && variantIds.length > 0 && can(user, "finance.view_cost")) {
+    const { data } = await supabase
+      .from("v_variant_vendor_history")
+      .select("variant_id, last_unit_cost_jpy")
+      .eq("vendor_id", preset.vendorId)
+      .in("variant_id", variantIds);
+    for (const r of data ?? []) {
+      if (r.variant_id && r.last_unit_cost_jpy != null) lastAtVendor.set(r.variant_id, r.last_unit_cost_jpy);
+    }
+  }
+
   const lines: PurchasableLine[] = rows.map((r) => {
     const name = lineDisplayName(r.product_name, r.variant_label, r.requested_text);
     return {
@@ -48,7 +65,7 @@ export async function NewPurchaseContent() {
       groupKey: r.variant_id ?? `text:${name}`,
       name,
       qty: r.qty,
-      refCostJpy: r.variant_id ? (refCost.get(r.variant_id) ?? null) : null,
+      refCostJpy: r.variant_id ? (lastAtVendor.get(r.variant_id) ?? refCost.get(r.variant_id) ?? null) : null,
     };
   });
 
@@ -77,6 +94,8 @@ export async function NewPurchaseContent() {
       today={today}
       canSettings={can(user, "settings.fx")}
       canMarkOutOfStock={can(user, "status.jp")}
+      initialVendorId={(vendorsRes.data ?? []).some((v) => v.id === preset.vendorId) ? (preset.vendorId ?? "") : ""}
+      initialSelectedIds={preset.orderItemIds.filter((id) => lines.some((l) => l.id === id))}
     />
   );
 }

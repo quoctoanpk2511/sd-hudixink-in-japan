@@ -25,6 +25,8 @@ export function PurchaseForm({
   today,
   canSettings,
   canMarkOutOfStock,
+  initialVendorId = "",
+  initialSelectedIds = [],
 }: {
   groups: LineGroup<PurchasableLine>[];
   vendors: VendorOption[];
@@ -32,14 +34,19 @@ export function PurchaseForm({
   today: string;
   canSettings: boolean;
   canMarkOutOfStock: boolean;
+  /** Mở từ "Danh sách đi mua": cửa hàng và các dòng đã chọn sẵn. */
+  initialVendorId?: string;
+  initialSelectedIds?: string[];
 }) {
   const [state, action, pending] = useActionState(purchaseFormAction, null);
   const all = groups.flatMap((g) => g.lines);
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [selected, setSelected] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(initialSelectedIds.map((id) => [id, true])),
+  );
   const [costs, setCosts] = useState<Record<string, number | null>>(() =>
     Object.fromEntries(all.map((l) => [l.id, l.refCostJpy])),
   );
-  const [vendorId, setVendorId] = useState("");
+  const [vendorId, setVendorId] = useState(initialVendorId);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
 

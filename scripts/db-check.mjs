@@ -365,6 +365,8 @@ async function main() {
   await phase1Checks(db, as, rejects);
   await receivablesChecks(db, as, rejects);
   await priceVisibilityChecks(db, as, rejects);
+  await suggestedPriceVisibilityChecks(db, as, rejects);
+  await shoppingHistoryChecks(db, as);
 
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
@@ -562,8 +564,9 @@ async function phase1Checks(db, as, rejects) {
   check("phiếu mua snapshot tỷ giá hiện hành 170", N(po1Row?.fx_rate_jpy_vnd) === 170);
   const costs = (await as(USERS.jp, `
     select oi.id, oi.status, c.unit_cost_jpy, c.fx_rate_jpy_vnd, c.est_unit_shipping_vnd, c.est_unit_packing_vnd,
-           c.markup_pct, c.suggested_unit_price_vnd, c.vendor_id, c.purchase_date
+           c.markup_pct, sp.suggested_unit_price_vnd, c.vendor_id, c.purchase_date
     from public.order_items oi join public.order_item_costs c on c.order_item_id = oi.id
+    left join public.v_order_item_suggested_prices sp on sp.order_item_id = oi.id
     where oi.id = any($1::uuid[])`, [arr([A, B, C, D])])).rows;
   const byId = Object.fromEntries(costs.map((r) => [r.id, r]));
   check("các dòng chuyển Đã mua", [A, B, C, D].every((id) => byId[id]?.status === "PURCHASED"));
@@ -588,9 +591,10 @@ async function phase1Checks(db, as, rejects) {
     await rejects(() => setStatus(USERS.jp, [E], "CONFIRMED")));
   await as(USERS.jp, "select public.cancel_purchase($1, 'Nhập nhầm giá')", [po2]);
   const eAfter = await row(USERS.jp, `
-    select oi.status, c.unit_cost_jpy, c.suggested_unit_price_vnd, p.status as po_status
+    select oi.status, c.unit_cost_jpy, sp.suggested_unit_price_vnd, p.status as po_status
     from public.order_items oi
     left join public.order_item_costs c on c.order_item_id = oi.id
+    left join public.v_order_item_suggested_prices sp on sp.order_item_id = oi.id
     cross join public.purchases p where oi.id = $1 and p.id = $2`, [E, po2]);
   check("cancel_purchase: phiếu CANCELLED, dòng về CONFIRMED, xoá snapshot giá vốn",
     eAfter?.po_status === "CANCELLED" && eAfter?.status === "CONFIRMED"
@@ -1572,6 +1576,175 @@ async function priceVisibilityChecks(db, as, rejects) {
   }
   check("admin_vn (đủ quyền) vẫn thấy công nợ",
     (await row(USERS.vn, "select balance_vnd from public.v_customer_balance where customer_id = $1", [delivered.customer_id]))?.balance_vnd != null);
+}
+
+/**
+ * Giá gợi ý cần cả finance.view_cost và finance.view_price
+ * (migration 20261210000300_suggested_price_visibility.sql): cột không SELECT thẳng được;
+ * view trả NULL khi thiếu một trong hai quyền; ghi giá gợi ý (phiếu mua / sửa ước tính) không đổi.
+ */
+async function suggestedPriceVisibilityChecks(db, as, rejects) {
+  const json = (v) => JSON.stringify(v);
+  const sys = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const row = async (user, sql, params = []) => (await as(user, sql, params)).rows[0];
+  const val = async (user, sql, params = []) => Object.values((await row(user, sql, params)) ?? {})[0];
+  const N = (x) => (x === null || x === undefined ? null : Number(x));
+  const hasPerm = (u, p) => val(u, "select public.has_permission($1)", [p]);
+  const stored = async (id) =>
+    N((await sys("select suggested_unit_price_vnd as s from public.order_item_costs where order_item_id = $1", [id]))[0]?.s);
+
+  console.log("Giá gợi ý (finance.view_cost + finance.view_price):");
+  // Dòng mới ở trạng thái Đã chốt (ghi tin cậy, không có auth.uid()), biến thể có cân nặng.
+  const line = (await sys(`
+    with so as (
+      insert into public.sales_orders (customer_id) select customer_id from public.sales_orders limit 1 returning id
+    )
+    insert into public.order_items (sales_order_id, line_no, requested_text, variant_id, qty, status)
+    select so.id, 1, 'thử giá gợi ý', v.id, 1, 'CONFIRMED'
+    from so, lateral (select id from public.product_variants where weight_g is not null order by id limit 1) v
+    returning id`))[0];
+  check("có dòng Đã chốt để thử giá gợi ý", !!line);
+  if (!line) return;
+
+  check("không ai SELECT thẳng được order_item_costs.suggested_unit_price_vnd (kể cả Super Admin)",
+    (await rejects(() => as(USERS.super, "select suggested_unit_price_vnd from public.order_item_costs limit 1")))
+      && (await rejects(() => as(USERS.jp, "select * from public.order_item_costs limit 1"))));
+  check("các cột khác của order_item_costs vẫn đọc được (view_cost)",
+    (await as(USERS.jp, "select order_item_id, unit_cost_jpy, est_unit_shipping_vnd, markup_pct from public.order_item_costs limit 1")).rows.length === 1);
+  check("view giá gợi ý chỉ đọc, anon không đọc được",
+    (await rejects(() => as(USERS.super, "delete from public.v_order_item_suggested_prices where order_item_id = $1", [line.id])))
+      && (await rejects(() => as(null, "select * from public.v_order_item_suggested_prices"))));
+  check("v_order_item_suggested_prices có security_barrier",
+    N((await sys(`select count(*) as c from pg_class where relname = 'v_order_item_suggested_prices'
+                  and reloptions @> array['security_barrier=true']`))[0].c) === 1);
+
+  const snapshot = async (u) => ({
+    sp: await row(u, "select suggested_unit_price_vnd from public.v_order_item_suggested_prices where order_item_id = $1", [line.id]),
+    fin: await row(u, "select suggested_unit_price_vnd, unit_cost_jpy, unit_cost_vnd from public.v_order_item_financials where id = $1", [line.id]),
+    det: await row(u, "select suggested_unit_price_vnd, unit_cost_vnd, est_unit_shipping_vnd, markup_pct from public.v_order_item_details where id = $1", [line.id]),
+    queue: await row(u, "select suggested_unit_price_vnd, unit_cost_vnd from public.v_quote_queue where id = $1", [line.id]),
+  });
+
+  await sys(`delete from public.role_permissions where permission_code = 'finance.view_price'
+             and role_id = (select id from public.roles where code = 'admin_jp')`);
+  let expected = null;
+  try {
+    check("gỡ quyền: admin_jp không còn finance.view_price, vẫn có view_cost",
+      !(await hasPerm(USERS.jp, "finance.view_price")) && (await hasPerm(USERS.jp, "finance.view_cost")));
+
+    const po = await val(USERS.jp, "select public.create_purchase(null, null, 'thử giá gợi ý', $1::jsonb)",
+      [json([{ order_item_id: line.id, unit_cost_jpy: 1000 }])]);
+    expected = await stored(line.id);
+    check("thiếu view_price: create_purchase vẫn ghi giá gợi ý", !!po && expected !== null && expected > 0, String(expected));
+
+    check("thiếu view_price: SELECT suggested_unit_price_vnd bị từ chối",
+      await rejects(() => as(USERS.jp, "select suggested_unit_price_vnd from public.order_item_costs where order_item_id = $1", [line.id])));
+    check("thiếu view_price: không dò được giá gợi ý qua WHERE / RETURNING",
+      (await rejects(() => as(USERS.jp,
+        "update public.order_item_costs set markup_pct = markup_pct where suggested_unit_price_vnd > 0 returning order_item_id")))
+        && (await rejects(() => as(USERS.jp,
+          "update public.order_item_costs set markup_pct = markup_pct where order_item_id = $1 returning suggested_unit_price_vnd", [line.id]))));
+
+    const jp = await snapshot(USERS.jp);
+    check("thiếu view_price: v_order_item_suggested_prices có dòng, giá gợi ý NULL",
+      !!jp.sp && jp.sp.suggested_unit_price_vnd === null, json(jp.sp));
+    check("thiếu view_price: v_order_item_financials / details / quote_queue giá gợi ý NULL, giá vốn vẫn thấy",
+      jp.fin?.suggested_unit_price_vnd === null && N(jp.fin?.unit_cost_jpy) === 1000 && jp.fin?.unit_cost_vnd !== null
+        && jp.det?.suggested_unit_price_vnd === null && jp.det?.unit_cost_vnd !== null
+        && jp.det?.est_unit_shipping_vnd !== null && jp.det?.markup_pct !== null
+        && jp.queue?.suggested_unit_price_vnd === null && jp.queue?.unit_cost_vnd !== null,
+      json(jp));
+
+    check("thiếu view_price: UPDATE thẳng giá gợi ý vẫn ghi được (chỉ ghi, không đọc)",
+      (await as(USERS.jp, "update public.order_item_costs set suggested_unit_price_vnd = $2 where order_item_id = $1 returning order_item_id",
+        [line.id, 999000])).rows.length === 1 && (await stored(line.id)) === 999000);
+    await sys("update public.order_item_costs set suggested_unit_price_vnd = $2 where order_item_id = $1", [line.id, expected]);
+
+    const vn = await snapshot(USERS.vn);
+    check("gỡ quyền admin_jp không ảnh hưởng admin_vn",
+      N(vn.fin?.suggested_unit_price_vnd) === expected && N(vn.queue?.suggested_unit_price_vnd) === expected, json(vn));
+  } finally {
+    await sys(`insert into public.role_permissions (role_id, permission_code)
+               select id, 'finance.view_price' from public.roles where code = 'admin_jp' on conflict do nothing`);
+  }
+  const jpBack = await snapshot(USERS.jp);
+  check("trả lại quyền: admin_jp thấy giá gợi ý ở mọi view",
+    expected !== null && N(jpBack.sp?.suggested_unit_price_vnd) === expected
+      && N(jpBack.fin?.suggested_unit_price_vnd) === expected && N(jpBack.det?.suggested_unit_price_vnd) === expected
+      && N(jpBack.queue?.suggested_unit_price_vnd) === expected, json(jpBack));
+
+  const viewer = await snapshot(USERS.viewer);
+  check("có view_price nhưng thiếu view_cost: không thấy giá gợi ý (view giá gợi ý 0 dòng, view tài chính NULL)",
+    (await hasPerm(USERS.viewer, "finance.view_price")) && !(await hasPerm(USERS.viewer, "finance.view_cost"))
+      && viewer.sp === undefined && N(await val(USERS.viewer, "select count(*) from public.v_order_item_suggested_prices")) === 0
+      && viewer.fin?.suggested_unit_price_vnd === null && viewer.fin?.unit_cost_vnd === null
+      && viewer.det?.suggested_unit_price_vnd === null,
+    json(viewer));
+  check("thiếu view_cost: SELECT thẳng order_item_costs không thấy dòng nào / bị từ chối cột giá gợi ý",
+    N(await val(USERS.viewer, "select count(*) from public.order_item_costs")) === 0
+      && (await rejects(() => as(USERS.viewer, "select suggested_unit_price_vnd from public.order_item_costs"))));
+
+  // Huỷ phiếu mua (security invoker) vẫn xoá được giá gợi ý dù người huỷ thiếu view_price.
+  await sys(`delete from public.role_permissions where permission_code = 'finance.view_price'
+             and role_id = (select id from public.roles where code = 'admin_jp')`);
+  try {
+    const po = (await sys("select purchase_id from public.purchase_items where order_item_id = $1", [line.id]))[0]?.purchase_id;
+    await as(USERS.jp, "select public.cancel_purchase($1, 'thử giá gợi ý')", [po]);
+    check("thiếu view_price: cancel_purchase vẫn xoá snapshot giá gợi ý", (await stored(line.id)) === null);
+  } finally {
+    await sys(`insert into public.role_permissions (role_id, permission_code)
+               select id, 'finance.view_price' from public.roles where code = 'admin_jp' on conflict do nothing`);
+  }
+}
+
+/** v_variant_vendor_history: lần mua gần nhất + số lần theo (biến thể, người bán); giá ¥ theo finance.view_cost. */
+async function shoppingHistoryChecks(db, as) {
+  const sys = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const rows = async (user, sql, params = []) => (await as(user, sql, params)).rows;
+  const N = (x) => (x === null || x === undefined ? null : Number(x));
+
+  console.log("Danh sách đi mua · v_variant_vendor_history:");
+  const variant = (await sys("select id from public.product_variants order by created_at limit 1"))[0]?.id;
+  const vendor = (await sys("select id from public.vendors where is_active order by created_at limit 1"))[0]?.id;
+  if (!variant || !vendor) {
+    check("có biến thể và người bán để thử lịch sử mua", false);
+    return;
+  }
+  // 3 phiếu cùng người bán (2 cùng ngày, phiếu tạo sau thắng) + 1 phiếu huỷ mới hơn (bỏ qua). Ghi tin cậy.
+  const mk = async (date, created, status, cost) => {
+    const po = (await sys(`insert into public.purchases (po_number, vendor_id, purchase_date, status, created_at)
+                           values ('PO-TEST-' || gen_random_uuid(), $1, $2, $3, $4) returning id`,
+      [vendor, date, status, created]))[0].id;
+    await sys("insert into public.purchase_items (purchase_id, variant_id, qty, unit_cost_jpy) values ($1, $2, 1, $3)",
+      [po, variant, cost]);
+  };
+  await sys("delete from public.purchase_items where variant_id = $1", [variant]);
+  await mk("2026-01-01", "2026-01-01T01:00:00Z", "OPEN", 1500);
+  await mk("2026-02-01", "2026-02-01T01:00:00Z", "OPEN", 1700);
+  await mk("2026-02-01", "2026-02-01T09:00:00Z", "OPEN", 1650);
+  await mk("2026-03-01", "2026-03-01T01:00:00Z", "CANCELLED", 999);
+
+  const q = `select last_purchase_date::text as d, last_unit_cost_jpy as c, times_bought as n
+             from public.v_variant_vendor_history where variant_id = $1 and vendor_id = $2`;
+  const jp = (await rows(USERS.jp, q, [variant, vendor]))[0];
+  check("lần gần nhất: ngày mới nhất, hoà ngày thì phiếu tạo sau; bỏ phiếu huỷ; đếm 3 lần",
+    jp?.d === "2026-02-01" && N(jp?.c) === 1650 && N(jp?.n) === 3, JSON.stringify(jp));
+
+  // Người có purchase.write nhưng thiếu finance.view_cost: thấy lịch sử, không thấy giá.
+  await sys(`delete from public.role_permissions where permission_code = 'finance.view_cost'
+             and role_id = (select id from public.roles where code = 'admin_jp')`);
+  try {
+    const noCost = (await rows(USERS.jp, q, [variant, vendor]))[0];
+    check("thiếu finance.view_cost: vẫn thấy nơi mua / số lần, giá ¥ NULL",
+      noCost?.d === "2026-02-01" && noCost?.c === null && N(noCost?.n) === 3, JSON.stringify(noCost));
+  } finally {
+    await sys(`insert into public.role_permissions (role_id, permission_code)
+               select id, 'finance.view_cost' from public.roles where code = 'admin_jp' on conflict do nothing`);
+  }
+  // test_noread (chỉ finance.view_price, tạo ở priceVisibilityChecks): không purchase.write / view_cost.
+  const noRead = "00000000-0000-4000-8000-0000000000a5";
+  check("người không có purchase.write / finance.view_cost: 0 dòng (theo RLS phiếu mua)",
+    (await rows(noRead, "select count(*)::int as c from public.v_variant_vendor_history"))[0]?.c === 0);
 }
 
 main().catch((err) => {
