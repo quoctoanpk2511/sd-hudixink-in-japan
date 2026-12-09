@@ -2135,6 +2135,15 @@ export type Database = {
         ComputedFields: never;
         Relationships: [];
       };
+      v_purchase_item_costs: {
+        Row: {
+          purchase_id: string | null;
+          purchase_item_id: string | null;
+          unit_cost_jpy: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       v_variant_vendor_history: {
         Row: {
           last_purchase_date: string | null;

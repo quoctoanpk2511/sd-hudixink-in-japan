@@ -220,3 +220,16 @@ export function parsePurchasePreset(sp: { vendor?: string | string[]; items?: st
     .filter((s) => UUID_RE.test(s));
   return { vendorId: UUID_RE.test(vendor) ? vendor : null, orderItemIds: [...new Set(ids)].slice(0, 500) };
 }
+
+/**
+ * Tổng tiền ¥ của các dòng phiếu mua. Giá vốn bị ẩn (thiếu finance.view_cost) ở bất kỳ dòng nào
+ * thì trả null: không cộng thiếu thành một con số sai.
+ */
+export function purchaseTotalJpy(lines: readonly { qty: number; unitCostJpy: number | null }[]): number | null {
+  let total = 0;
+  for (const l of lines) {
+    if (l.unitCostJpy == null) return null;
+    total += l.qty * l.unitCostJpy;
+  }
+  return total;
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  purchaseTotalJpy,
   buildShoppingList,
   groupByProduct,
   parseOutOfStockIntent,
@@ -146,5 +147,17 @@ describe("shoppingToPurchaseHref / parsePurchasePreset", () => {
   it("bỏ giá trị không hợp lệ và trùng", () => {
     expect(parsePurchasePreset({ vendor: "x", items: `${A},bad,${A}` })).toEqual({ vendorId: null, orderItemIds: [A] });
     expect(parsePurchasePreset({})).toEqual({ vendorId: null, orderItemIds: [] });
+  });
+});
+
+describe("purchaseTotalJpy", () => {
+  it("cộng qty × giá", () => {
+    expect(purchaseTotalJpy([{ qty: 2, unitCostJpy: 1000 }, { qty: 1, unitCostJpy: 500 }])).toBe(2500);
+  });
+  it("phiếu không có dòng", () => {
+    expect(purchaseTotalJpy([])).toBe(0);
+  });
+  it("có dòng bị ẩn giá thì không ra tổng", () => {
+    expect(purchaseTotalJpy([{ qty: 2, unitCostJpy: 1000 }, { qty: 1, unitCostJpy: null }])).toBeNull();
   });
 });

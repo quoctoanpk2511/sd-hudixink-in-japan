@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { can } from "@/lib/auth";
 import { formatDate, formatJPY, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { purchaseTotalJpy } from "../_lib/purchase-logic";
 
 const PAGE_SIZE = 20;
 
@@ -22,7 +23,7 @@ type PurchaseRow = {
   fx_rate_jpy_vnd: number;
   status: string;
   vendors: { name: string } | null;
-  purchase_items: { qty: number; unit_cost_jpy: number }[];
+  purchase_items: { id: string; qty: number }[];
 };
 
 export function PurchaseStatusBadge({ status }: { status: string }) {
@@ -45,7 +46,7 @@ export async function PurchasesList({
   const supabase = await createClient();
   const { data, error, count } = await supabase
     .from("purchases")
-    .select("id, po_number, purchase_date, fx_rate_jpy_vnd, status, vendors(name), purchase_items(qty, unit_cost_jpy)", {
+    .select("id, po_number, purchase_date, fx_rate_jpy_vnd, status, vendors(name), purchase_items(id, qty)", {
       count: "exact",
     })
     .order("purchase_date", { ascending: false })
@@ -71,7 +72,19 @@ export async function PurchasesList({
     );
   }
 
-  const totalJpy = (r: PurchaseRow) => r.purchase_items.reduce((s, i) => s + i.qty * i.unit_cost_jpy, 0);
+  // Giá ¥ đọc qua view (cột đã khoá ở DB); thiếu finance.view_cost thì giá là NULL → không hiện tổng.
+  const purchaseIds = rows.map((r) => r.id);
+  const costs = new Map<string, number | null>();
+  if (purchaseIds.length > 0) {
+    const { data: costRows, error: costError } = await supabase
+      .from("v_purchase_item_costs")
+      .select("purchase_item_id, unit_cost_jpy")
+      .in("purchase_id", purchaseIds);
+    if (costError) return <Alert variant="error">Không tải được giá phiếu mua.</Alert>;
+    for (const c of costRows ?? []) if (c.purchase_item_id) costs.set(c.purchase_item_id, c.unit_cost_jpy);
+  }
+  const totalJpy = (r: PurchaseRow) =>
+    purchaseTotalJpy(r.purchase_items.map((i) => ({ qty: i.qty, unitCostJpy: costs.get(i.id) ?? null })));
 
   return (
     <div className="space-y-4">
@@ -102,7 +115,15 @@ export async function PurchasesList({
             cell: (r) => `1 ¥ = ${formatVND(r.fx_rate_jpy_vnd)}`,
           },
           { key: "lines", header: "Số dòng", align: "right", cell: (r) => r.purchase_items.length },
-          { key: "total", header: "Tổng JPY", align: "right", cell: (r) => formatJPY(totalJpy(r)) },
+          {
+            key: "total",
+            header: "Tổng JPY",
+            align: "right",
+            cell: (r) => {
+              const t = totalJpy(r);
+              return t == null ? <span className="text-ink-muted">Ẩn</span> : formatJPY(t);
+            },
+          },
           { key: "status", header: "Trạng thái", cell: (r) => <PurchaseStatusBadge status={r.status} /> },
         ]}
       />

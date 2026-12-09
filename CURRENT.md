@@ -28,13 +28,13 @@
 - **Tài khoản nhận tiền VietQR:** chủ shop nhập ở Cài đặt, rồi đối chiếu mã BIN ngân hàng (hiện để trống = chưa cấu hình, nút QR chưa dùng được).
 - Câu hỏi PLAN §11 đã chốt (§10 #13–#17; giá gợi ý cần thêm `finance.view_price`; Admin JP giữ `payment.read`): Super Admin bật/tắt quyền xem lợi nhuận (Admin VN) và xem giá bán (Admin JP) ở `/admin/roles`, hiện bật cả hai; báo giá không có hạn, chỉ hiện số ngày đã báo.
 - Tài khoản nhận tiền **không chặn** app: chỉ nút tạo mã QR báo chưa cấu hình.
-- **Chờ quyết:** có khoá ở DB giá mua ¥ trên phiếu mua (`purchase_items.unit_cost_jpy`) với người chỉ có `purchase.write` mà không có `finance.view_cost` không.
 
 ## Lịch sử commit gần đây
 
 | Commit | Nội dung |
 |---|---|
-| _(commit này)_ | Dán danh sách từ tin nhắn → tách dòng, tự khớp SKU |
+| _(commit này)_ | Khoá giá mua ¥ ở DB (`v_purchase_item_costs`), màn phiếu mua đọc qua view |
+| `acbb10b` | Dán danh sách từ tin nhắn → tách dòng, tự khớp SKU |
 | `fb1a0b4` | Danh sách đi mua theo người bán, skeleton vùng nội dung ngay khi bấm link, giá gợi ý cần `finance.view_price` |
 | `b336ff6` | Quyền xem giá bán / lợi nhuận bật tắt được, số ngày đã báo giá, thông báo lỗi đăng nhập rõ hơn |
 | `7e6a9eb` | Công nợ khách, mã VietQR, hiệu ứng chuyển trang |
@@ -45,7 +45,7 @@
 
 ## Ghi chú cho phiên sau
 
-- Migration mới nhất: `supabase/migrations/20261210000400_shopping_history.sql` (view lịch sử mua theo người bán); trước đó `20261210000300_suggested_price_visibility.sql` (khoá cột giá gợi ý); trước đó `20261210000200_price_visibility.sql` (quyền `finance.view_price`, khoá cột giá bán). Thêm file mới, không sửa file đã merge.
-- `database.types.ts` được sửa tay cho 4 view mới (`v_order_item_prices`, `v_variant_prices`, `v_order_item_suggested_prices`, `v_variant_vendor_history`); chạy lại `npm run db:types` khi có Docker.
+- Migration mới nhất: `supabase/migrations/20261211000100_purchase_cost_privacy.sql` (khoá cột `purchase_items.unit_cost_jpy`, view `v_purchase_item_costs`); trước đó `20261210000400_shopping_history.sql`; `20261210000300_suggested_price_visibility.sql` (khoá cột giá gợi ý); trước đó `20261210000200_price_visibility.sql` (quyền `finance.view_price`, khoá cột giá bán). Thêm file mới, không sửa file đã merge.
+- `database.types.ts` được sửa tay cho 4 view mới (`v_order_item_prices`, `v_variant_prices`, `v_order_item_suggested_prices`, `v_variant_vendor_history`, `v_purchase_item_costs`); chạy lại `npm run db:types` khi có Docker.
 - Đăng nhập local cần Docker Desktop + `npx supabase start`.
 - Trước khi commit: `npm run verify` phải xanh. E2E (`npm run e2e`) cần `npx supabase start`.
