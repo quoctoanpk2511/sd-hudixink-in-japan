@@ -14,6 +14,8 @@ export function variantTitle(h: Pick<VariantHit, "productName" | "variantLabel">
 /**
  * Ô nhập + gợi ý SKU (RPC search_variants qua Server Action, debounce 300ms).
  * `enabled=false` (đã chọn SKU) thì không gợi ý.
+ * `initialHits`: gợi ý có sẵn cho giá trị ban đầu (từ lượt tách danh sách dán), không gọi lại server
+ * cho tới khi người dùng sửa chữ.
  */
 export function VariantSearch({
   value,
@@ -24,6 +26,7 @@ export function VariantSearch({
   placeholder = "Gõ lời khách, ví dụ: kem mắt elixir",
   ariaLabel = "Lời khách đặt",
   inputRef,
+  initialHits,
 }: {
   value: string;
   onValueChange: (v: string) => void;
@@ -33,15 +36,21 @@ export function VariantSearch({
   placeholder?: string;
   ariaLabel?: string;
   inputRef?: Ref<HTMLInputElement>;
+  initialHits?: VariantHit[];
 }) {
-  const [hits, setHits] = useState<VariantHit[]>([]);
+  const [hits, setHits] = useState<VariantHit[]>(initialHits ?? []);
   const [loading, setLoading] = useState(false);
   const seq = useRef(0);
+  const seededQuery = useRef<string | null>(initialHits ? value.trim() : null);
   const q = value.trim();
   const active = enabled && q.length >= 2;
 
   useEffect(() => {
     if (!active) return;
+    if (seededQuery.current !== null) {
+      if (seededQuery.current === q) return;
+      seededQuery.current = null;
+    }
     const mine = ++seq.current;
     const t = setTimeout(async () => {
       setLoading(true);

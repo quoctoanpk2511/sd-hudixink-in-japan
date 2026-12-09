@@ -15,8 +15,9 @@ import type { TablesUpdate } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { requireAnyPermission } from "./_lib/guard";
 import { parseItemRows, planCancelOrder, sanitizeSearch, toRpcItems } from "./_lib/order-logic";
-import { cancelOrderSchema, searchTextSchema, updateItemSchema, updateOrderHeaderSchema } from "./_lib/schemas";
-import type { AddressOption, CustomerHit, VariantHit } from "./_lib/types";
+import { parsePastedList, pickAutoMatch } from "./_lib/paste-list";
+import { cancelOrderSchema, pasteInputSchema, searchTextSchema, updateItemSchema, updateOrderHeaderSchema } from "./_lib/schemas";
+import type { AddressOption, CustomerHit, PasteResult, PastedMatch, VariantHit } from "./_lib/types";
 
 function str(fd: FormData, key: string): string {
   const v = fd.get(key);
@@ -32,6 +33,32 @@ function refresh(orderId?: string) {
 // Tìm kiếm (gọi từ component client, có debounce)
 // ---------------------------------------------------------------------------
 
+type VariantRow = {
+  variant_id: string;
+  product_id: string;
+  sku: string;
+  variant_sku: string | null;
+  product_name: string;
+  variant_label: string | null;
+  brand_name: string | null;
+  weight_g: number | null;
+  ref_cost_jpy: number | null;
+};
+
+function toVariantHit(r: VariantRow): VariantHit {
+  return {
+    variantId: r.variant_id,
+    productId: r.product_id,
+    sku: r.sku,
+    variantSku: r.variant_sku ?? null,
+    productName: r.product_name,
+    variantLabel: r.variant_label ?? null,
+    brandName: r.brand_name ?? null,
+    weightG: r.weight_g ?? null,
+    refCostJpy: r.ref_cost_jpy ?? null,
+  };
+}
+
 /** Gợi ý SKU theo lời khách (RPC search_variants). Quyền: order.create hoặc order.update. */
 export async function searchVariantsAction(query: string): Promise<ActionResult<VariantHit[]>> {
   return runAction(async () => {
@@ -41,17 +68,42 @@ export async function searchVariantsAction(query: string): Promise<ActionResult<
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("search_variants", { p_query: parsed.data, p_limit: 8 });
     if (error) throw error;
-    return (data ?? []).map((r) => ({
-      variantId: r.variant_id,
-      productId: r.product_id,
-      sku: r.sku,
-      variantSku: r.variant_sku ?? null,
-      productName: r.product_name,
-      variantLabel: r.variant_label ?? null,
-      brandName: r.brand_name ?? null,
-      weightG: r.weight_g ?? null,
-      refCostJpy: r.ref_cost_jpy ?? null,
-    }));
+    return (data ?? []).map(toVariantHit);
+  });
+}
+
+/**
+ * Tách danh sách dán từ tin nhắn thành dòng hàng và gợi ý SKU cho từng dòng.
+ * Tách lại ở server (không tin dữ liệu đã tách ở client). Lỗi khớp không làm hỏng cả lượt:
+ * dòng đó không có gợi ý và `matchFailed` = true.
+ * Quyền: order.create hoặc order.update (RPC còn đòi product.read).
+ */
+export async function parsePastedItemsAction(input: string): Promise<ActionResult<PasteResult>> {
+  const parsed = pasteInputSchema.safeParse(input);
+  if (!parsed.success) return zodFail(parsed.error);
+  return runAction(async () => {
+    await requireAnyPermission(["order.create", "order.update"]);
+    const { lines, truncated } = parsePastedList(parsed.data);
+    const supabase = await createClient();
+    let matchFailed = false;
+    const out: PastedMatch[] = lines.map((l) => ({ ...l, hits: [], autoVariantId: null }));
+    for (let i = 0; i < out.length; i += 6) {
+      await Promise.all(
+        out.slice(i, i + 6).map(async (line) => {
+          const query = line.text.slice(0, 100);
+          if (query.length < 2) return;
+          const { data, error } = await supabase.rpc("search_variants", { p_query: query, p_limit: 4 });
+          if (error) {
+            matchFailed = true;
+            return;
+          }
+          const rows = data ?? [];
+          line.hits = rows.slice(0, 3).map(toVariantHit);
+          line.autoVariantId = pickAutoMatch(rows.map((r) => ({ variantId: r.variant_id, score: r.score })));
+        }),
+      );
+    }
+    return { lines: out, truncated, matchFailed };
   });
 }
 

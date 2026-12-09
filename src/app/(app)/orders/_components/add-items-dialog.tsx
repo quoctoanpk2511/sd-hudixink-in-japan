@@ -19,7 +19,7 @@ export function AddItemsDialog({ orderId }: { orderId: string }) {
         open={open}
         onClose={() => setOpen(false)}
         title="Thêm dòng hàng"
-        description="Gõ lời khách và chọn sản phẩm gợi ý. Chưa khớp thì dòng được gắn “Cần xác nhận”."
+        description="Gõ lời khách và chọn sản phẩm gợi ý, hoặc dán tin nhắn để tách dòng. Chưa khớp thì dòng được gắn “Cần xác nhận”."
         action={addItemsAction}
         submitLabel="Thêm vào đơn"
         pendingLabel="Đang thêm…"

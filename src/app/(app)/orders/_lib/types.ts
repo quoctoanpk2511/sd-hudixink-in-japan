@@ -10,6 +10,11 @@ export type VariantHit = {
   refCostJpy: number | null;
 };
 
+/** Một dòng tách từ danh sách dán vào, kèm gợi ý SKU và SKU tự khớp (nếu không mơ hồ). */
+export type PastedMatch = { text: string; qty: number; hits: VariantHit[]; autoVariantId: string | null };
+
+export type PasteResult = { lines: PastedMatch[]; truncated: boolean; matchFailed: boolean };
+
 export type CustomerHit = { id: string; code: string; name: string; phone: string | null };
 
 export type AddressOption = { id: string; label: string; address: string; recipient: string | null; isDefault: boolean };

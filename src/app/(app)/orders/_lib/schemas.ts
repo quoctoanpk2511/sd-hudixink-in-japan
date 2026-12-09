@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PASTE_CHARS } from "./paste-list";
 import { ORDER_CHANNELS, checkbox, id, optionalId, optionalPercent, optionalText } from "@/lib/schemas";
 
 export const updateOrderHeaderSchema = z.object({
@@ -32,3 +33,10 @@ export const cancelOrderSchema = z.object({
 });
 
 export const searchTextSchema = z.string().trim().min(2).max(100);
+
+/** Văn bản dán từ tin nhắn để tách dòng. */
+export const pasteInputSchema = z
+  .string({ error: "Vui lòng dán danh sách hàng" })
+  .trim()
+  .min(1, { error: "Vui lòng dán danh sách hàng" })
+  .max(MAX_PASTE_CHARS, { error: "Danh sách quá dài, hãy chia nhỏ" });

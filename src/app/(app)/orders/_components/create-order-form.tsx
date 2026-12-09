@@ -213,7 +213,7 @@ export function CreateOrderForm({ today, defaultDepositPct }: { today: string; d
         <CardHeader>
           <CardTitle>Dòng hàng</CardTitle>
           <p className="text-sm text-ink-muted">
-            Gõ lời khách rồi chọn sản phẩm gợi ý. Chưa khớp cũng lưu được, dòng sẽ được đánh dấu &quot;Cần xác nhận&quot;.
+            Gõ lời khách rồi chọn sản phẩm gợi ý, hoặc dán nguyên tin nhắn để tách dòng tự động. Chưa khớp cũng lưu được, dòng sẽ được đánh dấu &quot;Cần xác nhận&quot;.
           </p>
         </CardHeader>
         <CardContent>
