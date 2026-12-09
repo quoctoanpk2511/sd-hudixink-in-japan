@@ -1,14 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 import { NavLink } from "./nav-link";
 import { isActivePath, NAV_ICONS, type NavGroupEntry } from "./nav-icons";
 
 export function SidebarNav({ groups }: { groups: NavGroupEntry[] }) {
   const pathname = usePathname();
+  const t = useT();
   return (
-    <nav aria-label="Điều hướng chính" className="flex flex-col gap-6">
+    <nav aria-label={t("nav.mainNav")} className="flex flex-col gap-6">
       {groups.map((group) => (
         <div key={group.label}>
           <p className="px-3 pb-2 text-[11px] font-semibold tracking-[0.12em] text-sidebar-muted uppercase">

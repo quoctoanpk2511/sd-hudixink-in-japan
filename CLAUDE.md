@@ -76,7 +76,7 @@ docs/PLAN.md               kế hoạch & quyết định
 - Chữ: **Be Vietnam Pro** (nội dung), **Noto Serif** (tiêu đề, có dấu tiếng Việt), **Noto Serif JP** (chữ Nhật). Tiêu đề trang có phụ đề tiếng Nhật nhỏ, ví dụ "Đơn hàng · 注文".
 - Nhiều khoảng trắng (ma 間), viền mảnh, bo góc nhỏ, bóng rất nhẹ; hoa văn seigaiha chỉ dùng làm nền phụ (sidebar, trang đăng nhập) với độ mờ thấp.
 - Mobile-first: bottom nav dưới 1024px, sidebar từ 1024px trở lên. Vùng chạm ≥ 44px.
-- Giao diện tiếng Việt; chữ Nhật chỉ để trang trí hoặc hiện tên gốc sản phẩm.
+- Giao diện **song ngữ VI / EN** (mặc định VI, người dùng đổi ở nút ngôn ngữ, nhớ theo tài khoản). Mọi chữ hiển thị mới hoặc được sửa phải đi qua từ điển `src/i18n/messages/{vi,en}.ts` (`getT()` ở server, `useT()` ở client), không viết cứng một ngôn ngữ. Thuật ngữ theo **[docs/GLOSSARY.md](docs/GLOSSARY.md)** (EN = thuật ngữ SAP). Chữ Nhật chỉ để trang trí hoặc hiện tên gốc sản phẩm.
 
 **Code**
 - Server Component mặc định; `'use client'` chỉ khi cần tương tác.

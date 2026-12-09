@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Hammer } from "lucide-react";
 import { can } from "@/lib/auth";
 import { getSessionUser } from "@/components/layout/session";
+import { vi } from "@/i18n/messages/vi";
 import { NAV_GROUPS } from "@/lib/nav";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -22,7 +23,7 @@ type ModulePageProps = {
 function findItem(href: string) {
   for (const group of NAV_GROUPS) {
     const item = group.items.find((i) => i.href === href);
-    if (item) return item;
+    if (item) return { ...item, label: vi.nav[item.labelKey] };
   }
   throw new Error(`Không tìm thấy mục menu cho ${href}`);
 }

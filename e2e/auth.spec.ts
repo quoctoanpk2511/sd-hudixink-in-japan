@@ -28,7 +28,7 @@ test.describe("menu theo quyền", () => {
     test("không thấy Người dùng, thấy Cài đặt và Phiếu mua", async ({ page }) => {
       await page.goto("/");
       const nav = page.getByRole("navigation").first();
-      await expect(nav.getByRole("link", { name: /Phiếu mua/ })).toBeVisible();
+      await expect(nav.getByRole("link", { name: /Đơn mua hàng/ })).toBeVisible();
       await expect(nav.getByRole("link", { name: /Cài đặt/ })).toBeVisible();
       await expect(nav.getByRole("link", { name: /Người dùng/ })).toHaveCount(0);
       await page.goto("/admin/users");

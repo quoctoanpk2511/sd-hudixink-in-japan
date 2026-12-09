@@ -4,7 +4,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LogOut, MoreHorizontal, X } from "lucide-react";
 import { signOut } from "@/app/(auth)/login/actions";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
+import { LanguageSwitch } from "./language-switch";
 import { NavLink } from "./nav-link";
 import { isActivePath, NAV_ICONS, type NavEntry } from "./nav-icons";
 
@@ -12,6 +14,7 @@ type MobileNavProps = { main: NavEntry[]; more: NavEntry[]; userName: string };
 
 export function MobileNav({ main, more, userName }: MobileNavProps) {
   const pathname = usePathname();
+  const t = useT();
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const moreActive = more.some((i) => isActivePath(pathname, i.href));
@@ -31,7 +34,7 @@ export function MobileNav({ main, more, userName }: MobileNavProps) {
 
   return (
     <>
-      <nav aria-label="Điều hướng nhanh" className="flex h-full items-stretch">
+      <nav aria-label={t("nav.quickNav")} className="flex h-full items-stretch">
         {main.map((item) => {
           const active = isActivePath(pathname, item.href);
           const Icon = NAV_ICONS[item.icon];
@@ -53,14 +56,14 @@ export function MobileNav({ main, more, userName }: MobileNavProps) {
           >
             {moreActive ? <span aria-hidden="true" className="absolute top-0 h-[3px] w-8 rounded-b bg-shu" /> : null}
             <MoreHorizontal className="size-5" strokeWidth={1.6} aria-hidden="true" />
-            <span>Thêm</span>
+            <span>{t("nav.more")}</span>
           </button>
         ) : null}
       </nav>
 
       <dialog
         ref={dialogRef}
-        aria-label="Tất cả mục"
+        aria-label={t("nav.allItems")}
         onClose={() => setOpen(false)}
         onClick={(e) => {
           if (e.target === dialogRef.current) setOpen(false);
@@ -69,11 +72,11 @@ export function MobileNav({ main, more, userName }: MobileNavProps) {
       >
         <div className="pb-safe px-4 pt-3 pb-5">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="font-serif text-base font-semibold">Tất cả mục</h2>
+            <h2 className="font-serif text-base font-semibold">{t("nav.allItems")}</h2>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Đóng"
+              aria-label={t("common.close")}
               className="flex size-11 items-center justify-center rounded-md text-ink-muted hover:bg-surface"
             >
               <X className="size-5" aria-hidden="true" />
@@ -105,13 +108,17 @@ export function MobileNav({ main, more, userName }: MobileNavProps) {
               );
             })}
           </ul>
-          <form action={signOut} className="mt-3 border-t border-line pt-3">
+          <div className="mt-3 flex items-center justify-between border-t border-line px-3 pt-3 text-sm">
+            <span className="text-ink-muted">{t("language.label")}</span>
+            <LanguageSwitch />
+          </div>
+          <form action={signOut} className="mt-1">
             <button
               type="submit"
               className="flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-sm text-shu-ink hover:bg-shu-soft"
             >
               <LogOut className="size-5" aria-hidden="true" />
-              <span className="flex-1 text-left">Đăng xuất</span>
+              <span className="flex-1 text-left">{t("nav.signOut")}</span>
               <span className="truncate text-xs text-ink-muted">{userName}</span>
             </button>
           </form>

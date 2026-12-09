@@ -46,7 +46,7 @@ test("vùng chạm của bottom nav cao ít nhất 44px", async ({ page }) => {
 
 test("các link trong bottom nav và mục 'Thêm' đều tới được", async ({ page }) => {
   await page.goto("/");
-  await bottomNav(page).getByRole("link", { name: "Đơn hàng" }).click();
+  await bottomNav(page).getByRole("link", { name: "Đơn bán hàng" }).click();
   await expect(page).toHaveURL(/\/orders$/);
   await expect(page.getByRole("heading", { name: /Đơn hàng/, level: 1 })).toBeVisible();
 
@@ -62,7 +62,7 @@ test("các link trong bottom nav và mục 'Thêm' đều tới được", async
   const more = page.getByRole("dialog", { name: "Tất cả mục" });
   await expect(more).toBeVisible();
   await expect(more.getByRole("button", { name: /Đăng xuất/ })).toBeVisible();
-  await more.getByRole("link", { name: /Thanh toán/ }).click();
+  await more.getByRole("link", { name: /Thu tiền/ }).click();
   await expect(page).toHaveURL(/\/payments/);
 });
 

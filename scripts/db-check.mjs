@@ -369,6 +369,7 @@ async function main() {
   await shoppingHistoryChecks(db, as);
   await purchaseCostPrivacyChecks(db, as, rejects);
   await stockTransferChecks(db, as, rejects);
+  await profileLocaleChecks(db, as, rejects);
 
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
@@ -2181,3 +2182,58 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+
+/**
+ * Ngôn ngữ giao diện theo tài khoản (migration 20261211000300_profile_locale):
+ * mặc định 'vi'; người dùng chỉ đổi locale của chính mình qua set_my_locale(text).
+ */
+async function profileLocaleChecks(db, as, rejects) {
+  const sys = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const localeOf = async (id) => (await sys("select locale from public.profiles where id = $1", [id]))[0]?.locale;
+
+  console.log("Ngôn ngữ giao diện:");
+  const nonVi = (await sys("select count(*)::int as n from public.profiles where locale <> 'vi'"))[0].n;
+  const total = (await sys("select count(*)::int as n from public.profiles"))[0].n;
+  check("mọi hồ sơ hiện có / seed mặc định locale = 'vi'", total > 0 && nonVi === 0, `${nonVi}/${total} khác vi`);
+
+  const own = (await as(USERS.vn, "select full_name, region, is_active, locale from public.profiles where id = $1", [USERS.vn])).rows[0];
+  check("người dùng đọc được full_name, region, is_active, locale của mình", own?.locale === "vi" && own?.region !== undefined);
+
+  const before = (await sys("select full_name, phone, region, is_active from public.profiles where id = $1", [USERS.vn]))[0];
+  await as(USERS.vn, "select public.set_my_locale('en')");
+  check("set_my_locale('en') đổi locale của chính mình", (await localeOf(USERS.vn)) === "en");
+  const readBack = (await as(USERS.vn, "select locale from public.profiles where id = $1", [USERS.vn])).rows[0]?.locale;
+  check("đọc lại locale = 'en' dưới vai trò người dùng", readBack === "en");
+  const after = (await sys("select full_name, phone, region, is_active from public.profiles where id = $1", [USERS.vn]))[0];
+  check("set_my_locale không đổi cột khác của hồ sơ", JSON.stringify(before) === JSON.stringify(after));
+  check("locale người khác không bị ảnh hưởng", (await localeOf(USERS.jp)) === "vi" && (await localeOf(USERS.super)) === "vi");
+
+  check("từ chối locale không hợp lệ ('ja')", await rejects(() => as(USERS.vn, "select public.set_my_locale('ja')")));
+  check("từ chối locale null", await rejects(() => as(USERS.vn, "select public.set_my_locale(null)")));
+  check("từ chối locale rỗng", await rejects(() => as(USERS.vn, "select public.set_my_locale('')")));
+  check("ràng buộc CHECK chặn locale lạ khi ghi thẳng",
+    await rejects(() => as(USERS.vn, "update public.profiles set locale = 'fr' where id = $1", [USERS.vn])));
+  check("locale vẫn 'en' sau các lần gọi lỗi", (await localeOf(USERS.vn)) === "en");
+
+  const otherUpd = await as(USERS.vn, "update public.profiles set locale = 'en' where id = $1 returning id", [USERS.jp]);
+  check("không UPDATE thẳng được locale của người khác (RLS)", otherUpd.rows.length === 0 && (await localeOf(USERS.jp)) === "vi");
+  check("không tự đổi region của mình (giữ nguyên guard cũ)",
+    await rejects(() => as(USERS.vn, "update public.profiles set region = 'JP' where id = $1", [USERS.vn])));
+  check("không tự khoá / mở tài khoản của mình (giữ nguyên guard cũ)",
+    await rejects(() => as(USERS.vn, "update public.profiles set is_active = false where id = $1", [USERS.vn])));
+
+  check("anon không gọi được set_my_locale",
+    await rejects(() => as(null, "select public.set_my_locale('en')")));
+  const priv = (await sys(
+    `select has_function_privilege('anon', 'public.set_my_locale(text)', 'execute') as anon,
+            has_function_privilege('authenticated', 'public.set_my_locale(text)', 'execute') as auth`))[0];
+  check("quyền EXECUTE: anon không, authenticated có", priv.anon === false && priv.auth === true);
+  const fn = (await sys(
+    `select p.prosecdef, p.proconfig from pg_proc p
+     where p.oid = 'public.set_my_locale(text)'::regprocedure`))[0];
+  check("set_my_locale là SECURITY DEFINER với search_path rỗng",
+    fn?.prosecdef === true && (fn?.proconfig ?? []).some((c) => /^search_path=("")?$/.test(c)));
+
+  await as(USERS.vn, "select public.set_my_locale('vi')");
+  check("đổi lại về 'vi'", (await localeOf(USERS.vn)) === "vi");
+}

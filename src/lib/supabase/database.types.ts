@@ -1229,6 +1229,7 @@ export type Database = {
           full_name: string;
           id: string;
           is_active: boolean;
+          locale: string;
           phone: string | null;
           region: string | null;
           updated_at: string;
@@ -1239,6 +1240,7 @@ export type Database = {
           full_name?: string;
           id: string;
           is_active?: boolean;
+          locale?: string;
           phone?: string | null;
           region?: string | null;
           updated_at?: string;
@@ -1248,6 +1250,7 @@ export type Database = {
           full_name?: string;
           id?: string;
           is_active?: boolean;
+          locale?: string;
           phone?: string | null;
           region?: string | null;
           updated_at?: string;
@@ -2524,6 +2527,7 @@ export type Database = {
         Args: { p_order_item_id: string; p_unit_packing_vnd: number; p_unit_shipping_vnd: number };
         Returns: undefined;
       };
+      set_my_locale: { Args: { p_locale: string }; Returns: undefined };
       set_order_items_status: {
         Args: { p_item_ids: string[]; p_note?: string; p_status: string };
         Returns: number;

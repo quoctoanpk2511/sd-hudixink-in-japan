@@ -2,14 +2,16 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { writeLocaleCookie } from "@/i18n/actions";
+import { isLocale } from "@/i18n/config";
 import { createClient } from "@/lib/supabase/server";
-import { WRONG_CREDENTIALS, loginErrorMessage } from "./login-error";
+import { loginErrorKey, type LoginErrorKey } from "./login-error";
 
-export type LoginState = { error?: string; email?: string };
+export type LoginState = { errorKey?: LoginErrorKey; email?: string };
 
 const LoginSchema = z.object({
-  email: z.email({ error: "Email không hợp lệ" }),
-  password: z.string().min(1, { error: "Vui lòng nhập mật khẩu" }),
+  email: z.email({ error: "invalidEmail" }),
+  password: z.string().min(1, { error: "passwordRequired" }),
 });
 
 export async function signIn(_prev: LoginState, formData: FormData): Promise<LoginState> {
@@ -19,23 +21,26 @@ export async function signIn(_prev: LoginState, formData: FormData): Promise<Log
   });
   const email = String(formData.get("email") ?? "");
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ", email };
+    const msg = parsed.error.issues[0]?.message;
+    return { errorKey: msg === "passwordRequired" ? "passwordRequired" : "invalidEmail", email };
   }
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: loginErrorMessage(error), email };
-  if (!data.user) return { error: WRONG_CREDENTIALS, email };
+  if (error) return { errorKey: loginErrorKey(error), email };
+  if (!data.user) return { errorKey: "wrongCredentials", email };
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("is_active")
+    .select("is_active, locale")
     .eq("id", data.user.id)
     .maybeSingle();
   if (!profile?.is_active) {
     await supabase.auth.signOut();
-    return { error: "Tài khoản đã bị khoá. Liên hệ Super Admin.", email };
+    return { errorKey: "locked", email };
   }
+  // Ngôn ngữ nhớ theo tài khoản: đồng bộ sang cookie của trình duyệt đang dùng.
+  if (isLocale(profile.locale)) await writeLocaleCookie(profile.locale);
   redirect("/");
 }
 
