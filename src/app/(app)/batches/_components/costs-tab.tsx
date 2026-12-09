@@ -40,7 +40,7 @@ export async function CostsTab({
           .from("v_order_item_details")
           .select("id, so_number, line_no, customer_name, requested_text, product_name, qty, unit_shipping_vnd, unit_packing_vnd, shipping_override")
           .eq("batch_id", batch.id)
-          .neq("status", "CANCELLED")
+          .not("status", "in", "(CANCELLED,TRANSFERRED)")
           .order("so_number")
           .order("line_no")
       : Promise.resolve({ data: [], error: null }),

@@ -80,7 +80,7 @@ export const NOTE_REQUIRED_STATUSES: readonly string[] = ["CANCELLED", "RETURNED
 
 /** Dòng còn sửa được nội dung (chưa huỷ / trả / hoàn tất). */
 export function isItemEditable(status: string): boolean {
-  return !["CANCELLED", "RETURNED", "COMPLETED"].includes(status);
+  return !["CANCELLED", "RETURNED", "COMPLETED", "TRANSFERRED"].includes(status);
 }
 
 /** Phân loại dòng khi huỷ cả đơn: huỷ được, đã huỷ sẵn, hoặc chặn (đã gửi đi...). */
@@ -91,7 +91,7 @@ export function planCancelOrder(items: { id: string; status: string }[]): {
   const cancellableIds: string[] = [];
   const blocking: string[] = [];
   for (const it of items) {
-    if (it.status === "CANCELLED") continue;
+    if (it.status === "CANCELLED" || it.status === "TRANSFERRED") continue;
     const next = isItemStatus(it.status) ? ITEM_TRANSITIONS[it.status] : [];
     if (next.includes("CANCELLED")) cancellableIds.push(it.id);
     else blocking.push(it.id);

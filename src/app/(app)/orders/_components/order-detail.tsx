@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, FileText, History } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, FileText, History } from "lucide-react";
 import { can, type CurrentUser } from "@/lib/auth";
 import { formatDate, formatPercent, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { BulkActionBar } from "@/components/data/bulk-action-bar";
 import { DataList, type DataColumn } from "@/components/data/data-list";
-import { ITEM_STATUS_LABEL } from "@/lib/order-status";
+import { ITEM_STATUS_LABEL, isGoneStatus, isStockItem } from "@/lib/order-status";
 import { describeHistory, formatDateTime, type HistoryRow } from "../_lib/history";
 import {
   CHANNEL_LABEL,
@@ -45,6 +45,51 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+type TransferLink = { orderId: string; label: string };
+
+/**
+ * Liên kết chuyển hàng tồn của các dòng trong đơn:
+ * `from` = dòng nhận về (transferred_from_item_id) → dòng gốc ở đơn cũ;
+ * `to` = dòng TRANSFERRED ở đơn này → dòng mới ở đơn của khách kia.
+ */
+async function loadTransferLinks(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orderId: string,
+  items: { id: string; status: string }[],
+): Promise<{ from: Map<string, TransferLink>; to: Map<string, TransferLink> }> {
+  const from = new Map<string, TransferLink>();
+  const to = new Map<string, TransferLink>();
+  const transferredIds = items.filter((i) => i.status === "TRANSFERRED").map((i) => i.id);
+  type Linked = { id: string; line_no: number; sales_order_id: string; transferred_from_item_id: string | null; sales_orders: { so_number: string } | null };
+  const label = (l: Linked) => `${l.sales_orders?.so_number ?? "đơn khác"} · dòng ${l.line_no}`;
+  const cols = "id, line_no, sales_order_id, transferred_from_item_id, sales_orders(so_number)";
+
+  const [incomingRes, outgoingRes] = await Promise.all([
+    supabase.from("order_items").select("id, transferred_from_item_id").eq("sales_order_id", orderId).not("transferred_from_item_id", "is", null),
+    transferredIds.length
+      ? supabase.from("order_items").select(cols).in("transferred_from_item_id", transferredIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (incomingRes.error) throw incomingRes.error;
+  if (outgoingRes.error) throw outgoingRes.error;
+
+  for (const l of (outgoingRes.data ?? []) as unknown as Linked[]) {
+    if (l.transferred_from_item_id) to.set(l.transferred_from_item_id, { orderId: l.sales_order_id, label: label(l) });
+  }
+  const incoming = incomingRes.data ?? [];
+  const sourceIds = incoming.map((i) => i.transferred_from_item_id).filter((v): v is string => !!v);
+  if (sourceIds.length) {
+    const { data, error } = await supabase.from("order_items").select(cols).in("id", sourceIds);
+    if (error) throw error;
+    const byId = new Map(((data ?? []) as unknown as Linked[]).map((l) => [l.id, l]));
+    for (const i of incoming) {
+      const src = i.transferred_from_item_id ? byId.get(i.transferred_from_item_id) : undefined;
+      if (src) from.set(i.id, { orderId: src.sales_order_id, label: label(src) });
+    }
+  }
+  return { from, to };
+}
+
 export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderId: string }) {
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) notFound();
   const supabase = await createClient();
@@ -63,7 +108,8 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   const itemIds = items.map((i) => i.id);
 
   const canBatch = can(user, "batch.write");
-  const [customerRes, addressRes, ownerRes, historyRes, batches] = await Promise.all([
+  const [links, customerRes, addressRes, ownerRes, historyRes, batches] = await Promise.all([
+    loadTransferLinks(supabase, orderId, items),
     supabase.from("customers").select("id, code, name, phone").eq("id", order.customer_id).maybeSingle(),
     supabase
       .from("customer_addresses")
@@ -116,9 +162,10 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   const canBulk =
     isOpen && ["order.update", "order.cancel", "status.jp", "status.vn", "batch.write"].some((p) => user.permissions.includes(p));
   const awaiting = isAwaitingDeposit(summary?.deposit_required_vnd, summary?.deposit_received_vnd);
-  const reviewCount = items.filter((i) => i.needs_review && i.status !== "CANCELLED").length;
+  const reviewCount = items.filter((i) => i.needs_review && !isGoneStatus(i.status)).length;
   const quoteWaiting = items.filter((i) => QUOTE_STATUSES.includes(i.status) && ["NOT_PRICED", "REJECTED"].includes(i.price_status)).length;
   const canQuote = can(user, "quote.write");
+  const canTransfer = can(user, "order.update");
 
   const columns: DataColumn<Detail>[] = [
     { key: "no", header: "#", className: "w-10", hideOnMobile: true, cell: (r) => <span className="text-ink-muted tabular-nums">{r.line_no}</span> },
@@ -142,6 +189,31 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
             <p className="text-xs text-yamabuki-ink">Chưa khớp SKU</p>
           )}
           {r.note ? <p className="mt-0.5 text-xs text-ink-muted">Ghi chú: {r.note}</p> : null}
+          {links.from.get(r.id) ? (
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Hàng tồn chuyển từ{" "}
+              <Link href={`/orders/${links.from.get(r.id)!.orderId}`} className="text-primary underline-offset-4 hover:underline">
+                {links.from.get(r.id)!.label}
+              </Link>
+            </p>
+          ) : null}
+          {links.to.get(r.id) ? (
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Đã chuyển sang{" "}
+              <Link href={`/orders/${links.to.get(r.id)!.orderId}`} className="text-primary underline-offset-4 hover:underline">
+                {links.to.get(r.id)!.label}
+              </Link>
+            </p>
+          ) : null}
+          {canTransfer && isStockItem(r) ? (
+            <Link
+              href={`/stock?item=${r.id}`}
+              className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-primary underline-offset-4 hover:underline lg:min-h-0"
+            >
+              <ArrowRightLeft aria-hidden="true" className="size-3.5" />
+              Hàng tồn: chuyển cho khách khác
+            </Link>
+          ) : null}
           {r.needs_review ? (
             <p className="mt-1 inline-flex items-start gap-1.5 text-xs text-yamabuki-ink">
               <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
@@ -310,7 +382,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
           rows={items}
           rowKey={(r) => r.id}
           caption={`Dòng hàng của đơn ${order.so_number}`}
-          selectable={canBulk ? { name: BULK_NAME, formId: FORM_ID } : undefined}
+          selectable={canBulk ? { name: BULK_NAME, formId: FORM_ID, isSelectable: (r) => r.status !== "TRANSFERRED" } : undefined}
           empty={
             <Card>
               <EmptyState title="Đơn chưa có dòng hàng" icon={FileText} description="Dùng nút “Thêm dòng” để bổ sung." />

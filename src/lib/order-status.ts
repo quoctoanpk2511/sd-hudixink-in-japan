@@ -12,6 +12,7 @@ export const ITEM_STATUSES = [
   "COMPLETED",
   "CANCELLED",
   "RETURNED",
+  "TRANSFERRED",
 ] as const;
 export type ItemStatusCode = (typeof ITEM_STATUSES)[number];
 
@@ -30,6 +31,7 @@ export const ITEM_STATUS_LABEL: Record<ItemStatusCode, string> = {
   COMPLETED: "Hoàn tất",
   CANCELLED: "Đã huỷ",
   RETURNED: "Trả hàng",
+  TRANSFERRED: "Đã chuyển khách",
 };
 
 export const PRICE_STATUS_LABEL: Record<PriceStatusCode, string> = {
@@ -53,6 +55,7 @@ export const ITEM_STATUS_TONE: Record<ItemStatusCode, StatusTone> = {
   COMPLETED: "matcha",
   CANCELLED: "neutral",
   RETURNED: "shu",
+  TRANSFERRED: "neutral",
 };
 
 /** Khớp guard_order_item (SQL), supabase/migrations/20261209000100_phase1_workflows.sql §1.2. */
@@ -68,6 +71,8 @@ export const ITEM_TRANSITIONS: Record<ItemStatusCode, readonly ItemStatusCode[]>
   COMPLETED: [],
   CANCELLED: [],
   RETURNED: [],
+  // Chỉ RPC transfer_stock_item đặt được; không chọn tay.
+  TRANSFERRED: [],
 };
 
 /**
@@ -86,6 +91,24 @@ export const STATUS_PERMISSION: Partial<Record<ItemStatusCode, Permission>> = {
   CANCELLED: "order.cancel",
   RETURNED: "order.cancel",
 };
+
+/**
+ * Dòng không còn thuộc khách của đơn: đã huỷ hoặc đã chuyển sang khách khác.
+ * Bỏ khỏi doanh thu, công nợ, báo cáo đợt, phân bổ cước (khớp các view SQL).
+ */
+export const GONE_ITEM_STATUSES: readonly ItemStatusCode[] = ["CANCELLED", "TRANSFERRED"];
+
+export function isGoneStatus(status: string): boolean {
+  return (GONE_ITEM_STATUSES as readonly string[]).includes(status);
+}
+
+/** Trạng thái hàng của "hàng tồn": đã mua về tay shop nhưng khách từ chối giá. */
+export const STOCK_ITEM_STATUSES: readonly ItemStatusCode[] = ["PURCHASED", "PACKED", "SHIPPED", "ARRIVED_VN"];
+
+/** Hàng tồn = khách từ chối báo giá và hàng đã mua (PLAN §3.2.2, §3.8). Khớp transfer_stock_item. */
+export function isStockItem(item: { status: string; price_status: string }): boolean {
+  return item.price_status === "REJECTED" && (STOCK_ITEM_STATUSES as readonly string[]).includes(item.status);
+}
 
 export function isItemStatus(s: string): s is ItemStatusCode {
   return (ITEM_STATUSES as readonly string[]).includes(s);

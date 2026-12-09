@@ -6,6 +6,7 @@ import {
   groupByStatus,
   isAwaitingDeposit,
   parseItemRows,
+  isItemEditable,
   planCancelOrder,
   sanitizeSearch,
   toRpcItems,
@@ -86,6 +87,7 @@ describe("planCancelOrder", () => {
       { id: "a", status: "CONFIRMED" },
       { id: "b", status: "CANCELLED" },
       { id: "c", status: "SHIPPED" },
+      { id: "d", status: "TRANSFERRED" },
     ]);
     expect(r).toEqual({ cancellableIds: ["a"], blocking: ["c"] });
   });
@@ -102,5 +104,13 @@ describe("tiện ích", () => {
   });
   it("todayISO theo giờ VN", () => {
     expect(todayISO(new Date("2026-12-08T20:00:00Z"))).toBe("2026-12-09");
+  });
+});
+
+describe("isItemEditable", () => {
+  it("dòng đã chuyển khách không sửa được", () => {
+    expect(isItemEditable("PURCHASED")).toBe(true);
+    expect(isItemEditable("TRANSFERRED")).toBe(false);
+    expect(isItemEditable("CANCELLED")).toBe(false);
   });
 });

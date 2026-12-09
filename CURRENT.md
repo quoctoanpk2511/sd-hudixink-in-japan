@@ -9,7 +9,7 @@
 |---|---|
 | 0 — Nền tảng | ✅ Xong |
 | 1 — MVP thay thế Excel | ✅ Xong (đối chiếu Đợt 1 khớp số liệu, có E2E) |
-| 2 — Vận hành | 🟡 Đang làm: 5/8 mục |
+| 2 — Vận hành | 🟡 Đang làm: 6/8 mục |
 | 3 — Mở rộng | ⏳ Chưa bắt đầu |
 
 ## Giai đoạn 2 — chi tiết
@@ -18,7 +18,7 @@
 - [x] Hiệu ứng chuyển trang (skeleton, thanh tiến trình, hiện dần nội dung)
 - [x] Danh sách đi mua theo người bán (`/purchases/shopping`, gom theo lịch sử mua)
 - [x] Dán danh sách tự do → tách dòng, tự khớp SKU (khung "Dán danh sách từ tin nhắn" ở Tạo đơn / Thêm dòng)
-- [ ] **Tiếp theo:** Khách từ chối báo giá → hàng tồn → chuyển sang khách khác
+- [x] Khách từ chối báo giá → hàng tồn → chuyển sang khách khác (`/stock`)
 - [ ] Kanban trạng thái, lịch sử chứng từ
 - [ ] Báo cáo theo khách / sản phẩm / tháng, LN ước tính so với thực tế, dashboard
 - [x] Super Admin tạo vai trò mới và gán quyền trên giao diện (`/admin/roles`)
@@ -33,7 +33,8 @@
 
 | Commit | Nội dung |
 |---|---|
-| _(commit này)_ | Khoá giá mua ¥ ở DB (`v_purchase_item_costs`), màn phiếu mua đọc qua view |
+| _(commit này)_ | Hàng tồn: chuyển món khách từ chối sang khách khác (RPC `transfer_stock_item`, trạng thái `TRANSFERRED`) |
+| `b92c5f1` | Khoá giá mua ¥ ở DB (`v_purchase_item_costs`), màn phiếu mua đọc qua view |
 | `acbb10b` | Dán danh sách từ tin nhắn → tách dòng, tự khớp SKU |
 | `fb1a0b4` | Danh sách đi mua theo người bán, skeleton vùng nội dung ngay khi bấm link, giá gợi ý cần `finance.view_price` |
 | `b336ff6` | Quyền xem giá bán / lợi nhuận bật tắt được, số ngày đã báo giá, thông báo lỗi đăng nhập rõ hơn |
@@ -45,7 +46,10 @@
 
 ## Ghi chú cho phiên sau
 
-- Migration mới nhất: `supabase/migrations/20261211000100_purchase_cost_privacy.sql` (khoá cột `purchase_items.unit_cost_jpy`, view `v_purchase_item_costs`); trước đó `20261210000400_shopping_history.sql`; `20261210000300_suggested_price_visibility.sql` (khoá cột giá gợi ý); trước đó `20261210000200_price_visibility.sql` (quyền `finance.view_price`, khoá cột giá bán). Thêm file mới, không sửa file đã merge.
+- **Đang làm song song: i18n VI/EN** (thuật ngữ SAP, `docs/GLOSSARY.md` đã duyệt). Lõi ở `src/i18n/`; chưa gắn vào giao diện. Thứ tự: nền tảng + menu/trạng thái/đăng nhập → Đơn hàng → Báo giá → Mua hàng → Đợt → Thanh toán/Công nợ → Danh mục → Báo cáo → Cài đặt → lỗi DB.
+- `database.types.ts` đã sinh lại từ DB thật (Docker chạy được), không còn sửa tay.
+
+- Migration mới nhất: `supabase/migrations/20261211000200_stock_transfer.sql` (hàng tồn); trước đó `20261211000100_purchase_cost_privacy.sql` (khoá cột `purchase_items.unit_cost_jpy`, view `v_purchase_item_costs`); trước đó `20261210000400_shopping_history.sql`; `20261210000300_suggested_price_visibility.sql` (khoá cột giá gợi ý); trước đó `20261210000200_price_visibility.sql` (quyền `finance.view_price`, khoá cột giá bán). Thêm file mới, không sửa file đã merge.
 - `database.types.ts` được sửa tay cho 4 view mới (`v_order_item_prices`, `v_variant_prices`, `v_order_item_suggested_prices`, `v_variant_vendor_history`, `v_purchase_item_costs`); chạy lại `npm run db:types` khi có Docker.
 - Đăng nhập local cần Docker Desktop + `npx supabase start`.
 - Trước khi commit: `npm run verify` phải xanh. E2E (`npm run e2e`) cần `npx supabase start`.

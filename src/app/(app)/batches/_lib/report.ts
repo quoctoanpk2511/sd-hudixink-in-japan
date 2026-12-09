@@ -1,4 +1,5 @@
 import type { BatchReportInput, BatchReportLine } from "@/lib/excel/export-batch-report";
+import { isGoneStatus } from "@/lib/order-status";
 
 /** Các cột của v_order_item_details dùng cho báo cáo đợt. */
 export type ReportItemRow = {
@@ -83,9 +84,9 @@ export function lineNote(row: ReportItemRow, viewer: Pick<ReportViewer, "canView
   return parts.length ? parts.join("; ") : null;
 }
 
-/** Dòng được liệt kê trong báo cáo: bỏ dòng đã huỷ. */
+/** Dòng được liệt kê trong báo cáo: bỏ dòng đã huỷ và dòng đã chuyển sang khách khác (dòng mới của khách kia nằm cùng đợt). */
 export function isReportLine(row: Pick<ReportItemRow, "status">): boolean {
-  return row.status !== "CANCELLED";
+  return !isGoneStatus(row.status);
 }
 
 export function toReportLine(row: ReportItemRow, viewer: ReportViewer): BatchReportLine {

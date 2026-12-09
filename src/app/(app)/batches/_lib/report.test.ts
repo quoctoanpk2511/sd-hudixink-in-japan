@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isReportLine,
   lineNote,
   matchedProductName,
   missingReasons,
@@ -113,5 +114,13 @@ describe("báo cáo đợt", () => {
     expect(out.summary.costVnd).toBeNull();
     expect(out.summary.profitVnd).toBeNull();
     expect(out.batch.label).toBe("BT-1");
+  });
+});
+
+describe("isReportLine", () => {
+  it("bỏ dòng đã huỷ và dòng đã chuyển khách", () => {
+    expect(isReportLine({ status: "PACKED" })).toBe(true);
+    expect(isReportLine({ status: "CANCELLED" })).toBe(false);
+    expect(isReportLine({ status: "TRANSFERRED" })).toBe(false);
   });
 });

@@ -647,6 +647,13 @@ export type Database = {
             foreignKeyName: "order_item_costs_order_item_id_fkey";
             columns: ["order_item_id"];
             isOneToOne: true;
+            referencedRelation: "v_order_item_prices";
+            referencedColumns: ["order_item_id"];
+          },
+          {
+            foreignKeyName: "order_item_costs_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
             referencedRelation: "v_quote_queue";
             referencedColumns: ["id"];
           },
@@ -738,6 +745,13 @@ export type Database = {
             foreignKeyName: "order_item_history_order_item_id_fkey";
             columns: ["order_item_id"];
             isOneToOne: false;
+            referencedRelation: "v_order_item_prices";
+            referencedColumns: ["order_item_id"];
+          },
+          {
+            foreignKeyName: "order_item_history_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: false;
             referencedRelation: "v_quote_queue";
             referencedColumns: ["id"];
           },
@@ -769,6 +783,7 @@ export type Database = {
           review_reason: string | null;
           sales_order_id: string;
           status: string;
+          transferred_from_item_id: string | null;
           unit_price_vnd: number | null;
           updated_at: string;
           variant_id: string | null;
@@ -792,6 +807,7 @@ export type Database = {
           review_reason?: string | null;
           sales_order_id: string;
           status?: string;
+          transferred_from_item_id?: string | null;
           unit_price_vnd?: number | null;
           updated_at?: string;
           variant_id?: string | null;
@@ -814,6 +830,7 @@ export type Database = {
           review_reason?: string | null;
           sales_order_id?: string;
           status?: string;
+          transferred_from_item_id?: string | null;
           unit_price_vnd?: number | null;
           updated_at?: string;
           variant_id?: string | null;
@@ -862,11 +879,67 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "order_items_transferred_from_item_id_fkey";
+            columns: ["transferred_from_item_id"];
+            isOneToOne: false;
+            referencedRelation: "order_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_transferred_from_item_id_fkey";
+            columns: ["transferred_from_item_id"];
+            isOneToOne: false;
+            referencedRelation: "v_data_quality";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_transferred_from_item_id_fkey";
+            columns: ["transferred_from_item_id"];
+            isOneToOne: false;
+            referencedRelation: "v_order_item_details";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_transferred_from_item_id_fkey";
+            columns: ["transferred_from_item_id"];
+            isOneToOne: false;
+            referencedRelation: "v_order_item_financials";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_transferred_from_item_id_fkey";
+            columns: ["transferred_from_item_id"];
+            isOneToOne: false;
+            referencedRelation: "v_order_item_prices";
+            referencedColumns: ["order_item_id"];
+          },
+          {
+            foreignKeyName: "order_items_transferred_from_item_id_fkey";
+            columns: ["transferred_from_item_id"];
+            isOneToOne: false;
+            referencedRelation: "v_quote_queue";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_transferred_from_item_id_fkey";
+            columns: ["transferred_from_item_id"];
+            isOneToOne: false;
+            referencedRelation: "v_quote_waiting";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "order_items_variant_id_fkey";
             columns: ["variant_id"];
             isOneToOne: false;
             referencedRelation: "product_variants";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
           },
         ];
       };
@@ -1019,6 +1092,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "product_variants";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "product_aliases_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
           },
         ];
       };
@@ -1233,6 +1313,13 @@ export type Database = {
             foreignKeyName: "purchase_items_order_item_id_fkey";
             columns: ["order_item_id"];
             isOneToOne: false;
+            referencedRelation: "v_order_item_prices";
+            referencedColumns: ["order_item_id"];
+          },
+          {
+            foreignKeyName: "purchase_items_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: false;
             referencedRelation: "v_quote_queue";
             referencedColumns: ["id"];
           },
@@ -1256,6 +1343,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "product_variants";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
           },
         ];
       };
@@ -1666,6 +1760,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "order_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
+          },
+          {
             foreignKeyName: "sales_orders_customer_id_fkey";
             columns: ["customer_id"];
             isOneToOne: false;
@@ -1768,6 +1869,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "order_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
+          },
+          {
             foreignKeyName: "sales_orders_customer_id_fkey";
             columns: ["customer_id"];
             isOneToOne: false;
@@ -1852,6 +1960,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "order_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
+          },
+          {
             foreignKeyName: "sales_orders_customer_id_fkey";
             columns: ["customer_id"];
             isOneToOne: false;
@@ -1870,20 +1985,132 @@ export type Database = {
       v_order_item_prices: {
         Row: {
           has_price: boolean | null;
-          order_item_id: string | null;
-          sales_order_id: string | null;
+          order_item_id: string;
+          sales_order_id: string;
           unit_price_vnd: number | null;
         };
         ComputedFields: never;
-        Relationships: [];
+        Insert: {
+          has_price?: never;
+          order_item_id?: string | null;
+          sales_order_id?: string | null;
+          unit_price_vnd?: never;
+        };
+        Update: {
+          has_price?: never;
+          order_item_id?: string | null;
+          sales_order_id?: string | null;
+          unit_price_vnd?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_items_sales_order_id_fkey";
+            columns: ["sales_order_id"];
+            isOneToOne: false;
+            referencedRelation: "sales_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_sales_order_id_fkey";
+            columns: ["sales_order_id"];
+            isOneToOne: false;
+            referencedRelation: "v_sales_order_summary";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       v_order_item_suggested_prices: {
         Row: {
-          order_item_id: string | null;
+          order_item_id: string;
           suggested_unit_price_vnd: number | null;
         };
         ComputedFields: never;
-        Relationships: [];
+        Insert: {
+          order_item_id?: string | null;
+          suggested_unit_price_vnd?: never;
+        };
+        Update: {
+          order_item_id?: string | null;
+          suggested_unit_price_vnd?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_item_costs_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "order_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_costs_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_data_quality";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_costs_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_details";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_costs_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_financials";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_costs_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_prices";
+            referencedColumns: ["order_item_id"];
+          },
+          {
+            foreignKeyName: "order_item_costs_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_quote_queue";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_costs_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_quote_waiting";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      v_purchase_item_costs: {
+        Row: {
+          purchase_id: string;
+          purchase_item_id: string;
+          unit_cost_jpy: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          purchase_id?: string | null;
+          purchase_item_id?: string | null;
+          unit_cost_jpy?: never;
+        };
+        Update: {
+          purchase_id?: string | null;
+          purchase_item_id?: string | null;
+          unit_cost_jpy?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "purchase_items_purchase_id_fkey";
+            columns: ["purchase_id"];
+            isOneToOne: false;
+            referencedRelation: "purchases";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       v_quote_queue: {
         Row: {
@@ -1971,6 +2198,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "product_variants";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
           },
           {
             foreignKeyName: "sales_orders_customer_id_fkey";
@@ -2077,6 +2311,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "order_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
+          },
+          {
             foreignKeyName: "sales_orders_customer_id_fkey";
             columns: ["customer_id"];
             isOneToOne: false;
@@ -2129,38 +2370,70 @@ export type Database = {
       v_variant_prices: {
         Row: {
           last_price_vnd: number | null;
-          product_id: string | null;
-          variant_id: string | null;
+          product_id: string;
+          variant_id: string;
         };
         ComputedFields: never;
-        Relationships: [];
-      };
-      v_purchase_item_costs: {
-        Row: {
-          purchase_id: string | null;
-          purchase_item_id: string | null;
-          unit_cost_jpy: number | null;
+        Insert: {
+          last_price_vnd?: never;
+          product_id?: string | null;
+          variant_id?: string | null;
         };
-        ComputedFields: never;
-        Relationships: [];
+        Update: {
+          last_price_vnd?: never;
+          product_id?: string | null;
+          variant_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "product_variants_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       v_variant_vendor_history: {
         Row: {
-          last_purchase_date: string | null;
+          last_purchase_date: string;
           last_unit_cost_jpy: number | null;
           times_bought: number | null;
           variant_id: string | null;
           vendor_id: string | null;
-          vendor_name: string | null;
+          vendor_name: string;
         };
         ComputedFields: never;
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "purchase_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
+          },
+          {
+            foreignKeyName: "purchases_vendor_id_fkey";
+            columns: ["vendor_id"];
+            isOneToOne: false;
+            referencedRelation: "vendors";
+            referencedColumns: ["id"];
+          },
+        ];
       };
     };
     Functions: {
       _insert_order_items: { Args: { p_items: Json; p_order_id: string }; Returns: number };
       _order_is_fully_paid: { Args: { p_order_id: string }; Returns: boolean };
       _refresh_order_status: { Args: { p_order_id: string }; Returns: undefined };
+      _stock_transfer_write: { Args: Record<PropertyKey, never>; Returns: boolean };
       _trusted_write: { Args: Record<PropertyKey, never>; Returns: boolean };
       add_order_items: { Args: { p_items: Json; p_order_id: string }; Returns: number };
       admin_list_users: {
@@ -2267,6 +2540,16 @@ export type Database = {
           p_unit_cost_jpy: number;
         };
         Returns: number;
+      };
+      transfer_stock_item: {
+        Args: {
+          p_item_id: string;
+          p_new_order_customer_id?: string;
+          p_note?: string;
+          p_qty: number;
+          p_target_order_id?: string;
+        };
+        Returns: string;
       };
       variant_ref_cost: { Args: { p_variant_id: string }; Returns: number };
       variant_ref_costs: {

@@ -1,5 +1,6 @@
 import {
   Anchor,
+  Archive,
   BarChart3,
   Boxes,
   ClipboardList,
@@ -21,6 +22,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   orders: ClipboardList,
   quotes: FileText,
+  stock: Archive,
   purchases: ShoppingBag,
   batches: Package,
   products: Boxes,

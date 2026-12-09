@@ -5,6 +5,7 @@ export type NavIcon =
   | "dashboard"
   | "orders"
   | "quotes"
+  | "stock"
   | "purchases"
   | "batches"
   | "products"
@@ -37,6 +38,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/", label: "Tổng quan", labelJa: "概要", icon: "dashboard", mobilePriority: 1 },
       { href: "/orders", label: "Đơn hàng", labelJa: "注文", icon: "orders", permission: "order.read", mobilePriority: 2 },
       { href: "/quotes", label: "Báo giá", labelJa: "見積", icon: "quotes", permission: "quote.write", mobilePriority: 3 },
+      { href: "/stock", label: "Hàng tồn", labelJa: "在庫", icon: "stock", permission: "order.read" },
       { href: "/payments", label: "Thanh toán", labelJa: "入金", icon: "payments", permission: "payment.read", mobilePriority: 5 },
       { href: "/receivables", label: "Công nợ", labelJa: "売掛金", icon: "receivables", permission: BALANCE_RULE, mobilePriority: 5 },
     ],

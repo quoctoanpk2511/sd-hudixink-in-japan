@@ -14,7 +14,7 @@ import {
 import type { TablesUpdate } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { requireAnyPermission } from "./_lib/guard";
-import { parseItemRows, planCancelOrder, sanitizeSearch, toRpcItems } from "./_lib/order-logic";
+import { isItemEditable, parseItemRows, planCancelOrder, sanitizeSearch, toRpcItems } from "./_lib/order-logic";
 import { parsePastedList, pickAutoMatch } from "./_lib/paste-list";
 import { cancelOrderSchema, pasteInputSchema, searchTextSchema, updateItemSchema, updateOrderHeaderSchema } from "./_lib/schemas";
 import type { AddressOption, CustomerHit, PasteResult, PastedMatch, VariantHit } from "./_lib/types";
@@ -280,8 +280,8 @@ export async function updateItemAction(formData: FormData): Promise<ActionResult
       .maybeSingle();
     if (curErr) throw curErr;
     if (!cur) throw new Error("Không tìm thấy dòng hàng.");
-    if (["CANCELLED", "RETURNED", "COMPLETED"].includes(cur.status)) {
-      throw new Error("Dòng đã huỷ / trả / hoàn tất, không sửa được.");
+    if (!isItemEditable(cur.status)) {
+      throw new Error("Dòng đã huỷ / trả / hoàn tất / chuyển khách, không sửa được.");
     }
     const variantId = v.variantId ?? cur.variant_id;
     if (cur.status !== "WISHLIST" && !variantId) throw new Error("Dòng đã chốt phải có sản phẩm (SKU).");

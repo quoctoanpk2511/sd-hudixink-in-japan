@@ -368,6 +368,7 @@ async function main() {
   await suggestedPriceVisibilityChecks(db, as, rejects);
   await shoppingHistoryChecks(db, as);
   await purchaseCostPrivacyChecks(db, as, rejects);
+  await stockTransferChecks(db, as, rejects);
 
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
@@ -1867,6 +1868,313 @@ async function purchaseCostPrivacyChecks(db, as, rejects) {
       && N(await val(noRead, "select count(*) from public.v_purchase_item_costs")) === 0
       && N(await val(noRead, "select count(*) from public.v_variant_vendor_history")) === 0
       && N((await sys("select count(*) as c from public.purchase_items"))[0].c) > 0);
+}
+
+/**
+ * Hàng tồn → chuyển sang khách khác (20261211000200_stock_transfer.sql, PLAN §3.2.2 / §3.8 P1).
+ * Dữ liệu chứng từ nhập qua RPC; chỉ master data dựng bằng ngữ cảnh tin cậy.
+ */
+async function stockTransferChecks(db, as, rejects) {
+  const arr = (ids) => `{${ids.join(",")}}`;
+  const json = (v) => JSON.stringify(v);
+  const sys = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const rows = async (user, sql, params = []) => (await as(user, sql, params)).rows;
+  const val = async (user, sql, params = []) => Object.values((await rows(user, sql, params))[0] ?? {})[0];
+  const N = (x) => (x === null || x === undefined ? null : Number(x));
+  const errOf = async (fn) => {
+    try {
+      await fn();
+      return null;
+    } catch (err) {
+      return err.message ?? String(err);
+    }
+  };
+  const transfer = (u, item, qty, target = null, newCust = null, note = null) =>
+    val(u, "select public.transfer_stock_item($1, $2, $3, $4, $5)", [item, qty, target, newCust, note]);
+  const createSO = (u, cust, items) =>
+    val(u, "select public.create_sales_order($1, null, null, 'zalo', null, null, $2::jsonb)", [cust, json(items)]);
+  const linesOf = async (so) =>
+    sys(`select id, line_no, qty, status, price_status, batch_id, transferred_from_item_id, note
+         from public.order_items where sales_order_id = $1 order by line_no`, [so]);
+  const item = async (id) =>
+    (await sys(`select oi.id, oi.sales_order_id, oi.line_no, oi.qty, oi.status, oi.price_status, oi.batch_id,
+                       oi.variant_id, oi.requested_text, oi.unit_price_vnd, oi.needs_review,
+                       oi.transferred_from_item_id, oi.note, so.so_number, so.customer_id, so.status as so_status
+                from public.order_items oi join public.sales_orders so on so.id = oi.sales_order_id
+                where oi.id = $1`, [id]))[0];
+  const costOf = async (id) => (await sys("select * from public.order_item_costs where order_item_id = $1", [id]))[0];
+
+  console.log("Chuyển hàng tồn · chuẩn bị:");
+  await sys("insert into public.brands (name) values ('Hãng tồn thử') on conflict do nothing");
+  const prodId = (await sys(
+    `insert into public.products (name_vi, brand_id, category_id)
+     select 'Sản phẩm tồn thử 100g', b.id, c.id from public.brands b, public.categories c
+     where b.name = 'Hãng tồn thử' and c.code = 'cosmetics' returning id`))[0].id;
+  const variant = (await sys(
+    "insert into public.product_variants (product_id, weight_g) values ($1, 100) returning id", [prodId]))[0].id;
+  const custS = (await sys("insert into public.customers (name) values ('Khách tồn nguồn') returning id"))[0].id;
+  const custT = (await sys(
+    "insert into public.customers (name, markup_pct) values ('Khách tồn nhận 30%', 30) returning id"))[0].id;
+  const custU = (await sys(
+    "insert into public.customers (name, markup_pct) values ('Khách tồn đơn mới 10%', 10) returning id"))[0].id;
+  const custOff = (await sys(
+    "insert into public.customers (name, is_active) values ('Khách tồn ngưng', false) returning id"))[0].id;
+  const vendor = (await sys("select id from public.vendors where is_active order by created_at limit 1"))[0].id;
+  const carrier = (await sys("select id from public.carriers limit 1"))[0].id;
+  const defMarkup = N((await sys("select public.setting_numeric('default_markup_pct') as m"))[0].m) ?? 20;
+
+  // Đơn nguồn: L1 (SL 3, sẽ chuyển một phần), L2 (SL 1, chuyển toàn bộ), L3 (Đã báo giá), L4 (Đã chốt)
+  const soS = await createSO(USERS.vn, custS, [
+    { requested_text: "3 sp tồn", variant_id: variant, qty: 3 },
+    { requested_text: "1 sp tồn (L2)", variant_id: variant, qty: 1 },
+    { requested_text: "1 sp tồn (L3)", variant_id: variant, qty: 1 },
+    { requested_text: "1 sp tồn (L4)", variant_id: variant, qty: 1 },
+  ]);
+  const [L1, L2, L3, L4] = (await linesOf(soS)).map((r) => r.id);
+  // Đơn chỉ có một dòng tồn (chuyển hết → đơn nguồn không còn dòng hoạt động)
+  const soX = await createSO(USERS.vn, custS, [{ requested_text: "1 sp tồn (X)", variant_id: variant, qty: 1 }]);
+  const [X1] = (await linesOf(soX)).map((r) => r.id);
+
+  const po = await val(USERS.jp, "select public.create_purchase($1, null, 'thử hàng tồn', $2::jsonb)", [vendor, json([
+    { order_item_id: L1, unit_cost_jpy: 1000 },
+    { order_item_id: L2, unit_cost_jpy: 1000 },
+    { order_item_id: L3, unit_cost_jpy: 1000 },
+    { order_item_id: X1, unit_cost_jpy: 1000 },
+  ])]);
+  await val(USERS.vn, "select public.quote_order_items($1::jsonb)", [json([
+    { order_item_id: L1, unit_price_vnd: 300000 },
+    { order_item_id: L2, unit_price_vnd: 300000 },
+    { order_item_id: L3, unit_price_vnd: 300000 },
+    { order_item_id: X1, unit_price_vnd: 300000 },
+  ])]);
+  await val(USERS.vn, "select public.respond_quote($1::uuid[], false, 'khách không lấy nữa')", [arr([L1, L2, X1])]);
+
+  const bt = await val(USERS.jp, "select public.create_batch('Đợt hàng tồn', $1, null)", [carrier]);
+  await val(USERS.jp, "select public.assign_items_to_batch($1::uuid[], $2)", [arr([L1]), bt]);
+  await as(USERS.jp, "update public.batches set shipping_actual_vnd = 90000 where id = $1", [bt]);
+  await as(USERS.jp, "select public.recalculate_batch($1)", [bt]);
+
+  const soT = await createSO(USERS.vn, custT, [{ requested_text: "1 món khác", variant_id: variant, qty: 1 }]);
+  const soSame = await createSO(USERS.vn, custS, [{ requested_text: "đơn cùng khách", variant_id: variant, qty: 1 }]);
+  const soDone = await createSO(USERS.vn, custT, [{ requested_text: "đơn sẽ huỷ", variant_id: variant, qty: 1 }]);
+  const [D1] = (await linesOf(soDone)).map((r) => r.id);
+  await val(USERS.vn, "select public.set_order_items_status($1::uuid[], 'CANCELLED', 'thử')", [arr([D1])]);
+  const l1Before = await item(L1);
+  check("chuẩn bị: L1 là hàng tồn trong đợt (REJECTED, PURCHASED), đơn huỷ đã CANCELLED",
+    l1Before?.price_status === "REJECTED" && l1Before?.status === "PURCHASED" && l1Before?.batch_id === bt
+      && N(l1Before?.qty) === 3 && N((await costOf(L1))?.unit_shipping_vnd) === 30000
+      && (await sys("select status from public.sales_orders where id = $1", [soDone]))[0]?.status === "CANCELLED");
+
+  console.log("Chuyển hàng tồn · từ chối:");
+  check("anon không gọi được transfer_stock_item",
+    await rejects(() => as(null, "select public.transfer_stock_item($1, 1, $2)", [L2, soT])));
+  check("admin_jp (thiếu order.update) bị từ chối",
+    await rejects(() => transfer(USERS.jp, L2, 1, soT)));
+  check("dòng Đã báo giá (QUOTED) không phải hàng tồn", await rejects(() => transfer(USERS.vn, L3, 1, soT)));
+  check("dòng Đã chốt (CONFIRMED) không phải hàng tồn", await rejects(() => transfer(USERS.vn, L4, 1, soT)));
+  await val(USERS.vn, "select public.set_order_items_status($1::uuid[], 'CANCELLED', 'thử huỷ')", [arr([L4])]);
+  check("dòng đã huỷ (CANCELLED) không phải hàng tồn", await rejects(() => transfer(USERS.vn, L4, 1, soT)));
+  const overErr = await errOf(() => transfer(USERS.vn, L1, 4, soT));
+  check("SL chuyển > SL tồn bị chặn", !!overErr && overErr.includes("vượt"), String(overErr));
+  check("SL chuyển = 0 / âm / 3 chữ số thập phân bị chặn",
+    (await rejects(() => transfer(USERS.vn, L1, 0, soT)))
+      && (await rejects(() => transfer(USERS.vn, L1, -1, soT)))
+      && (await rejects(() => transfer(USERS.vn, L1, 1.234, soT))));
+  check("đơn nhận cùng khách bị chặn", await rejects(() => transfer(USERS.vn, L1, 1, soSame)));
+  check("đơn nhận chính là đơn nguồn bị chặn", await rejects(() => transfer(USERS.vn, L1, 1, soS)));
+  check("đơn mới cho chính khách nguồn bị chặn", await rejects(() => transfer(USERS.vn, L1, 1, null, custS)));
+  check("đơn mới cho khách ngưng hoạt động bị chặn", await rejects(() => transfer(USERS.vn, L1, 1, null, custOff)));
+  check("đơn nhận không đang mở (CANCELLED) bị chặn", await rejects(() => transfer(USERS.vn, L1, 1, soDone)));
+  const custOld = (await sys("insert into public.customers (name) values ('Khách tồn sắp ngưng') returning id"))[0].id;
+  const soOld = await createSO(USERS.vn, custOld, [{ requested_text: "đơn khách sắp ngưng", variant_id: variant, qty: 1 }]);
+  await sys("update public.customers set is_active = false where id = $1", [custOld]);
+  const offErr = await errOf(() => transfer(USERS.vn, L1, 1, soOld));
+  check("đơn nhận đang mở nhưng khách đã ngưng hoạt động bị chặn",
+    !!offErr && offErr.includes("ngưng hoạt động"), String(offErr));
+  check("truyền cả đơn nhận lẫn khách mới bị chặn", await rejects(() => transfer(USERS.vn, L1, 1, soT, custU)));
+  check("không truyền nơi nhận bị chặn", await rejects(() => transfer(USERS.vn, L1, 1)));
+  check("các lần bị chặn không đổi gì ở dòng nguồn",
+    N((await item(L1))?.qty) === 3 && (await item(L1))?.status === "PURCHASED"
+      && N((await sys("select count(*) as c from public.order_items where sales_order_id = $1", [soS]))[0].c) === 4);
+
+  console.log("Chuyển hàng tồn · một phần sang đơn mới:");
+  await sys(`delete from public.role_permissions where permission_code = 'order.create'
+             and role_id = (select id from public.roles where code = 'admin_vn')`);
+  try {
+    check("thiếu order.create: không tạo được đơn mới khi chuyển",
+      await rejects(() => transfer(USERS.vn, L1, 2, null, custU)));
+  } finally {
+    await sys(`insert into public.role_permissions (role_id, permission_code)
+               select id, 'order.create' from public.roles where code = 'admin_vn' on conflict do nothing`);
+  }
+  const n1Id = await transfer(USERS.vn, L1, 2, null, custU, "khách U lấy giúp");
+  const n1 = await item(n1Id);
+  const src1 = await item(L1);
+  const soS1 = await linesOf(soS);
+  const t1 = soS1.find((r) => r.status === "TRANSFERRED");
+  check("trả về id dòng mới", typeof n1Id === "string" && !!n1);
+  check("dòng nguồn giảm SL 3 → 1, vẫn là hàng tồn (REJECTED, PURCHASED, cùng đợt)",
+    N(src1?.qty) === 1 && src1?.price_status === "REJECTED" && src1?.status === "PURCHASED" && src1?.batch_id === bt);
+  check("đơn nguồn có thêm dòng T (dòng 5): TRANSFERRED, SL 2, REJECTED, cùng đợt",
+    soS1.length === 5 && t1?.line_no === 5 && N(t1?.qty) === 2 && t1?.price_status === "REJECTED"
+      && t1?.batch_id === bt, json(soS1));
+  const newSo = (await sys(
+    "select so_number, customer_id, status, note, channel, deposit_pct from public.sales_orders where id = $1",
+    [n1?.sales_order_id]))[0];
+  check("đơn mới cho khách U: OPEN, số SO-, ghi chú 'Chuyển hàng tồn từ <SO nguồn>'",
+    newSo?.customer_id === custU && newSo?.status === "OPEN" && /^SO-\d{4}-\d{4}$/.test(newSo?.so_number ?? "")
+      && newSo?.note === `Chuyển hàng tồn từ ${src1?.so_number}` && newSo?.channel === "zalo", json(newSo));
+  check("dòng mới N: dòng 1, SL 2, cùng trạng thái hàng / đợt / biến thể / lời khách, NOT_PRICED, chưa có giá",
+    n1?.line_no === 1 && N(n1?.qty) === 2 && n1?.status === "PURCHASED" && n1?.batch_id === bt
+      && n1?.variant_id === variant && n1?.requested_text === "3 sp tồn" && n1?.price_status === "NOT_PRICED"
+      && n1?.unit_price_vnd === null && n1?.needs_review === false && n1?.note === "khách U lấy giúp", json(n1));
+  check("N.transferred_from_item_id = dòng T", n1?.transferred_from_item_id === t1?.id);
+  const cSrc = await costOf(L1);
+  const cT = await costOf(t1?.id);
+  const cN1 = await costOf(n1Id);
+  const expN1 = N((await sys("select public.suggested_unit_price($1, $2, $3, $4, 10, public.setting_numeric('price_rounding_vnd')) as p",
+    [cSrc.unit_cost_jpy, cSrc.fx_rate_jpy_vnd, cSrc.est_unit_shipping_vnd, cSrc.est_unit_packing_vnd]))[0].p);
+  const sameCost = (a, b) => ["unit_cost_jpy", "fx_rate_jpy_vnd", "vendor_id", "est_unit_shipping_vnd", "est_unit_packing_vnd",
+    "unit_shipping_vnd", "unit_packing_vnd", "unit_other_vnd", "shipping_override"]
+    .every((k) => String(a?.[k]) === String(b?.[k])) && String(a?.purchase_date) === String(b?.purchase_date);
+  check("giữ nguyên giá vốn: N sao giá vốn ¥ / tỷ giá / ngày mua / người bán / ước tính / chi phí thực tế",
+    sameCost(cN1, cSrc) && N(cN1?.unit_cost_jpy) === 1000, json({ cN1, cSrc }));
+  check(`% lãi tính lại theo khách đích (10%, nguồn ${defMarkup}%) và giá gợi ý = suggested_unit_price`,
+    N(cSrc?.markup_pct) === defMarkup && N(cN1?.markup_pct) === 10 && N(cN1?.suggested_unit_price_vnd) === expN1
+      && expN1 !== N(cSrc?.suggested_unit_price_vnd), json({ cN1, expN1 }));
+  check("T sao nguyên bản ghi chi phí của dòng nguồn", sameCost(cT, cSrc) && N(cT?.markup_pct) === N(cSrc?.markup_pct));
+  const hist = await rows(USERS.vn,
+    `select order_item_id, field, old_value, new_value, note, changed_by from public.order_item_history
+     where order_item_id = any($1::uuid[]) and field in ('transferred_to', 'transferred_from', 'qty') order by id`,
+    [arr([L1, t1?.id, n1Id])]);
+  const hOf = (id, f) => hist.find((h) => h.order_item_id === id && h.field === f);
+  check("lịch sử: SL dòng nguồn 3 → 1 do trigger ghi",
+    hOf(L1, "qty")?.old_value === "3.00" && hOf(L1, "qty")?.new_value === "1.00", json(hist));
+  check("lịch sử: 'transferred_to' trên dòng nguồn và T, ghi 'Chuyển 2 sang SO-… dòng 1' + ghi chú, người ghi",
+    hOf(L1, "transferred_to")?.new_value === n1Id && hOf(t1?.id, "transferred_to")?.new_value === n1Id
+      && hOf(t1?.id, "transferred_to")?.note === `Chuyển 2 sang ${newSo?.so_number} dòng 1 · khách U lấy giúp`
+      && hOf(t1?.id, "transferred_to")?.changed_by === USERS.vn, json(hist));
+  check("lịch sử: 'transferred_from' trên N, ghi 'Chuyển 2 từ SO-… dòng 5'",
+    hOf(n1Id, "transferred_from")?.new_value === t1?.id
+      && hOf(n1Id, "transferred_from")?.note === `Chuyển 2 từ ${src1?.so_number} dòng 5 · khách U lấy giúp`, json(hist));
+  check("N vào 'Chờ báo giá' (v_quote_queue); T không vào",
+    (await rows(USERS.vn, "select id from public.v_quote_queue where id = any($1::uuid[])", [arr([n1Id, t1?.id])]))
+      .map((r) => r.id).join() === n1Id);
+  check("hàng tồn (định nghĩa hợp đồng) trên v_order_item_details: còn L1 SL 1, không có T",
+    json((await rows(USERS.vn, `select id, qty from public.v_order_item_details
+      where sales_order_id = $1 and price_status = 'REJECTED'
+        and status in ('PURCHASED','PACKED','SHIPPED','ARRIVED_VN') order by line_no`, [soS]))
+      .map((r) => [r.id, N(r.qty)])) === json([[L1, 1], [L2, 1]]));
+
+  console.log("Chuyển hàng tồn · đợt không đếm hai lần:");
+  await as(USERS.jp, "select public.recalculate_batch($1)", [bt]);
+  const alloc = await sys(`select oi.id, oi.status, oi.qty, c.unit_shipping_vnd from public.order_items oi
+    join public.order_item_costs c on c.order_item_id = oi.id where oi.batch_id = $1`, [bt]);
+  const live = alloc.filter((r) => r.status !== "TRANSFERRED");
+  const liveSum = live.reduce((s, r) => s + N(r.qty) * N(r.unit_shipping_vnd), 0);
+  check("recalculate_batch: dòng nguồn (SL 1) + N (SL 2) nhận đủ 90.000, T không tham gia",
+    live.length === 2 && liveSum === 90000 && live.every((r) => N(r.unit_shipping_vnd) === 30000), json(alloc));
+  check("chi phí của T không bị phân bổ lại (giữ bản sao lúc chuyển)",
+    N((await costOf(t1?.id))?.unit_shipping_vnd) === 30000
+      && alloc.filter((r) => r.status === "TRANSFERRED").length === 1);
+  await as(USERS.jp, "update public.batches set shipping_actual_vnd = 60000 where id = $1", [bt]);
+  await as(USERS.jp, "select public.recalculate_batch($1)", [bt]);
+  check("đổi cước đợt 60.000 → dòng nguồn + N = 20.000 / đv; T giữ 30.000",
+    N((await costOf(L1))?.unit_shipping_vnd) === 20000 && N((await costOf(n1Id))?.unit_shipping_vnd) === 20000
+      && N((await costOf(t1?.id))?.unit_shipping_vnd) === 30000);
+  const bsum = (await rows(USERS.jp, "select line_count, needs_review_count from public.v_batch_summary where batch_id = $1", [bt]))[0];
+  check("v_batch_summary: chỉ đếm N (nguồn REJECTED và T bị loại)", N(bsum?.line_count) === 1, json(bsum));
+
+  console.log("Chuyển hàng tồn · toàn bộ sang đơn có sẵn:");
+  const n2Id = await transfer(USERS.vn, L2, 1, soT);
+  const l2 = await item(L2);
+  const n2 = await item(n2Id);
+  const soTso = (await sys("select so_number from public.sales_orders where id = $1", [soT]))[0].so_number;
+  check("chuyển toàn bộ: dòng nguồn → TRANSFERRED, SL giữ 1, không sinh dòng T mới",
+    l2?.status === "TRANSFERRED" && N(l2?.qty) === 1 && l2?.price_status === "REJECTED"
+      && (await linesOf(soS)).length === 5);
+  check("N2 ở đơn có sẵn: dòng 2, SL 1, transferred_from = dòng nguồn, PURCHASED, NOT_PRICED",
+    n2?.sales_order_id === soT && n2?.line_no === 2 && N(n2?.qty) === 1 && n2?.transferred_from_item_id === L2
+      && n2?.status === "PURCHASED" && n2?.price_status === "NOT_PRICED" && n2?.note === null, json(n2));
+  const cL2 = await costOf(L2);
+  const cN2 = await costOf(n2Id);
+  const expN2 = N((await sys("select public.suggested_unit_price($1, $2, $3, $4, 30, public.setting_numeric('price_rounding_vnd')) as p",
+    [cL2.unit_cost_jpy, cL2.fx_rate_jpy_vnd, cL2.est_unit_shipping_vnd, cL2.est_unit_packing_vnd]))[0].p);
+  check("N2: giữ giá vốn, % lãi khách T = 30%, giá gợi ý tính lại",
+    sameCost(cN2, cL2) && N(cN2?.markup_pct) === 30 && N(cN2?.suggested_unit_price_vnd) === expN2, json({ cN2, expN2 }));
+  const l2Hist = await rows(USERS.vn,
+    "select field, old_value, new_value, note from public.order_item_history where order_item_id = $1 order by id", [L2]);
+  check("lịch sử dòng nguồn: status → TRANSFERRED kèm ghi chú 'Chuyển 1 sang <SO> dòng 2' + 'transferred_to'",
+    l2Hist.some((h) => h.field === "status" && h.new_value === "TRANSFERRED" && h.note === `Chuyển 1 sang ${soTso} dòng 2`)
+      && l2Hist.some((h) => h.field === "transferred_to" && h.new_value === n2Id), json(l2Hist));
+  check("đơn nguồn vẫn OPEN (còn dòng hàng tồn L1, dòng báo giá L3)",
+    (await sys("select status from public.sales_orders where id = $1", [soS]))[0].status === "OPEN");
+  check("chuyển lại dòng đã TRANSFERRED bị chặn", await rejects(() => transfer(USERS.vn, L2, 1, soT)));
+
+  const nxId = await transfer(USERS.vn, X1, 1, soT, null, "chuyển hết");
+  check("đơn nguồn chỉ còn dòng TRANSFERRED → đơn CANCELLED (như dòng huỷ); đơn nhận vẫn OPEN",
+    (await sys("select status from public.sales_orders where id = $1", [soX]))[0].status === "CANCELLED"
+      && (await sys("select status from public.sales_orders where id = $1", [soT]))[0].status === "OPEN" && !!nxId);
+
+  console.log("Chuyển hàng tồn · tiền / công nợ không tính dòng TRANSFERRED:");
+  const sum = (await rows(USERS.vn, "select quoted_total_vnd from public.v_sales_order_summary where id = $1", [soS]))[0];
+  check("v_sales_order_summary đơn nguồn: chỉ tính L3 (300.000), không tính T / dòng từ chối",
+    N(sum?.quoted_total_vnd) === 300000, json(sum));
+  const bal = (await rows(USERS.vn, "select ordered_vnd, delivered_vnd from public.v_customer_balance where customer_id = $1", [custS]))[0];
+  check("v_customer_balance khách nguồn: 0 (không dòng nào ACCEPTED)",
+    N(bal?.ordered_vnd) === 0 && N(bal?.delivered_vnd) === 0, json(bal));
+  check("v_data_quality không có T", (await rows(USERS.vn,
+    "select 1 from public.v_data_quality where id = any($1::uuid[])", [arr([t1?.id, L2])])).length === 0);
+
+  console.log("Chuyển hàng tồn · khoá trạng thái / liên kết:");
+  check("không UPDATE thẳng sang TRANSFERRED (kể cả Super Admin)",
+    await rejects(() => as(USERS.super, "update public.order_items set status = 'TRANSFERRED' where id = $1", [L1])));
+  check("set_order_items_status không nhận TRANSFERRED",
+    await rejects(() => as(USERS.super, "select public.set_order_items_status($1::uuid[], 'TRANSFERRED', 'x')", [arr([L1])])));
+  check("dòng TRANSFERRED không đổi trạng thái / ghi chú / đợt được",
+    (await rejects(() => as(USERS.super, "update public.order_items set status = 'CANCELLED' where id = $1", [L2])))
+      && (await rejects(() => as(USERS.super, "update public.order_items set note = 'x' where id = $1", [t1?.id])))
+      && (await rejects(() => as(USERS.jp, "select public.assign_items_to_batch($1::uuid[], null)", [arr([t1?.id])]))));
+  check("không ghi thẳng transferred_from_item_id (UPDATE / INSERT)",
+    (await rejects(() => as(USERS.super, "update public.order_items set transferred_from_item_id = $1 where id = $2", [L2, L3])))
+      && (await rejects(() => as(USERS.super, "update public.order_items set transferred_from_item_id = null where id = $1", [n2Id])))
+      && (await rejects(() => as(USERS.super,
+        `insert into public.order_items (sales_order_id, line_no, requested_text, variant_id, transferred_from_item_id, status)
+         values ($1, 99, 'x', $2, $3, 'CONFIRMED')`, [soT, variant, t1?.id]))));
+  check("authenticated đọc được cột transferred_from_item_id",
+    (await val(USERS.vn, "select transferred_from_item_id from public.order_items where id = $1", [n2Id])) === L2);
+  check("chi phí dòng TRANSFERRED bị khoá (set_item_actual_costs)",
+    await rejects(() => as(USERS.jp, "select public.set_item_actual_costs($1, 1000, null)", [t1?.id])));
+  const oosErr = await errOf(() =>
+    as(USERS.jp, "select public.set_order_items_status($1::uuid[], 'OUT_OF_STOCK', 'x')", [arr([n2Id])]));
+  check("hàng tồn nhận về không chuyển Hết hàng (PURCHASED → OUT_OF_STOCK) — chặn đường vòng về Đã chốt",
+    !!oosErr && oosErr.includes("hàng tồn chuyển từ đơn khác")
+      && (await item(n2Id))?.status === "PURCHASED", String(oosErr));
+  check("hàng tồn nhận về không quay lại Đã chốt (PURCHASED → CONFIRMED)",
+    await rejects(() => as(USERS.jp, "select public.set_order_items_status($1::uuid[], 'CONFIRMED', 'x')", [arr([n2Id])])));
+  const cancelErr = await errOf(() => as(USERS.jp, "select public.cancel_purchase($1, 'thử')", [po]));
+  check("cancel_purchase bị chặn khi hàng của phiếu đã chuyển sang khách khác",
+    !!cancelErr && cancelErr.includes("hàng tồn đã chuyển")
+      && (await sys("select status from public.purchases where id = $1", [po]))[0].status === "OPEN", String(cancelErr));
+  const src = async (fn) => (await sys(
+    "select prosrc from pg_proc where proname = $1 and pronamespace = 'public'::regnamespace", [fn]))[0]?.prosrc ?? "";
+  const cpSrc = await src("cancel_purchase");
+  const lockAt = cpSrc.search(/order by oi\.id\s+for update;/);
+  check("cancel_purchase khoá các dòng đơn của phiếu (FOR UPDATE, theo id) TRƯỚC khi kiểm tra hàng tồn đã chuyển",
+    lockAt > 0 && lockAt < cpSrc.indexOf("transferred_to") && lockAt < cpSrc.indexOf("'PACKED', 'SHIPPED'"));
+  const tsSrc = await src("transfer_stock_item");
+  const advAt = tsSrc.indexOf("pg_advisory_xact_lock");
+  const nkuAt = tsSrc.indexOf("for no key update");
+  const srcLockAt = tsSrc.search(/where oi\.id = p_item_id for update;/);
+  check("transfer_stock_item khoá theo thứ tự: advisory lock đơn → đơn FOR NO KEY UPDATE → dòng nguồn FOR UPDATE",
+    advAt > 0 && advAt < nkuAt && nkuAt < srcLockAt && !/so\.id = p_target_order_id\s+for update/.test(tsSrc)
+      && srcLockAt < tsSrc.indexOf("không phải hàng tồn"));
+  check("N báo giá được như dòng thường (quote_order_items)",
+    N(await val(USERS.vn, "select public.quote_order_items($1::jsonb)",
+      [json([{ order_item_id: n2Id, unit_price_vnd: 350000 }])])) === 1);
+  check("N đóng gói / về Đã mua được (không cần phiếu mua riêng)",
+    N(await val(USERS.jp, "select public.set_order_items_status($1::uuid[], 'PACKED')", [arr([n1Id])])) === 1
+      && N(await val(USERS.jp, "select public.set_order_items_status($1::uuid[], 'PURCHASED')", [arr([n1Id])])) === 1);
 }
 
 main().catch((err) => {

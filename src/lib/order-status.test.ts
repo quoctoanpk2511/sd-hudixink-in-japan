@@ -5,6 +5,8 @@ import {
   PRICE_STATUSES,
   STATUS_PERMISSION,
   allowedNextStatuses,
+  isGoneStatus,
+  isStockItem,
 } from "./order-status";
 
 describe("ITEM_TRANSITIONS", () => {
@@ -35,6 +37,7 @@ describe("ITEM_TRANSITIONS", () => {
     expect(ITEM_TRANSITIONS.COMPLETED).toEqual([]);
     expect(ITEM_TRANSITIONS.CANCELLED).toEqual([]);
     expect(ITEM_TRANSITIONS.RETURNED).toEqual([]);
+    expect(ITEM_TRANSITIONS.TRANSFERRED).toEqual([]);
   });
   it("trạng thái giá khớp DB", () => {
     expect(PRICE_STATUSES).toEqual(["NOT_PRICED", "QUOTED", "ACCEPTED", "REJECTED"]);
@@ -66,5 +69,27 @@ describe("allowedNextStatuses", () => {
   });
   it("trạng thái lạ -> rỗng", () => {
     expect(allowedNextStatuses("???", ["status.jp"])).toEqual([]);
+  });
+});
+
+describe("isGoneStatus / isStockItem", () => {
+  it("huỷ và đã chuyển khách là dòng không còn thuộc khách", () => {
+    expect(isGoneStatus("CANCELLED")).toBe(true);
+    expect(isGoneStatus("TRANSFERRED")).toBe(true);
+    expect(isGoneStatus("RETURNED")).toBe(false);
+    expect(isGoneStatus("PURCHASED")).toBe(false);
+  });
+  it("không ai chọn tay được TRANSFERRED", () => {
+    const all = ["order.update", "order.cancel", "status.jp", "status.vn"];
+    for (const s of ITEM_STATUSES) expect(allowedNextStatuses(s, all)).not.toContain("TRANSFERRED");
+  });
+  it("hàng tồn: từ chối giá + đã mua, chưa giao", () => {
+    for (const s of ["PURCHASED", "PACKED", "SHIPPED", "ARRIVED_VN"]) {
+      expect(isStockItem({ status: s, price_status: "REJECTED" })).toBe(true);
+    }
+    expect(isStockItem({ status: "PURCHASED", price_status: "QUOTED" })).toBe(false);
+    expect(isStockItem({ status: "CONFIRMED", price_status: "REJECTED" })).toBe(false);
+    expect(isStockItem({ status: "TRANSFERRED", price_status: "REJECTED" })).toBe(false);
+    expect(isStockItem({ status: "CANCELLED", price_status: "REJECTED" })).toBe(false);
   });
 });

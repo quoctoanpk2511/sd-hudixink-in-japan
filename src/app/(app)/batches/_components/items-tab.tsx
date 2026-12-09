@@ -46,6 +46,8 @@ export async function ItemsTab({
       .from("v_order_item_details")
       .select("id, so_number, line_no, customer_name, requested_text, product_name, variant_label, qty, status, weight_g")
       .eq("batch_id", batch.id)
+      // Dòng đã chuyển khách: hàng giờ nằm ở dòng mới của khách nhận (cùng đợt) — không liệt kê hai lần.
+      .neq("status", "TRANSFERRED")
       .order("so_number")
       .order("line_no"),
     editable

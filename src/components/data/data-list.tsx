@@ -22,7 +22,8 @@ export type DataColumn<T> = {
  * từ Server Component khác.
  *
  * `selectable` = { name, formId }: thêm cột checkbox `name={name} value={rowKey} form={formId}`;
- * ghép với <BulkActionBar name formId>.
+ * ghép với <BulkActionBar name formId>. `isSelectable(row)` = false thì dòng đó không có checkbox
+ * ("Chọn tất cả" cũng bỏ qua), ví dụ dòng đã chuyển khách.
  */
 export function DataList<T>({
   columns,
@@ -38,7 +39,7 @@ export function DataList<T>({
   rowKey: (row: T) => Key & string;
   caption: string;
   empty?: ReactNode;
-  selectable?: { name?: string; formId?: string };
+  selectable?: { name?: string; formId?: string; isSelectable?: (row: T) => boolean };
   className?: string;
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>;
@@ -83,13 +84,15 @@ export function DataList<T>({
               >
                 {selectable ? (
                   <td className="lg:w-12 lg:px-4 lg:py-3 max-lg:absolute max-lg:top-1 max-lg:right-1">
-                    <Checkbox
-                      name={selName}
-                      value={id}
-                      form={selectable.formId}
-                      aria-label="Chọn dòng này"
-                      className="max-lg:min-h-11 max-lg:min-w-11 max-lg:justify-center"
-                    />
+                    {selectable.isSelectable && !selectable.isSelectable(row) ? null : (
+                      <Checkbox
+                        name={selName}
+                        value={id}
+                        form={selectable.formId}
+                        aria-label="Chọn dòng này"
+                        className="max-lg:min-h-11 max-lg:min-w-11 max-lg:justify-center"
+                      />
+                    )}
                   </td>
                 ) : null}
                 {columns.map((c) => (

@@ -158,6 +158,7 @@ describe("batchSummary", () => {
       line({ status: "RETURNED" }), // not skipped, but no revenue; incomplete
       line({ priceStatus: "QUOTED", unitPrice: 100000, qty: 1, status: "CANCELLED" }),
       line({ priceStatus: "REJECTED" }),
+      line({ status: "TRANSFERRED" }), // đã chuyển khách: dòng mới ở đơn kia mới tính
       { ...line(), needsReview: true }, // complete but flagged
     ]);
     expect(s.revenue).toBe(3000000);

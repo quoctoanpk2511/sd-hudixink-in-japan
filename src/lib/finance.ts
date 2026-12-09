@@ -96,7 +96,7 @@ export type LineFinancials = {
   isComplete: boolean;
 };
 
-const isInactive = (status: ItemStatus) => status === "CANCELLED" || status === "RETURNED";
+const isInactive = (status: ItemStatus) => status === "CANCELLED" || status === "RETURNED" || status === "TRANSFERRED";
 
 /** Khớp view v_order_item_financials.is_complete. */
 export function isLineComplete(l: LineInput): boolean {
@@ -149,7 +149,7 @@ export type BatchSummary = {
   needsReviewCount: number;
 };
 
-/** Bỏ qua dòng status CANCELLED hoặc priceStatus REJECTED. margin = profit / revenue của dòng đủ dữ liệu. */
+/** Bỏ qua dòng status CANCELLED / TRANSFERRED hoặc priceStatus REJECTED. margin = profit / revenue của dòng đủ dữ liệu. */
 export function batchSummary(lines: readonly BatchLineInput[]): BatchSummary {
   let revenue = 0;
   let expectedRevenue = 0;
@@ -158,7 +158,7 @@ export function batchSummary(lines: readonly BatchLineInput[]): BatchSummary {
   let completeRevenue = 0;
   let needsReviewCount = 0;
   for (const l of lines) {
-    if (l.status === "CANCELLED" || l.priceStatus === "REJECTED") continue;
+    if (l.status === "CANCELLED" || l.status === "TRANSFERRED" || l.priceStatus === "REJECTED") continue;
     const f = lineFinancials(l);
     revenue += f.revenue ?? 0;
     if (l.priceStatus === "QUOTED" && !isInactive(l.status)) expectedRevenue += f.lineAmount ?? 0;
