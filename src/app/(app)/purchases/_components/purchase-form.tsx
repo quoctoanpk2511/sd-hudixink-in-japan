@@ -12,6 +12,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { useT } from "@/i18n/client";
 import { formatJPY, formatVND } from "@/lib/format";
 import { purchaseFormAction } from "../actions";
 import { purchaseTotals, type LineGroup, type PurchasableLine } from "../_lib/purchase-logic";
@@ -38,6 +39,7 @@ export function PurchaseForm({
   initialVendorId?: string;
   initialSelectedIds?: string[];
 }) {
+  const t = useT();
   const [state, action, pending] = useActionState(purchaseFormAction, null);
   const all = groups.flatMap((g) => g.lines);
   const [selected, setSelected] = useState<Record<string, boolean>>(() =>
@@ -69,29 +71,28 @@ export function PurchaseForm({
       }}
       className="space-y-6 pb-28"
     >
-      <Alert variant="info" title={`Tỷ giá hiện hành: 1 ¥ = ${formatVND(fxRate)}`}>
-        Tỷ giá này sẽ được chốt trên phiếu mua và không đổi về sau. Nếu chưa đúng, hãy cập nhật trước khi tạo phiếu
+      <Alert variant="info" title={t("purchases.form.fxTitle", { rate: formatVND(fxRate) })}>
+        {t("purchases.form.fxBody")}{" "}
         {canSettings ? (
           <>
-            {" "}
-            tại{" "}
+            {t("purchases.form.fxUpdateAt")}{" "}
             <Link href="/settings" className="font-medium underline underline-offset-4">
-              Cài đặt
+              {t("nav.settings")}
             </Link>
+            .
           </>
         ) : (
-          <> (nhờ người có quyền sửa tỷ giá)</>
+          t("purchases.form.fxAskAdmin")
         )}
-        .
       </Alert>
 
       {state && !state.ok ? <Alert variant="error">{state.error}</Alert> : null}
       {state?.ok && state.message ? <Alert variant="success">{state.message}</Alert> : null}
 
       <section className="grid gap-4 rounded-lg border border-line bg-card p-4 shadow-card sm:grid-cols-2">
-        <Field label="Người bán" required error={fieldErrors.vendorId}>
+        <Field label={t("term.vendor")} required error={fieldErrors.vendorId}>
           <Select name="vendorId" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-            <option value="">Chọn người bán…</option>
+            <option value="">{t("purchases.form.chooseVendor")}</option>
             {vendors.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
@@ -99,10 +100,10 @@ export function PurchaseForm({
             ))}
           </Select>
         </Field>
-        <Field label="Ngày mua" required error={fieldErrors.purchaseDate}>
+        <Field label={t("purchases.form.purchaseDate")} required error={fieldErrors.purchaseDate}>
           <Input type="date" name="purchaseDate" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
-        <Field label="Ghi chú" className="sm:col-span-2">
+        <Field label={t("common.note")} className="sm:col-span-2">
           <Textarea name="note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
       </section>
@@ -118,10 +119,10 @@ export function PurchaseForm({
             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/60 px-4 py-2">
               <h2 id={`g-${g.key}`} className="font-serif text-base font-semibold text-ink">
                 {g.name}
-                <span className="ml-2 text-sm font-normal text-ink-muted">tổng {g.totalQty}</span>
+                <span className="ml-2 text-sm font-normal text-ink-muted">{t("purchases.form.groupTotal", { n: g.totalQty })}</span>
               </h2>
               <Checkbox
-                label="Chọn cả nhóm"
+                label={t("purchases.form.selectGroup")}
                 checked={allOn}
                 onChange={(e) => toggleGroup(g.lines, e.currentTarget.checked)}
               />
@@ -137,7 +138,7 @@ export function PurchaseForm({
                       const on = e.currentTarget.checked;
                       setSelected((s) => ({ ...s, [l.id]: on }));
                     }}
-                    aria-label={`Chọn ${l.name} cho ${l.customerName}`}
+                    aria-label={t("purchases.form.selectLine", { name: l.name, customer: l.customerName })}
                     className="-ml-1 shrink-0"
                   />
                   <div className="min-w-0 flex-1 basis-40 pt-2.5">
@@ -150,7 +151,7 @@ export function PurchaseForm({
                   <div className="flex w-full items-end gap-2 sm:w-auto">
                     <div className="min-w-0 flex-1 sm:w-44">
                       <label htmlFor={`cost-${l.id}`} className="text-xs text-ink-muted">
-                        Giá ¥ / đv
+                        {t("purchases.form.unitCost")}
                       </label>
                       <MoneyInput
                         id={`cost-${l.id}`}
@@ -167,10 +168,10 @@ export function PurchaseForm({
                         value={`oos:${l.id}`}
                         variant="outline"
                         disabled={pending}
-                        aria-label={`Đánh dấu hết hàng: ${l.name} của ${l.customerName}`}
+                        aria-label={t("purchases.form.markOos", { name: l.name, customer: l.customerName })}
                         formNoValidate
                       >
-                        <PackageX aria-hidden="true" /> Hết hàng
+                        <PackageX aria-hidden="true" /> {t("itemStatus.OUT_OF_STOCK")}
                       </Button>
                     ) : null}
                   </div>
@@ -184,20 +185,21 @@ export function PurchaseForm({
       <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 border-t border-line-strong bg-card/95 px-4 py-3 backdrop-blur lg:bottom-0 lg:left-64">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <p className="text-sm" aria-live="polite">
-            Đã chọn <strong>{chosen.length}</strong> dòng · <strong className="tabular-nums">{formatJPY(totals.jpy)}</strong>{" "}
+            <strong>{t("ui.selectedCount", { n: chosen.length })}</strong> ·{" "}
+            <strong className="tabular-nums">{formatJPY(totals.jpy)}</strong>{" "}
             <span className="text-ink-muted tabular-nums">≈ {formatVND(totals.vnd)}</span>
             {totals.missingCost > 0 ? (
-              <span className="ml-2 text-yamabuki-ink">{totals.missingCost} dòng chưa có giá</span>
+              <span className="ml-2 text-yamabuki-ink">{t("purchases.form.missingCost", { n: totals.missingCost })}</span>
             ) : null}
           </p>
           <SubmitButton
             name="intent"
             value="create"
             disabled={chosen.length === 0 || totals.missingCost > 0 || !vendorId || pending}
-            pendingLabel="Đang tạo phiếu…"
+            pendingLabel={t("purchases.form.submitting")}
             className="max-sm:w-full"
           >
-            Tạo phiếu mua
+            {t("purchases.form.submit")}
           </SubmitButton>
         </div>
       </div>

@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { id as idSchema } from "@/lib/schemas/common";
 import { ActionForm } from "../_components/action-form";
@@ -20,21 +21,24 @@ import { ParcelsTab } from "../_components/parcels-tab";
 import { ReportTab } from "../_components/report-tab";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { closeBatchAction, setBatchStatusAction } from "../actions";
-import { batchStatusLabel, batchStatusTone, isBatchLocked, NEXT_BATCH_STATUS, type BatchStatus } from "../_lib/meta";
+import { batchStatusTone, isBatchLocked, isBatchStatus, NEXT_BATCH_STATUS, type BatchStatus } from "../_lib/meta";
 import { getBatch } from "../_lib/queries";
 
-export const metadata: Metadata = { title: "Chi tiết đợt hàng" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("batches.detail.metaTitle") };
+}
 
 type Props = {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string | string[] }>;
 };
 
-const ALL_TABS: { value: string; label: string; need: "write" | "report" }[] = [
-  { value: "items", label: "Hàng", need: "write" },
-  { value: "parcels", label: "Thùng", need: "write" },
-  { value: "costs", label: "Chi phí & cước", need: "write" },
-  { value: "report", label: "Báo cáo", need: "report" },
+const ALL_TABS: { value: string; labelKey: "batches.detail.tabItems" | "batches.detail.tabParcels" | "batches.detail.tabCosts" | "nav.reports"; need: "write" | "report" }[] = [
+  { value: "items", labelKey: "batches.detail.tabItems", need: "write" },
+  { value: "parcels", labelKey: "batches.detail.tabParcels", need: "write" },
+  { value: "costs", labelKey: "batches.detail.tabCosts", need: "write" },
+  { value: "report", labelKey: "nav.reports", need: "report" },
 ];
 
 function TabSkeleton() {
@@ -53,7 +57,7 @@ function TabSkeleton() {
 }
 
 async function BatchDetail({ params, searchParams }: Props) {
-  const [{ id }, sp, user] = await Promise.all([params, searchParams, getSessionUser()]);
+  const [{ id }, sp, user, t] = await Promise.all([params, searchParams, getSessionUser(), getT()]);
   const canWrite = can(user, "batch.write");
   const canReport = can(user, "report.revenue");
   if (!canWrite && !canReport) return <AccessDenied />;
@@ -62,11 +66,11 @@ async function BatchDetail({ params, searchParams }: Props) {
   const batch = await getBatch(id);
   if (!batch) notFound();
 
-  const tabs: TabItem[] = ALL_TABS.filter((t) => (t.need === "write" ? canWrite : canReport)).map(
-    ({ value, label }) => ({ value, label }),
+  const tabs: TabItem[] = ALL_TABS.filter((tab) => (tab.need === "write" ? canWrite : canReport)).map(
+    ({ value, labelKey }) => ({ value, label: t(labelKey) }),
   );
   const requested = Array.isArray(sp.tab) ? sp.tab[0] : sp.tab;
-  const active = tabs.find((t) => t.value === requested)?.value ?? tabs[0].value;
+  const active = tabs.find((tab) => tab.value === requested)?.value ?? tabs[0].value;
 
   const locked = isBatchLocked(batch.status);
   const next = NEXT_BATCH_STATUS[batch.status as BatchStatus];
@@ -79,38 +83,40 @@ async function BatchDetail({ params, searchParams }: Props) {
       <PageHeader
         title={batch.code}
         titleJa="出荷便"
-        description={[batch.name, batch.carriers?.name, batch.tracking_no ? `Vận đơn ${batch.tracking_no}` : null]
-          .filter(Boolean)
-          .join(" · ") || "Đợt hàng"}
+        description={
+          [batch.name, batch.carriers?.name, batch.tracking_no ? t("batches.detail.tracking", { no: batch.tracking_no }) : null]
+            .filter(Boolean)
+            .join(" · ") || t("batches.detail.fallbackDescription")
+        }
       />
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <StatusBadge tone={batchStatusTone(batch.status)} label={batchStatusLabel(batch.status)} />
+        <StatusBadge tone={batchStatusTone(batch.status)} label={isBatchStatus(batch.status) ? t(`enums.batchStatus.${batch.status}`) : batch.status} />
         {canWrite && next ? (
           <ActionForm action={setBatchStatusAction} className="inline-block" messageClassName="mt-2">
             <input type="hidden" name="batchId" value={batch.id} />
-            <SubmitButton variant="outline" size="sm" pendingLabel="Đang cập nhật…">
-              {next.label}
+            <SubmitButton variant="outline" size="sm" pendingLabel={t("batches.detail.updating")}>
+              {t(next.labelKey)}
             </SubmitButton>
           </ActionForm>
         ) : null}
         {canClose ? (
           <DialogButton
-            label="Đóng sổ đợt"
-            title="Đóng sổ đợt hàng?"
-            description="Sau khi đóng sổ, đợt, thùng, chi phí và chi phí thực tế của các dòng không sửa được nữa."
+            label={t("batches.detail.close")}
+            title={t("batches.detail.closeTitle")}
+            description={t("batches.detail.closeDesc")}
             variant="danger"
             size="sm"
             icon={<Lock aria-hidden="true" />}
-            closeText="Để sau"
+            closeText={t("batches.detail.closeLater")}
           >
             <ActionForm action={closeBatchAction}>
               <input type="hidden" name="batchId" value={batch.id} />
               <p className="text-sm text-ink-muted">
-                Hãy chắc chắn đã bấm “Tính lại &amp; phân bổ” và kiểm tra báo cáo của đợt <strong>{batch.code}</strong>.
+                {t("batches.detail.closeHint")} <strong>{batch.code}</strong>.
               </p>
-              <SubmitButton variant="danger" pendingLabel="Đang đóng sổ…" className="w-full sm:w-auto">
-                Xác nhận đóng sổ
+              <SubmitButton variant="danger" pendingLabel={t("batches.detail.closing")} className="w-full sm:w-auto">
+                {t("batches.detail.closeConfirm")}
               </SubmitButton>
             </ActionForm>
           </DialogButton>
@@ -118,8 +124,10 @@ async function BatchDetail({ params, searchParams }: Props) {
       </div>
 
       {locked ? (
-        <Alert variant="info" title={batch.status === "CLOSED" ? "Đợt đã đóng sổ" : "Đợt đã huỷ"} className="mb-6">
-          Đợt chỉ còn ở chế độ xem. Không thể sửa thông tin, thùng, chi phí hay phân bổ.
+        <Alert variant="info" title={batch.status === "CLOSED" ? t("batches.detail.lockedClosed") : t("batches.detail.lockedCancelled")}
+          className="mb-6"
+        >
+          {t("batches.detail.lockedBody")}
         </Alert>
       ) : null}
 
@@ -127,7 +135,7 @@ async function BatchDetail({ params, searchParams }: Props) {
         items={tabs}
         active={active}
         basePath={`/batches/${batch.id}`}
-        label="Các phần của đợt hàng"
+        label={t("batches.detail.tabsLabel")}
         className="mb-6"
       />
 

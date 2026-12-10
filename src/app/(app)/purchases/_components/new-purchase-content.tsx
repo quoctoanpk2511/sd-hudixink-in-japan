@@ -4,6 +4,7 @@ import { getSessionUser } from "@/components/layout/session";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { DEFAULT_FX_RATE } from "@/lib/finance";
 import { createClient } from "@/lib/supabase/server";
@@ -15,7 +16,7 @@ import { PurchaseForm } from "./purchase-form";
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export async function NewPurchaseContent({ searchParams }: { searchParams: SearchParams }) {
-  const [user, sp] = await Promise.all([getSessionUser(), searchParams]);
+  const [user, sp, t] = await Promise.all([getSessionUser(), searchParams, getT()]);
   const preset = parsePurchasePreset(sp);
   if (!can(user, "purchase.write")) return <AccessDenied />;
 
@@ -31,7 +32,7 @@ export async function NewPurchaseContent({ searchParams }: { searchParams: Searc
     supabase.from("app_settings").select("value").eq("key", "fx_rate_jpy_vnd").maybeSingle(),
   ]);
   if (itemsRes.error || vendorsRes.error) {
-    return <Alert variant="error">Không tải được danh sách cần mua.</Alert>;
+    return <Alert variant="error">{t("purchases.new.errLoad")}</Alert>;
   }
 
   const rows = itemsRes.data ?? [];
@@ -61,7 +62,7 @@ export async function NewPurchaseContent({ searchParams }: { searchParams: Searc
     return {
       id: r.id,
       soNumber: r.so_number,
-      customerName: r.customer_name ?? "Khách chưa rõ",
+      customerName: r.customer_name ?? t("purchases.new.unknownCustomer"),
       groupKey: r.variant_id ?? `text:${name}`,
       name,
       qty: r.qty,
@@ -74,8 +75,8 @@ export async function NewPurchaseContent({ searchParams }: { searchParams: Searc
       <Card>
         <EmptyState
           icon={ShoppingBag}
-          title="Không có dòng nào cần mua"
-          description="Dòng hàng ở trạng thái Đã chốt sẽ hiện ở đây."
+          title={t("purchases.new.emptyTitle")}
+          description={t("purchases.new.emptyBody")}
         />
       </Card>
     );

@@ -1,3 +1,5 @@
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import { ITEM_STATUSES, ITEM_TRANSITIONS, allowedNextStatuses, isItemStatus, type ItemStatusCode } from "@/lib/order-status";
 
 /** Dòng hàng đã tách từ form (camelCase, khớp orderItemInputSchema trước khi parse). */
@@ -115,21 +117,19 @@ export function todayISO(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(now);
 }
 
-export const ORDER_STATUS_LABEL: Record<string, string> = {
-  OPEN: "Đang mở",
-  COMPLETED: "Hoàn tất",
-  CANCELLED: "Đã huỷ",
-};
+export const ORDER_STATUSES = ["OPEN", "COMPLETED", "CANCELLED"] as const;
 export const ORDER_STATUS_TONE: Record<string, "ai" | "matcha" | "neutral"> = {
   OPEN: "ai",
   COMPLETED: "matcha",
   CANCELLED: "neutral",
 };
-export const CHANNEL_LABEL: Record<string, string> = {
-  zalo: "Zalo",
-  facebook: "Facebook",
-  direct: "Trực tiếp",
-  other: "Khác",
-};
+/** Mã kênh đặt hàng; nhãn hiển thị: t(`enums.channel.${code}`). */
+export const ORDER_CHANNEL_CODES = ["zalo", "facebook", "direct", "other"] as const;
 
 export const REVIEW_REASON_UNMATCHED = "Chưa khớp sản phẩm";
+
+/** Lý do "cần xác nhận" lưu ở DB bằng tiếng Việt; hiển thị theo ngôn ngữ khi là câu mặc định của hệ thống. */
+export function displayReviewReason(reason: string | null | undefined, t: Translator<Messages>): string | null {
+  if (!reason) return null;
+  return reason === REVIEW_REASON_UNMATCHED ? t("orders.unmatchedReason") : reason;
+}

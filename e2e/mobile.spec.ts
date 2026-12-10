@@ -48,7 +48,7 @@ test("các link trong bottom nav và mục 'Thêm' đều tới được", async
   await page.goto("/");
   await bottomNav(page).getByRole("link", { name: "Đơn bán hàng" }).click();
   await expect(page).toHaveURL(/\/orders$/);
-  await expect(page.getByRole("heading", { name: /Đơn hàng/, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Đơn bán hàng/, level: 1 })).toBeVisible();
 
   await bottomNav(page).getByRole("link", { name: "Báo giá" }).click();
   await expect(page).toHaveURL(/\/quotes/);
@@ -68,7 +68,7 @@ test("các link trong bottom nav và mục 'Thêm' đều tới được", async
 
 test("danh sách đơn dùng được: thẻ xếp dọc, không tràn ngang, có nút tạo đơn nổi", async ({ page }) => {
   await page.goto("/orders");
-  await expect(page.getByRole("heading", { name: /Đơn hàng/, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Đơn bán hàng/, level: 1 })).toBeVisible();
   await expect(page.getByRole("searchbox").or(page.getByPlaceholder(/Tìm theo số đơn/)).first()).toBeVisible();
   // Ở mobile, bảng chuyển thành thẻ: không có header cột.
   await expect(page.locator("thead").first()).toBeHidden();
@@ -101,15 +101,15 @@ test("trang tạo đơn dùng được trên mobile", async ({ page }) => {
   await hit.click();
   await expect(page.getByLabel("Đổi khách hàng")).toBeVisible();
 
-  await page.getByLabel("Lời khách đặt, dòng 1").fill("kcn elixir");
+  await page.getByLabel("Lời khách đặt, mục 1").fill("kcn elixir");
   const suggestion = page.getByRole("list", { name: "Gợi ý sản phẩm" }).getByRole("button", { name: /Elixir Tone up hồng/ }).first();
   await expect(suggestion).toBeVisible();
   expect((await suggestion.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await suggestion.click();
   await expect(page.getByText(/Đã khớp:/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Thêm dòng" }).click();
-  await expect(page.getByLabel("Lời khách đặt, dòng 2")).toBeFocused();
+  await page.getByRole("button", { name: "Thêm mục" }).click();
+  await expect(page.getByLabel("Lời khách đặt, mục 2")).toBeFocused();
 
   // Nút gửi cuộn tới được, không bị bottom nav che. (Không gửi để không sinh thêm đơn.)
   const submit = page.getByRole("button", { name: "Tạo đơn", exact: true });
@@ -123,7 +123,7 @@ test("trang tạo đơn không tràn ngang sau khi chọn khách và SKU", async
   await page.goto("/orders/new");
   await page.getByLabel("Khách hàng").fill("Khách mẫu A");
   await page.getByRole("list", { name: "Kết quả tìm khách" }).getByRole("button", { name: /Khách mẫu A/ }).click();
-  await page.getByLabel("Lời khách đặt, dòng 1").fill("kcn elixir");
+  await page.getByLabel("Lời khách đặt, mục 1").fill("kcn elixir");
   await page.getByRole("list", { name: "Gợi ý sản phẩm" }).getByRole("button", { name: /Elixir Tone up hồng/ }).first().click();
   await expect(page.getByText(/Đã khớp:/)).toBeVisible();
   await expectNoHorizontalOverflow(page);

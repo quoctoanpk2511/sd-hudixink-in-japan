@@ -3,27 +3,6 @@ import { PAYMENT_KINDS, PAYMENT_METHODS } from "@/lib/schemas/payment";
 export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-export const KIND_LABEL: Record<PaymentKind, string> = {
-  deposit: "Cọc",
-  payment: "Thanh toán",
-  refund: "Hoàn tiền",
-};
-
-export const METHOD_LABEL: Record<PaymentMethod, string> = {
-  cash: "Tiền mặt",
-  bank_transfer: "Chuyển khoản",
-  momo: "MoMo",
-  other: "Khác",
-};
-
-export function kindLabel(kind: string): string {
-  return KIND_LABEL[kind as PaymentKind] ?? kind;
-}
-
-export function methodLabel(method: string): string {
-  return METHOD_LABEL[method as PaymentMethod] ?? method;
-}
-
 /** Đơn OPEN của khách, dùng để phân bổ thanh toán. */
 export type AllocatableOrder = {
   id: string;
@@ -95,15 +74,21 @@ export function sumAllocations(allocs: readonly Allocation[]): number {
   return allocs.reduce((s, a) => s + a.amountVnd, 0);
 }
 
-/** Trả thông báo lỗi tiếng Việt, hoặc null nếu hợp lệ (tổng phân bổ <= số tiền). */
-export function validateAllocations(amountVnd: number, allocs: readonly Allocation[]): string | null {
+/** Khoá từ điển của lỗi phân bổ. */
+export type AllocationErrorKey =
+  | "payments.error.allocInvalid"
+  | "payments.error.allocDuplicate"
+  | "payments.error.allocExceeds";
+
+/** Trả khoá thông báo lỗi (dịch bằng t()), hoặc null nếu hợp lệ (tổng phân bổ <= số tiền). */
+export function validateAllocations(amountVnd: number, allocs: readonly Allocation[]): AllocationErrorKey | null {
   if (allocs.some((a) => !Number.isInteger(a.amountVnd) || a.amountVnd < 0)) {
-    return "Số tiền phân bổ phải là số nguyên không âm";
+    return "payments.error.allocInvalid";
   }
   if (new Set(allocs.map((a) => a.salesOrderId)).size !== allocs.length) {
-    return "Một đơn chỉ được phân bổ một lần";
+    return "payments.error.allocDuplicate";
   }
-  if (sumAllocations(allocs) > amountVnd) return "Tổng phân bổ vượt quá số tiền thanh toán";
+  if (sumAllocations(allocs) > amountVnd) return "payments.error.allocExceeds";
   return null;
 }
 

@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatCard } from "@/components/ui/stat-card";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { BALANCE_RULE } from "@/lib/permissions";
 import { formatDate, formatVND } from "@/lib/format";
@@ -20,7 +21,10 @@ import { createClient } from "@/lib/supabase/server";
 import { firstParam, sanitizeSearch } from "../products/_lib/form-data";
 import { agingOf } from "./_components/aging";
 
-export const metadata: Metadata = { title: "Công nợ" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.receivables") };
+}
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 type Filter = "owing" | "prepaid" | "all";
@@ -43,13 +47,14 @@ const fold = (s: string) =>
     .replace(/đ/gi, "d")
     .toLowerCase();
 
-export default function Page({ searchParams }: { searchParams: SearchParams }) {
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Công nợ"
+        title={t("nav.receivables")}
         titleJa="売掛金"
-        description="Số tiền từng khách còn nợ: hàng đã giao trừ tiền đã thanh toán."
+        description={t("receivables.list.description")}
       />
       <Suspense fallback={<ListPageSkeleton columns={6} stats={3} actions={false} />}>
         <ReceivablesList searchParams={searchParams} />
@@ -59,7 +64,7 @@ export default function Page({ searchParams }: { searchParams: SearchParams }) {
 }
 
 async function ReceivablesList({ searchParams }: { searchParams: SearchParams }) {
-  const [user, sp] = await Promise.all([getSessionUser(), searchParams]);
+  const [user, sp, t] = await Promise.all([getSessionUser(), searchParams, getT()]);
   if (!can(user, BALANCE_RULE)) return <AccessDenied />;
 
   const q = sanitizeSearch(firstParam(sp.q));
@@ -74,7 +79,7 @@ async function ReceivablesList({ searchParams }: { searchParams: SearchParams })
   if (error) {
     return (
       <Card>
-        <EmptyState icon={HandCoins} title="Không tải được công nợ" description="Vui lòng thử lại sau ít phút." />
+        <EmptyState icon={HandCoins} title={t("receivables.list.loadErrorTitle")} description={t("receivables.list.loadErrorDescription")} />
       </Card>
     );
   }
@@ -103,7 +108,7 @@ async function ReceivablesList({ searchParams }: { searchParams: SearchParams })
   const columns: DataColumn<Row>[] = [
     {
       key: "name",
-      header: "Khách hàng",
+      header: t("term.customer"),
       primary: true,
       cell: (r) => (
         <Link
@@ -117,53 +122,53 @@ async function ReceivablesList({ searchParams }: { searchParams: SearchParams })
     },
     {
       key: "balance",
-      header: "Còn nợ",
+      header: t("receivables.list.colOwed"),
       align: "right",
       cell: (r) =>
         r.balance_vnd < 0 ? (
-          <span className="font-medium text-matcha-ink">Trả trước {formatVND(-r.balance_vnd)}</span>
+          <span className="font-medium text-matcha-ink">{t("receivables.list.prepaidAmount", { amount: formatVND(-r.balance_vnd) })}</span>
         ) : (
           <span className={r.balance_vnd > 0 ? "font-semibold text-shu-ink" : "text-ink-muted"}>
             {formatVND(r.balance_vnd)}
           </span>
         ),
     },
-    { key: "delivered", header: "Đã giao", align: "right", cell: (r) => formatVND(r.delivered_vnd) },
-    { key: "paid", header: "Đã trả", align: "right", cell: (r) => formatVND(r.paid_vnd) },
+    { key: "delivered", header: t("receivables.list.colDelivered"), align: "right", cell: (r) => formatVND(r.delivered_vnd) },
+    { key: "paid", header: t("receivables.list.colPaid"), align: "right", cell: (r) => formatVND(r.paid_vnd) },
     {
       key: "aging",
-      header: "Nợ lâu nhất",
+      header: t("receivables.list.colOldest"),
       cell: (r) => {
         const a = agingOf(r.balance_vnd, r.oldest_unpaid_delivery_at, now);
-        return a ? <Badge variant={a.variant}>{a.days} ngày</Badge> : <span className="text-ink-muted">—</span>;
+        return a ? <Badge variant={a.variant}>{t("receivables.days", { n: a.days })}</Badge> : <span className="text-ink-muted">—</span>;
       },
     },
-    { key: "last", header: "Trả gần nhất", cell: (r) => formatDate(r.last_payment_at) },
+    { key: "last", header: t("receivables.list.colLastPayment"), cell: (r) => formatDate(r.last_payment_at) },
   ];
 
   const filtered = Boolean(q) || filter !== "owing";
 
   return (
     <div className="space-y-5">
-      <section aria-label="Tổng quan công nợ" className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Tổng còn nợ" value={formatVND(totalOwed)} tone={totalOwed > 0 ? "shu" : "neutral"} />
-        <StatCard label="Số khách còn nợ" value={owing.length} tone="ai" />
-        <StatCard label="Khách trả trước" value={formatVND(totalPrepaid)} tone="matcha" hint={`${prepaid.length} khách`} />
+      <section aria-label={t("receivables.list.summary")} className="grid gap-3 sm:grid-cols-3">
+        <StatCard label={t("receivables.list.totalOwed")} value={formatVND(totalOwed)} tone={totalOwed > 0 ? "shu" : "neutral"} />
+        <StatCard label={t("receivables.list.owingCustomers")} value={owing.length} tone="ai" />
+        <StatCard label={t("receivables.list.prepaidCustomers")} value={formatVND(totalPrepaid)} tone="matcha" hint={t("receivables.list.customerCount", { n: prepaid.length })} />
       </section>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <SearchBox defaultValue={q} placeholder="Tìm theo tên hoặc mã khách…" label="Tìm khách hàng" />
+        <SearchBox defaultValue={q} placeholder={t("receivables.list.searchPlaceholder")} label={t("receivables.list.searchLabel")} />
         <FilterChips
-          label="Lọc công nợ"
+          label={t("receivables.list.filterLabel")}
           basePath="/receivables"
           params={params}
           paramName="filter"
           active={filter}
           allLabel={null}
           options={[
-            { value: "owing", label: "Còn nợ", count: owing.length },
-            { value: "prepaid", label: "Trả trước", count: prepaid.length },
-            { value: "all", label: "Tất cả", count: all.length },
+            { value: "owing", label: t("receivables.list.filterOwing"), count: owing.length },
+            { value: "prepaid", label: t("receivables.list.filterPrepaid"), count: prepaid.length },
+            { value: "all", label: t("common.all"), count: all.length },
           ]}
         />
       </div>
@@ -172,15 +177,13 @@ async function ReceivablesList({ searchParams }: { searchParams: SearchParams })
         columns={columns}
         rows={rows}
         rowKey={(r) => r.customer_id}
-        caption="Công nợ theo khách hàng"
+        caption={t("receivables.list.caption")}
         empty={
           <Card>
             <EmptyState
               icon={HandCoins}
-              title={filtered ? "Không có khách phù hợp" : "Chưa có khách nào còn nợ"}
-              description={
-                filtered ? "Thử đổi từ khoá hoặc chuyển bộ lọc." : "Khi hàng được giao mà chưa thu đủ tiền, khách sẽ hiện ở đây."
-              }
+              title={filtered ? t("receivables.list.emptyFilteredTitle") : t("receivables.list.emptyTitle")}
+              description={filtered ? t("receivables.list.emptyFilteredDescription") : t("receivables.list.emptyDescription")}
             />
           </Card>
         }

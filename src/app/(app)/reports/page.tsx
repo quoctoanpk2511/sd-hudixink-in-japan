@@ -6,20 +6,19 @@ import { getSessionUser } from "@/components/layout/session";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { BatchesTab } from "./_components/batches-tab";
 import { CustomersTab } from "./_components/customers-tab";
 import { QualityTab } from "./_components/quality-tab";
 import { QuotesTab } from "./_components/quotes-tab";
 
-export const metadata: Metadata = { title: "Báo cáo" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.reports") };
+}
 
-const TABS = [
-  { value: "batches", label: "Theo đợt" },
-  { value: "customers", label: "Theo khách" },
-  { value: "quality", label: "Chất lượng dữ liệu" },
-  { value: "quotes", label: "Chờ báo giá" },
-];
+const TAB_VALUES = ["batches", "customers", "quality", "quotes"] as const;
 
 function TabSkeleton() {
   return (
@@ -37,17 +36,18 @@ function TabSkeleton() {
 }
 
 async function ReportsBody({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
-  const [sp, user] = await Promise.all([searchParams, getSessionUser()]);
+  const [sp, user, t] = await Promise.all([searchParams, getSessionUser(), getT()]);
   if (!can(user, "report.revenue")) return <AccessDenied />;
 
   const requested = Array.isArray(sp.tab) ? sp.tab[0] : sp.tab;
-  const active = TABS.find((t) => t.value === requested)?.value ?? "batches";
+  const active = TAB_VALUES.find((v) => v === requested) ?? "batches";
+  const tabs = TAB_VALUES.map((v) => ({ value: v, label: t(`reports.tab.${v}`) }));
   const canViewCost = can(user, "finance.view_cost");
   const canViewProfit = can(user, "finance.view_profit");
 
   return (
     <>
-      <Tabs items={TABS} active={active} basePath="/reports" label="Các loại báo cáo" className="mb-6" />
+      <Tabs items={tabs} active={active} basePath="/reports" label={t("reports.tabsLabel")} className="mb-6" />
       <Suspense key={active} fallback={<TabSkeleton />}>
         {active === "batches" ? (
           <BatchesTab canViewCost={canViewCost} canViewProfit={canViewProfit} />
@@ -63,13 +63,14 @@ async function ReportsBody({ searchParams }: { searchParams: Promise<{ tab?: str
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Báo cáo"
+        title={t("nav.reports")}
         titleJa="報告"
-        description="Doanh thu, lợi nhuận theo đợt và khách; kiểm tra dữ liệu còn thiếu."
+        description={t("reports.description")}
       />
       <Suspense fallback={<TabSkeleton />}>
         <ReportsBody searchParams={searchParams} />

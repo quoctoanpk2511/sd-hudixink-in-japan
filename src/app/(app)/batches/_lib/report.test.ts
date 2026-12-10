@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { MESSAGES } from "@/i18n/messages";
+import { createTranslator } from "@/i18n/translate";
 import {
   isReportLine,
   lineNote,
@@ -46,6 +48,8 @@ const summary: ReportSummaryRow = {
   needs_review_count: 0,
 };
 
+const tVi = createTranslator(MESSAGES.vi);
+const tEn = createTranslator(MESSAGES.en);
 const full = { canViewCost: true, canViewProfit: true };
 const batch = { code: "BT-1", name: "Đợt 1", trackingNo: null, carrierName: "EMS" };
 
@@ -56,12 +60,12 @@ describe("báo cáo đợt", () => {
   });
 
   it("dòng đủ dữ liệu không có lý do thiếu", () => {
-    expect(lineNote(base, full)).toBeNull();
+    expect(lineNote(base, full, tVi)).toBeNull();
   });
 
   it("liệt kê lý do thiếu bằng tiếng Việt", () => {
     const row = { ...base, variant_id: null, price_status: "QUOTED", unit_cost_jpy: null, unit_shipping_vnd: null, is_complete: false };
-    expect(missingReasons(row, { canViewCost: true })).toEqual([
+    expect(missingReasons(row, { canViewCost: true }, tVi)).toEqual([
       "Chưa khớp sản phẩm",
       "Chờ khách xác nhận giá",
       "Thiếu giá vốn",
@@ -71,18 +75,23 @@ describe("báo cáo đợt", () => {
 
   it("không báo thiếu chi phí khi người xem không có quyền xem giá vốn", () => {
     const row = { ...base, unit_cost_jpy: null, unit_shipping_vnd: null, unit_packing_vnd: null, is_complete: false };
-    expect(missingReasons(row, { canViewCost: false })).toEqual([]);
+    expect(missingReasons(row, { canViewCost: false }, tVi)).toEqual([]);
   });
 
   it("giá bị ẩn (thiếu finance.view_price) không bị báo nhầm là Chưa báo giá", () => {
     const hidden = { ...base, unit_price_vnd: null, revenue_vnd: null };
-    expect(missingReasons(hidden, { canViewCost: true })).toEqual([]);
-    expect(missingReasons({ ...hidden, price_status: "NOT_PRICED" }, { canViewCost: true })).toEqual(["Chưa báo giá"]);
+    expect(missingReasons(hidden, { canViewCost: true }, tVi)).toEqual([]);
+    expect(missingReasons({ ...hidden, price_status: "NOT_PRICED" }, { canViewCost: true }, tVi)).toEqual(["Chưa báo giá"]);
   });
 
   it("dòng needs_review có tiền tố XÁC NHẬN để Excel tô nền", () => {
-    const note = lineNote({ ...base, needs_review: true, review_reason: "Khách nói loại khác", note: "ghi chú" }, full);
+    const note = lineNote({ ...base, needs_review: true, review_reason: "Khách nói loại khác", note: "ghi chú" }, full, tVi);
     expect(note).toBe("XÁC NHẬN: Khách nói loại khác; ghi chú");
+  });
+
+  it("bản tiếng Anh dùng tiền tố và lý do tiếng Anh", () => {
+    expect(lineNote({ ...base, needs_review: true, review_reason: null }, full, tEn)).toBe("NEEDS REVIEW: needs checking");
+    expect(missingReasons({ ...base, variant_id: null }, { canViewCost: true }, tEn)).toEqual(["Product not matched"]);
   });
 
   it("toBatchReportInput: bỏ dòng huỷ, gộp chi phí khác vào đóng gói", () => {
@@ -91,6 +100,7 @@ describe("báo cáo đợt", () => {
       summary,
       items: [base, { ...base, id: "2", status: "CANCELLED" }],
       viewer: full,
+      t: tVi,
     });
     expect(out.lines).toHaveLength(1);
     expect(out.lines[0].unitPackingVnd).toBe(6000);
@@ -105,6 +115,7 @@ describe("báo cáo đợt", () => {
       summary,
       items: [base],
       viewer: { canViewCost: false, canViewProfit: false },
+      t: tVi,
     });
     const l = out.lines[0];
     expect(l.unitCostVnd).toBeNull();

@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { useT } from "@/i18n/client";
 import { formatVND } from "@/lib/format";
 import { cancelPaymentAction } from "../actions";
 
@@ -20,13 +21,14 @@ export function CancelPaymentButton({
   summary: string;
   amountVnd: number;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [state, action] = useActionState(cancelPaymentAction, null);
 
   useEffect(() => {
     if (state?.ok) {
-      const t = setTimeout(() => setOpen(false), 600);
-      return () => clearTimeout(t);
+      const timer = setTimeout(() => setOpen(false), 600);
+      return () => clearTimeout(timer);
     }
   }, [state]);
 
@@ -36,30 +38,30 @@ export function CancelPaymentButton({
         variant="ghost"
         size="sm"
         onClick={() => setOpen(true)}
-        aria-label={`Huỷ khoản thanh toán ${summary}`}
+        aria-label={t("payments.cancel.ariaLabel", { summary })}
         className="text-shu-ink"
       >
         <Ban aria-hidden="true" className="size-4" />
-        Huỷ
+        {t("common.cancel")}
       </Button>
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Huỷ khoản thanh toán"
-        description={`${summary} · ${formatVND(amountVnd)}. Khoản này sẽ chuyển sang trạng thái Đã huỷ và không còn tính vào công nợ.`}
+        title={t("payments.cancel.title")}
+        description={t("payments.cancel.description", { summary, amount: formatVND(amountVnd) })}
       >
         <form action={action} className="space-y-4">
           <input type="hidden" name="paymentId" value={paymentId} />
-          <Field label="Lý do huỷ" required error={state && !state.ok ? state.fieldErrors?.reason : undefined}>
+          <Field label={t("payments.cancel.reason")} required error={state && !state.ok ? state.fieldErrors?.reason : undefined}>
             <Textarea name="reason" rows={3} maxLength={500} />
           </Field>
           <FormMessage result={state} />
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Đóng
+              {t("common.close")}
             </Button>
-            <SubmitButton variant="danger" pendingLabel="Đang huỷ…" disabled={state?.ok === true}>
-              Xác nhận huỷ
+            <SubmitButton variant="danger" pendingLabel={t("payments.cancel.pending")} disabled={state?.ok === true}>
+              {t("payments.cancel.confirm")}
             </SubmitButton>
           </div>
         </form>

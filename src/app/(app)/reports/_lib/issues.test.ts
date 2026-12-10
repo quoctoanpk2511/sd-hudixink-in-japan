@@ -1,11 +1,17 @@
+import { createTranslator } from "@/i18n/translate";
+import { MESSAGES } from "@/i18n/messages";
 import { describe, expect, it } from "vitest";
 import { countIssues, issueLabel, visibleIssues } from "./issues";
 
+const tv = createTranslator(MESSAGES.vi);
+const te = createTranslator(MESSAGES.en);
+
 describe("v_data_quality issues", () => {
   it("nhãn tiếng Việt, mã lạ giữ nguyên", () => {
-    expect(issueLabel("no_cost")).toBe("Thiếu giá vốn");
-    expect(issueLabel("needs_review")).toBe("Cần xác nhận");
-    expect(issueLabel("abc")).toBe("abc");
+    expect(issueLabel("no_cost", tv)).toBe("Thiếu giá vốn");
+    expect(issueLabel("needs_review", tv)).toBe("Cần xác nhận");
+    expect(issueLabel("needs_review", te)).toBe("Incomplete");
+    expect(issueLabel("abc", tv)).toBe("abc");
   });
 
   it("ẩn vấn đề chi phí khi thiếu quyền xem giá vốn", () => {

@@ -8,10 +8,11 @@ import { Select } from "@/components/ui/select";
 import { StatCard } from "@/components/ui/stat-card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Table, TBody, TCell, THead, THeadCell, TRow } from "@/components/ui/table";
+import { getT } from "@/i18n/server";
 import { formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { deleteBatchCostAction, recalculateBatchAction, saveBatchCostAction, setItemActualCostsAction } from "../actions";
-import { BATCH_COST_KINDS, BATCH_COST_LABEL, formatKg, isBatchLocked } from "../_lib/meta";
+import { BATCH_COST_KINDS, formatKg, isBatchLocked } from "../_lib/meta";
 import { getActiveCarriers, type BatchRow } from "../_lib/queries";
 import { ActionForm } from "./action-form";
 import { BatchSettingsForm } from "./batch-settings-form";
@@ -26,7 +27,7 @@ export async function CostsTab({
   canWrite: boolean;
   canViewCost: boolean;
 }) {
-  const supabase = await createClient();
+  const [supabase, t] = await Promise.all([createClient(), getT()]);
   const locked = isBatchLocked(batch.status) || !canWrite;
   const manual = batch.allocation_method === "manual";
 
@@ -59,33 +60,33 @@ export async function CostsTab({
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Cước & phân bổ</CardTitle>
+          <CardTitle>{t("batches.costs.freightTitle")}</CardTitle>
           <CardDescription>
-            Cước tính ra chỉ để đối chiếu. Phân bổ xuống từng dòng luôn dùng cước thực tế.
+            {t("batches.costs.freightDesc")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Cân tính cước" value={formatKg(batch.chargeable_weight_kg)} />
-            <StatCard label="Cước tính ra" value={formatVND(batch.shipping_calculated_vnd)} />
-            <StatCard label="Cước thực tế" value={formatVND(batch.shipping_actual_vnd)} tone="ai" />
+            <StatCard label={t("batches.costs.chargeable")} value={formatKg(batch.chargeable_weight_kg)} />
+            <StatCard label={t("batches.costs.calculated")} value={formatVND(batch.shipping_calculated_vnd)} />
+            <StatCard label={t("batches.costs.actual")} value={formatVND(batch.shipping_actual_vnd)} tone="ai" />
             <StatCard
-              label="Chênh lệch (thực tế − tính ra)"
+              label={t("batches.costs.diff")}
               value={formatVND(diff)}
               tone={diff == null ? "neutral" : diff > 0 ? "shu" : "matcha"}
             />
           </div>
           {batch.shipping_actual_vnd == null ? (
             <Alert variant="warning">
-              Chưa nhập cước thực tế nên chưa phân bổ cước xuống từng dòng. Nhập ở phần “Thông tin đợt” bên dưới.
+              {t("batches.costs.noActual")}
             </Alert>
           ) : null}
           {!locked ? (
             <ActionForm action={recalculateBatchAction}>
               <input type="hidden" name="batchId" value={batch.id} />
-              <SubmitButton pendingLabel="Đang tính…" className="w-full sm:w-auto">
+              <SubmitButton pendingLabel={t("batches.costs.calculating")} className="w-full sm:w-auto">
                 <Calculator aria-hidden="true" />
-                Tính lại &amp; phân bổ
+                {t("batches.costs.recalc")}
               </SubmitButton>
             </ActionForm>
           ) : null}
@@ -94,7 +95,7 @@ export async function CostsTab({
 
       <Card>
         <CardHeader>
-          <CardTitle>Thông tin đợt</CardTitle>
+          <CardTitle>{t("batches.costs.infoTitle")}</CardTitle>
         </CardHeader>
         <CardContent>
           <BatchSettingsForm batch={batch} carriers={carriers} locked={locked} />
@@ -103,28 +104,28 @@ export async function CostsTab({
 
       <Card>
         <CardHeader>
-          <CardTitle>Chi phí đợt</CardTitle>
-          <CardDescription>Đóng gói, hải quan (mặc định không có) và chi phí khác — phân bổ xuống dòng khi tính lại.</CardDescription>
+          <CardTitle>{t("batches.costs.costsTitle")}</CardTitle>
+          <CardDescription>{t("batches.costs.costsDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!canViewCost ? (
-            <Alert variant="info">Bạn không có quyền xem chi phí, nên danh sách chi phí đang ẩn.</Alert>
+            <Alert variant="info">{t("batches.costs.noViewCost")}</Alert>
           ) : costs.length === 0 ? (
-            <p className="text-sm text-ink-muted">Chưa có chi phí nào.</p>
+            <p className="text-sm text-ink-muted">{t("batches.costs.noCosts")}</p>
           ) : (
-            <Table caption="Chi phí đợt">
+            <Table caption={t("batches.costs.costsTitle")}>
               <THead>
                 <tr>
-                  <THeadCell>Loại</THeadCell>
-                  <THeadCell align="right">Số tiền</THeadCell>
-                  <THeadCell>Ghi chú</THeadCell>
-                  {!locked ? <THeadCell align="right">Xoá</THeadCell> : null}
+                  <THeadCell>{t("batches.costs.colKind")}</THeadCell>
+                  <THeadCell align="right">{t("batches.costs.colAmount")}</THeadCell>
+                  <THeadCell>{t("common.note")}</THeadCell>
+                  {!locked ? <THeadCell align="right">{t("batches.costs.colDelete")}</THeadCell> : null}
                 </tr>
               </THead>
               <TBody>
                 {costs.map((c) => (
                   <TRow key={c.id}>
-                    <TCell>{BATCH_COST_LABEL[c.type as keyof typeof BATCH_COST_LABEL] ?? c.type}</TCell>
+                    <TCell>{(BATCH_COST_KINDS as readonly string[]).includes(c.type) ? t(`enums.batchCostKind.${c.type as (typeof BATCH_COST_KINDS)[number]}`) : c.type}</TCell>
                     <TCell align="right">{formatVND(c.amount_vnd)}</TCell>
                     <TCell>{c.note ?? "—"}</TCell>
                     {!locked ? (
@@ -134,7 +135,7 @@ export async function CostsTab({
                           batchId={batch.id}
                           idName="costId"
                           idValue={c.id}
-                          label="Xoá chi phí"
+                          label={t("batches.costs.deleteCost")}
                         />
                       </TCell>
                     ) : null}
@@ -150,24 +151,24 @@ export async function CostsTab({
               className="grid gap-3 border-t border-line pt-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-start"
             >
               <input type="hidden" name="batchId" value={batch.id} />
-              <Field label="Loại chi phí">
+              <Field label={t("batches.costs.kind")}>
                 <Select name="kind" defaultValue="packing">
                   {BATCH_COST_KINDS.map((k) => (
                     <option key={k} value={k}>
-                      {BATCH_COST_LABEL[k]}
+                      {t(`enums.batchCostKind.${k}`)}
                     </option>
                   ))}
                 </Select>
               </Field>
-              <Field label="Số tiền" required>
+              <Field label={t("batches.costs.colAmount")} required>
                 <MoneyInput name="amountVnd" />
               </Field>
-              <Field label="Ghi chú">
+              <Field label={t("common.note")}>
                 <Input name="note" maxLength={500} autoComplete="off" />
               </Field>
               <div className="flex items-end lg:pt-[1.625rem]">
-                <SubmitButton pendingLabel="Đang thêm…" className="w-full">
-                  Thêm chi phí
+                <SubmitButton pendingLabel={t("batches.costs.adding")} className="w-full">
+                  {t("batches.costs.addCost")}
                 </SubmitButton>
               </div>
             </ActionForm>
@@ -178,14 +179,14 @@ export async function CostsTab({
       {manual ? (
         <Card>
           <CardHeader>
-            <CardTitle>Nhập tay chi phí từng dòng</CardTitle>
+            <CardTitle>{t("batches.costs.manualTitle")}</CardTitle>
             <CardDescription>
-              Chế độ phân bổ “Nhập tay”: điền cước và đóng gói mỗi đơn vị; dòng đã nhập tay được giữ nguyên khi tính lại.
+              {t("batches.costs.manualDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {items.length === 0 ? (
-              <p className="text-sm text-ink-muted">Đợt chưa có dòng hàng.</p>
+              <p className="text-sm text-ink-muted">{t("batches.costs.manualEmpty")}</p>
             ) : (
               <ul className="divide-y divide-line">
                 {items.map((i) => (
@@ -199,19 +200,22 @@ export async function CostsTab({
                       <div className="min-w-0 sm:col-span-2 lg:col-span-1">
                         <p className="truncate text-sm font-medium">{i.product_name ?? i.requested_text}</p>
                         <p className="text-xs text-ink-muted">
-                          {i.so_number} · {i.customer_name ?? "—"} · SL {i.qty}
-                          {i.shipping_override ? " · đã nhập tay" : ""}
+                          {t(i.shipping_override ? "batches.costs.itemMetaManual" : "batches.costs.itemMeta", {
+                            so: i.so_number,
+                            customer: i.customer_name ?? "—",
+                            qty: i.qty,
+                          })}
                         </p>
                       </div>
-                      <Field label="Cước / đv">
+                      <Field label={t("batches.costs.unitFreight")}>
                         <MoneyInput name="unitShippingVnd" defaultValue={i.unit_shipping_vnd ?? 0} disabled={locked} />
                       </Field>
-                      <Field label="Đóng gói / đv">
+                      <Field label={t("batches.costs.unitPacking")}>
                         <MoneyInput name="unitPackingVnd" defaultValue={i.unit_packing_vnd ?? 0} disabled={locked} />
                       </Field>
                       {locked ? null : (
-                        <SubmitButton pendingLabel="Đang lưu…" variant="outline">
-                          Lưu dòng
+                        <SubmitButton pendingLabel={t("common.saving")} variant="outline">
+                          {t("batches.costs.saveItem")}
                         </SubmitButton>
                       )}
                     </ActionForm>

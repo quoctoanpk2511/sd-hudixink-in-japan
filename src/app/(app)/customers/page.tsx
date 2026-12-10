@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { BALANCE_RULE } from "@/lib/permissions";
 import { formatVND } from "@/lib/format";
@@ -21,9 +22,12 @@ import { createClient } from "@/lib/supabase/server";
 import { ListSkeleton } from "../products/_components/skeletons";
 import { firstParam, sanitizeSearch } from "../products/_lib/form-data";
 import { getNavItem } from "../products/_lib/nav-item";
-import { GROUP_LABEL } from "./_lib/labels";
+import { CUSTOMER_GROUPS, isCustomerGroup } from "./_lib/labels";
 
-export const metadata: Metadata = { title: "Khách hàng" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.customers") };
+}
 
 const PAGE_SIZE = 20;
 
@@ -40,14 +44,15 @@ type Row = {
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default function Page({ searchParams }: { searchParams: SearchParams }) {
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  const t = await getT();
   const nav = getNavItem("/customers");
   return (
     <>
       <PageHeader
-        title={nav.label}
+        title={t(`nav.${nav.labelKey}`)}
         titleJa={nav.labelJa}
-        description="Khách đặt hàng, địa chỉ giao và công nợ."
+        description={t("masterData.customer.list.description")}
       />
       <Suspense fallback={<ListSkeleton />}>
         <CustomerList searchParams={searchParams} />
@@ -57,7 +62,7 @@ export default function Page({ searchParams }: { searchParams: SearchParams }) {
 }
 
 async function CustomerList({ searchParams }: { searchParams: SearchParams }) {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "customer.read")) return <AccessDenied />;
 
   const sp = await searchParams;
@@ -73,7 +78,7 @@ async function CustomerList({ searchParams }: { searchParams: SearchParams }) {
     .order("created_at", { ascending: false })
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   if (q) query = query.or(`name.ilike.%${q}%,code.ilike.%${q}%,phone.ilike.%${q}%,zalo.ilike.%${q}%`);
-  if (group in GROUP_LABEL) query = query.eq("group_code", group);
+  if (isCustomerGroup(group)) query = query.eq("group_code", group);
   if (status === "active") query = query.eq("is_active", true);
   if (status === "inactive") query = query.eq("is_active", false);
 
@@ -97,7 +102,7 @@ async function CustomerList({ searchParams }: { searchParams: SearchParams }) {
   const columns: DataColumn<Row>[] = [
     {
       key: "name",
-      header: "Khách hàng",
+      header: t("term.customer"),
       primary: true,
       cell: (r) => (
         <Link href={`/customers/${r.id}`} className="font-medium text-primary hover:underline focus-visible:underline">
@@ -105,12 +110,12 @@ async function CustomerList({ searchParams }: { searchParams: SearchParams }) {
         </Link>
       ),
     },
-    { key: "code", header: "Mã", cell: (r) => <span className="tabular-nums text-ink-muted">{r.code}</span> },
-    { key: "contact", header: "Liên hệ", cell: (r) => [r.phone, r.zalo && `Zalo ${r.zalo}`].filter(Boolean).join(" · ") || "—" },
-    { key: "group", header: "Nhóm", cell: (r) => GROUP_LABEL[r.group_code] ?? r.group_code },
+    { key: "code", header: t("masterData.shared.colCode"), cell: (r) => <span className="tabular-nums text-ink-muted">{r.code}</span> },
+    { key: "contact", header: t("masterData.customer.list.colContact"), cell: (r) => [r.phone, r.zalo && `Zalo ${r.zalo}`].filter(Boolean).join(" · ") || "—" },
+    { key: "group", header: t("masterData.customer.list.colGroup"), cell: (r) => (isCustomerGroup(r.group_code) ? t(`enums.customerGroup.${r.group_code}`) : r.group_code) },
     {
       key: "markup",
-      header: "% lãi riêng",
+      header: t("masterData.shared.ownMarkup"),
       align: "right",
       hideOnMobile: true,
       cell: (r) => (r.markup_pct != null ? `${r.markup_pct}%` : "—"),
@@ -119,7 +124,7 @@ async function CustomerList({ searchParams }: { searchParams: SearchParams }) {
       ? [
           {
             key: "balance",
-            header: "Công nợ",
+            header: t("nav.receivables"),
             align: "right" as const,
             cell: (r: Row) => {
               const v = balances.get(r.id) ?? 0;
@@ -130,46 +135,50 @@ async function CustomerList({ searchParams }: { searchParams: SearchParams }) {
       : []),
     {
       key: "status",
-      header: "Trạng thái",
-      cell: (r) => <Badge variant={r.is_active ? "matcha" : "neutral"}>{r.is_active ? "Hoạt động" : "Ngừng"}</Badge>,
+      header: t("masterData.shared.colStatus"),
+      cell: (r) => (
+        <Badge variant={r.is_active ? "matcha" : "neutral"}>
+          {r.is_active ? t("masterData.customer.active") : t("masterData.customer.inactive")}
+        </Badge>
+      ),
     },
   ];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchBox defaultValue={q} placeholder="Tìm theo tên, mã, số điện thoại, Zalo…" label="Tìm khách hàng" />
+        <SearchBox defaultValue={q} placeholder={t("masterData.customer.list.searchPlaceholder")} label={t("masterData.customer.list.searchLabel")} />
         {can(user, "customer.write") ? (
           <Link href="/customers/new" className={buttonVariants({})}>
             <Plus aria-hidden="true" />
-            Thêm khách hàng
+            {t("masterData.customer.list.add")}
           </Link>
         ) : null}
       </div>
       <FilterChips
-        label="Lọc theo nhóm khách"
+        label={t("masterData.customer.list.filterGroup")}
         basePath="/customers"
         params={params}
         paramName="group"
         active={group}
-        allLabel="Mọi nhóm"
-        options={Object.entries(GROUP_LABEL).map(([value, label]) => ({ value, label }))}
+        allLabel={t("masterData.customer.list.allGroups")}
+        options={CUSTOMER_GROUPS.map((value) => ({ value, label: t(`enums.customerGroup.${value}`) }))}
       />
       <FilterChips
-        label="Lọc theo trạng thái"
+        label={t("masterData.shared.filterStatus")}
         basePath="/customers"
         params={params}
         paramName="status"
         active={status}
-        allLabel="Mọi trạng thái"
+        allLabel={t("masterData.shared.allStatuses")}
         options={[
-          { value: "active", label: "Hoạt động" },
-          { value: "inactive", label: "Ngừng" },
+          { value: "active", label: t("masterData.customer.active") },
+          { value: "inactive", label: t("masterData.customer.inactive") },
         ]}
       />
       {error ? (
         <Card>
-          <EmptyState icon={Users} title="Không tải được danh sách" description="Vui lòng thử lại sau ít phút." />
+          <EmptyState icon={Users} title={t("masterData.shared.loadErrorTitle")} description={t("masterData.shared.loadErrorDescription")} />
         </Card>
       ) : (
         <>
@@ -177,13 +186,13 @@ async function CustomerList({ searchParams }: { searchParams: SearchParams }) {
             columns={columns}
             rows={rows}
             rowKey={(r) => r.id}
-            caption="Danh sách khách hàng"
+            caption={t("masterData.customer.list.caption")}
             empty={
               <Card>
                 <EmptyState
                   icon={Users}
-                  title={filtered ? "Không tìm thấy khách hàng phù hợp" : "Chưa có khách hàng nào"}
-                  description={filtered ? "Thử đổi từ khoá hoặc bỏ bớt bộ lọc." : "Thêm khách hàng đầu tiên để bắt đầu nhận đơn."}
+                  title={filtered ? t("masterData.customer.list.emptyFilteredTitle") : t("masterData.customer.list.emptyTitle")}
+                  description={filtered ? t("masterData.shared.emptyFilterHint") : t("masterData.customer.list.emptyDescription")}
                 />
               </Card>
             }

@@ -4,6 +4,7 @@ import { Alert } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { Table, TBody, TCell, THead, THeadCell, TRow } from "@/components/ui/table";
+import { getT } from "@/i18n/server";
 import { formatPercent, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -20,7 +21,7 @@ export async function ReportTab({
   canViewCost: boolean;
   canViewProfit: boolean;
 }) {
-  const supabase = await createClient();
+  const [supabase, t] = await Promise.all([createClient(), getT()]);
   const report = await loadBatchReport(supabase, batch.id);
   if (!report) return <AccessDenied />;
 
@@ -32,73 +33,82 @@ export async function ReportTab({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-muted">Số liệu lấy từ dữ liệu hiện tại; dòng thiếu dữ liệu không được ước đoán.</p>
+        <p className="text-sm text-ink-muted">{t("batches.report.hint")}</p>
         <a
           href={`/batches/${batch.id}/export`}
           download
           className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}
         >
           <Download aria-hidden="true" />
-          Xuất Excel
+          {t("batches.report.export")}
         </a>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Doanh thu" value={formatVND(summary.revenue_vnd)} tone="ai" hint="Dòng khách đã đồng ý giá" />
-        <StatCard label="Doanh thu dự kiến" value={formatVND(summary.expected_revenue_vnd)} hint="Dòng đã báo giá, chờ khách" />
         <StatCard
-          label="Chi phí dòng đủ dữ liệu"
-          value={canViewCost ? formatVND(summary.total_cost_vnd) : "—"}
-          hint={canViewCost ? undefined : "Cần quyền xem giá vốn"}
+          label={t("term.revenue")}
+          value={formatVND(summary.revenue_vnd)}
+          tone="ai"
+          hint={t("batches.report.revenueHint")}
         />
         <StatCard
-          label="LN gộp"
+          label={t("batches.report.expected")}
+          value={formatVND(summary.expected_revenue_vnd)}
+          hint={t("batches.report.expectedHint")}
+        />
+        <StatCard
+          label={t("batches.report.costFull")}
+          value={canViewCost ? formatVND(summary.total_cost_vnd) : "—"}
+          hint={canViewCost ? undefined : t("batches.report.needCost")}
+        />
+        <StatCard
+          label={t("term.grossMargin")}
           value={canViewProfit ? formatVND(summary.gross_profit_vnd) : "—"}
           tone="matcha"
-          hint={canViewProfit ? undefined : "Cần quyền xem lợi nhuận"}
+          hint={canViewProfit ? undefined : t("batches.report.needProfit")}
         />
-        <StatCard label="Biên LN" value={canViewProfit ? formatPercent(summary.margin) : "—"} tone="matcha" />
+        <StatCard label={t("batches.report.marginPct")} value={canViewProfit ? formatPercent(summary.margin) : "—"} tone="matcha" />
         <StatCard
-          label="Dòng cần xác nhận"
+          label={t("batches.report.review")}
           value={needsReview}
           tone={needsReview > 0 ? "yamabuki" : "neutral"}
-          hint={needsReview > 0 ? "Thiếu dữ liệu hoặc cần kiểm tra" : undefined}
+          hint={needsReview > 0 ? t("batches.report.reviewHint") : undefined}
         />
       </div>
 
       {items.length === 0 ? (
-        <Alert variant="info">Đợt chưa có dòng hàng để báo cáo.</Alert>
+        <Alert variant="info">{t("batches.report.empty")}</Alert>
       ) : (
-        <Table caption={`Báo cáo chi tiết đợt ${batch.code}`}>
+        <Table caption={t("batches.report.caption", { code: batch.code })}>
           <THead>
             <tr>
-              <THeadCell align="right">STT</THeadCell>
-              <THeadCell>Khách hàng</THeadCell>
-              <THeadCell>Sản phẩm khách đặt</THeadCell>
-              <THeadCell align="right">SL</THeadCell>
-              <THeadCell>Sản phẩm đối chiếu</THeadCell>
-              <THeadCell align="right">Giá bán/đv</THeadCell>
-              <THeadCell align="right">Doanh thu</THeadCell>
+              <THeadCell align="right">{t("batches.report.colNo")}</THeadCell>
+              <THeadCell>{t("term.customer")}</THeadCell>
+              <THeadCell>{t("batches.report.colRequested")}</THeadCell>
+              <THeadCell align="right">{t("batches.report.colQty")}</THeadCell>
+              <THeadCell>{t("batches.report.colMatched")}</THeadCell>
+              <THeadCell align="right">{t("batches.report.colUnitPrice")}</THeadCell>
+              <THeadCell align="right">{t("term.revenue")}</THeadCell>
               {canViewCost ? (
                 <>
-                  <THeadCell align="right">Giá vốn/đv</THeadCell>
-                  <THeadCell align="right">Cước/đv</THeadCell>
-                  <THeadCell align="right">Đóng gói/đv</THeadCell>
-                  <THeadCell align="right">Tổng chi phí</THeadCell>
+                  <THeadCell align="right">{t("term.unitCost")}</THeadCell>
+                  <THeadCell align="right">{t("batches.report.colFreight")}</THeadCell>
+                  <THeadCell align="right">{t("batches.report.colPacking")}</THeadCell>
+                  <THeadCell align="right">{t("batches.report.colTotalCost")}</THeadCell>
                 </>
               ) : null}
               {canViewProfit ? (
                 <>
-                  <THeadCell align="right">LN gộp</THeadCell>
-                  <THeadCell align="right">Biên LN</THeadCell>
+                  <THeadCell align="right">{t("term.grossMargin")}</THeadCell>
+                  <THeadCell align="right">{t("batches.report.marginPct")}</THeadCell>
                 </>
               ) : null}
-              <THeadCell>Ghi chú / lý do thiếu</THeadCell>
+              <THeadCell>{t("batches.report.colNote")}</THeadCell>
             </tr>
           </THead>
           <TBody>
             {items.map((r, idx) => {
-              const note = lineNote(r, viewer);
+              const note = lineNote(r, viewer, t);
               const packing = r.unit_packing_vnd != null ? r.unit_packing_vnd + (r.unit_other_vnd ?? 0) : null;
               return (
                 <TRow key={r.id} className={r.needs_review || !r.is_complete ? "bg-yamabuki-soft/40" : undefined}>

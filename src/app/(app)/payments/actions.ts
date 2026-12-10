@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { runAction, toActionError, zodFail, type ActionResult } from "@/lib/action-result";
 import { cancelPaymentSchema, recordPaymentSchema } from "@/lib/schemas/payment";
@@ -28,8 +29,12 @@ export async function recordPaymentAction(
   if (!parsed.success) return zodFail(parsed.error);
   const v = parsed.data;
   const allocations = compactAllocations(v.allocations);
-  const allocError = validateAllocations(v.amountVnd, allocations);
-  if (allocError) return { ok: false, error: allocError, fieldErrors: { allocations: allocError } };
+  const t = await getT();
+  const allocErrorKey = validateAllocations(v.amountVnd, allocations);
+  if (allocErrorKey) {
+    const allocError = t(allocErrorKey);
+    return { ok: false, error: allocError, fieldErrors: { allocations: allocError } };
+  }
 
   return runAction(async () => {
     const supabase = await createClient();
@@ -47,7 +52,7 @@ export async function recordPaymentAction(
     if (error) throw error;
     revalidateAll();
     return { id: String(data) };
-  }, "Đã ghi nhận thanh toán.");
+  }, t("payments.action.recorded"));
 }
 
 /** Huỷ thanh toán có lý do (payment.write). */
@@ -66,6 +71,7 @@ export async function cancelPaymentAction(
     reason: formData.get("reason"),
   });
   if (!parsed.success) return zodFail(parsed.error);
+  const t = await getT();
 
   return runAction(async () => {
     const supabase = await createClient();
@@ -75,5 +81,5 @@ export async function cancelPaymentAction(
     });
     if (error) throw error;
     revalidateAll();
-  }, "Đã huỷ khoản thanh toán.");
+  }, t("payments.action.cancelled"));
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Plus } from "lucide-react";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { BALANCE_RULE } from "@/lib/permissions";
 import { getSessionUser } from "@/components/layout/session";
@@ -13,7 +14,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { PaymentsContent } from "./_components/payments-content";
 
-export const metadata: Metadata = { title: "Thanh toán" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.payments") };
+}
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -33,18 +37,18 @@ function ListSkeleton() {
 }
 
 async function NewButton() {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "payment.write")) return null;
   return (
     <Link href="/payments/new" className={buttonVariants()}>
       <Plus aria-hidden="true" className="size-4" />
-      Ghi nhận thanh toán
+      {t("payments.action.record")}
     </Link>
   );
 }
 
 async function Body({ searchParams }: { searchParams: SearchParams }) {
-  const [user, sp] = await Promise.all([getSessionUser(), searchParams]);
+  const [user, sp, t] = await Promise.all([getSessionUser(), searchParams, getT()]);
   if (!can(user, "payment.read")) return <AccessDenied />;
   const first = (k: string) => {
     const v = sp[k];
@@ -61,13 +65,13 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
       <Tabs
         basePath="/payments"
         active={tab}
-        label="Mục thanh toán"
+        label={t("payments.tabs.label")}
         items={[
-          { value: "list", label: "Thanh toán" },
+          { value: "list", label: t("payments.tabs.list") },
           ...(canBalance
             ? [
-                { value: "balance", label: "Công nợ" },
-                { value: "deposit", label: "Chờ cọc" },
+                { value: "balance", label: t("nav.receivables") },
+                { value: "deposit", label: t("payments.tabs.deposit") },
               ]
             : []),
         ]}
@@ -85,13 +89,14 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-export default function Page({ searchParams }: { searchParams: SearchParams }) {
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Thanh toán"
+        title={t("nav.payments")}
         titleJa="入金"
-        description="Ghi nhận cọc, thanh toán, hoàn tiền và theo dõi công nợ phải thu theo khách."
+        description={t("payments.list.description")}
         actions={
           <Suspense fallback={null}>
             <NewButton />

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ClipboardCheck, Hourglass } from "lucide-react";
 import { getSessionUser } from "@/components/layout/session";
 import { AccessDenied } from "@/components/layout/access-denied";
+import { getT } from "@/i18n/server";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -19,6 +20,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export async function QuotesContent({ searchParams }: { searchParams: SearchParams }) {
+  const t = await getT();
   const user = await getSessionUser();
   const canQuote = can(user, "quote.write");
   const canRespond = can(user, "quote.accept");
@@ -41,28 +43,28 @@ export async function QuotesContent({ searchParams }: { searchParams: SearchPara
   ]);
 
   const tabs = [
-    ...(canQuote ? [{ value: "queue", label: "Chờ báo giá", count: queueCount.count ?? 0 }] : []),
-    { value: "waiting", label: "Chờ khách phản hồi", count: waitingCount.count ?? 0 },
+    ...(canQuote ? [{ value: "queue", label: t("quotes.tabQueue"), count: queueCount.count ?? 0 }] : []),
+    { value: "waiting", label: t("quotes.tabWaiting"), count: waitingCount.count ?? 0 },
   ];
 
   return (
     <div className="space-y-6">
-      <Tabs items={tabs} active={tab} basePath="/quotes" params={{ order: orderId }} label="Nhóm báo giá" />
+      <Tabs items={tabs} active={tab} basePath="/quotes" params={{ order: orderId }} label={t("quotes.tabsLabel")} />
       {orderId ? (
         <Alert variant="info">
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            Đang lọc theo một đơn hàng.
+            {t("quotes.filteredByOrder")}
             <Link
               href={`/quotes?tab=${tab}`}
               className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 lg:min-h-0"
             >
-              Bỏ lọc
+              {t("quotes.clearFilter")}
             </Link>
             <Link
               href={`/orders/${orderId}`}
               className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 lg:min-h-0"
             >
-              Xem đơn
+              {t("quotes.viewOrder")}
             </Link>
           </span>
         </Alert>
@@ -77,11 +79,12 @@ export async function QuotesContent({ searchParams }: { searchParams: SearchPara
 }
 
 async function QueueTab({ orderId, canQuote }: { orderId?: string; canQuote: boolean }) {
+  const t = await getT();
   const supabase = await createClient();
   let q = supabase.from("v_quote_queue").select("*").order("customer_name").order("so_number").order("line_no");
   if (orderId) q = q.eq("sales_order_id", orderId);
   const { data, error } = await q;
-  if (error) return <Alert variant="error">Không tải được danh sách chờ báo giá.</Alert>;
+  if (error) return <Alert variant="error">{t("quotes.loadQueueFailed")}</Alert>;
 
   const lines: QueueLine[] = (data ?? []).map((r) => ({
     id: r.id,
@@ -89,7 +92,7 @@ async function QueueTab({ orderId, canQuote }: { orderId?: string; canQuote: boo
     salesOrderId: r.sales_order_id,
     soNumber: r.so_number,
     customerId: r.customer_id,
-    customerName: r.customer_name ?? "Khách chưa rõ",
+    customerName: r.customer_name ?? t("quotes.unknownCustomer"),
     name: lineDisplayName(r.product_name, r.variant_label, r.requested_text),
     qty: r.qty,
     unitCostVnd: r.unit_cost_vnd,
@@ -105,8 +108,8 @@ async function QueueTab({ orderId, canQuote }: { orderId?: string; canQuote: boo
     <Card>
       <EmptyState
         icon={ClipboardCheck}
-        title="Không có dòng nào chờ báo giá"
-        description="Dòng hàng sẽ xuất hiện ở đây sau khi đã mua ở Nhật và có giá vốn."
+        title={t("quotes.queue.emptyTitle")}
+        description={t("quotes.queue.emptyBody")}
       />
     </Card>
   );
@@ -115,6 +118,7 @@ async function QueueTab({ orderId, canQuote }: { orderId?: string; canQuote: boo
 }
 
 async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespond: boolean }) {
+  const t = await getT();
   const supabase = await createClient();
   let q = supabase
     .from("v_quote_waiting")
@@ -124,7 +128,7 @@ async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespon
     .order("line_no");
   if (orderId) q = q.eq("sales_order_id", orderId);
   const { data, error } = await q;
-  if (error) return <Alert variant="error">Không tải được danh sách chờ khách phản hồi.</Alert>;
+  if (error) return <Alert variant="error">{t("quotes.loadWaitingFailed")}</Alert>;
 
   const lines: WaitingLine[] = (data ?? []).map((r) => ({
     id: r.id,
@@ -132,7 +136,7 @@ async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespon
     salesOrderId: r.sales_order_id,
     soNumber: r.so_number,
     customerId: r.customer_id,
-    customerName: r.customer_name ?? "Khách chưa rõ",
+    customerName: r.customer_name ?? t("quotes.unknownCustomer"),
     name: lineDisplayName(r.product_name, r.variant_label, r.requested_text),
     qty: r.qty,
     unitPrice: r.unit_price_vnd,
@@ -147,8 +151,9 @@ async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespon
       salesOrderId: o.salesOrderId,
       soNumber: o.soNumber,
       lines: o.lines,
+      // Tin gửi cho khách luôn bằng tiếng Việt: khách chưa rõ tên thì xưng "Quý khách".
       messageText: buildOrderQuoteText(
-        c.customerName,
+        c.customerName === t("quotes.unknownCustomer") ? "Quý khách" : c.customerName,
         o.soNumber,
         o.lines.map((l) => ({ name: l.name, qty: l.qty, unitPrice: l.unitPrice })),
       ),
@@ -161,8 +166,8 @@ async function WaitingTab({ orderId, canRespond }: { orderId?: string; canRespon
     <Card>
       <EmptyState
         icon={Hourglass}
-        title="Không có báo giá nào đang chờ khách"
-        description="Sau khi báo giá, các dòng sẽ nằm ở đây cho tới khi khách đồng ý hoặc từ chối."
+        title={t("quotes.waiting.emptyTitle")}
+        description={t("quotes.waiting.emptyBody")}
       />
     </Card>
   );

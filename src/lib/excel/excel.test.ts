@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
+import { MESSAGES } from "@/i18n/messages";
+import { createTranslator } from "@/i18n/translate";
 import { buildBatchReportWorkbook } from "./export-batch-report";
 import { parseImportWorkbook } from "./parse-import";
 import { parseLegacyBatchReport } from "./parse-legacy-report";
@@ -151,5 +153,22 @@ describe("buildBatchReportWorkbook", () => {
     expect(header).toContain("Doanh thu");
     const kpiLabels = [1, 3].map((c) => ws.getCell(4, c).value);
     expect(kpiLabels).toEqual(["Doanh thu", "Dòng cần xác nhận"]);
+  });
+
+  it("xuất theo ngôn ngữ truyền vào; mặc định tiếng Việt vẫn đọc lại được bằng parseLegacyBatchReport", async () => {
+    const input = {
+      batch: { label: "Đợt 1", code: "BT-01" },
+      summary: { revenueVnd: 910000, needsReviewCount: 1 },
+      lines,
+    };
+    const en = (await load(await buildBatchReportWorkbook(input, createTranslator(MESSAGES.en)))).worksheets[0];
+    expect(en.getCell("A4").value).toBe("Revenue");
+    expect((en.getRow(7).values as string[]).slice(1)).toContain("Customer");
+    expect(en.getCell(2, 1).value).toBe("Shipment: BT-01");
+
+    const legacy = await parseLegacyBatchReport(await buildBatchReportWorkbook(input));
+    expect(legacy.errors).toEqual([]);
+    expect(legacy.lines).toHaveLength(2);
+    expect(legacy.lines[1].needsReview).toBe(true);
   });
 });

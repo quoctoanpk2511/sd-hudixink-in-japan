@@ -6,13 +6,17 @@ import { AccessDenied } from "@/components/layout/access-denied";
 import { PageHeader } from "@/components/layout/page-header";
 import { getSessionUser } from "@/components/layout/session";
 import { Card, CardContent } from "@/components/ui/card";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { DetailSkeleton } from "../../products/_components/skeletons";
 import { getNavItem } from "../../products/_lib/nav-item";
 import { saveVendorAction } from "../actions";
 import { VendorForm } from "../_components/vendor-form";
 
-export const metadata: Metadata = { title: "Thêm người bán" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("masterData.vendor.new.title") };
+}
 
 export default function Page() {
   return (
@@ -23,19 +27,19 @@ export default function Page() {
 }
 
 async function NewVendor() {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "vendor.write")) return <AccessDenied />;
   const nav = getNavItem("/vendors");
   return (
     <>
       <PageHeader
-        title="Thêm người bán"
+        title={t("masterData.vendor.new.title")}
         titleJa={nav.labelJa}
-        description="Mã người bán (V-001…) do hệ thống tự cấp."
+        description={t("masterData.vendor.new.description")}
         actions={
           <Link href="/vendors" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Danh sách
+            {t("masterData.shared.backToList")}
           </Link>
         }
       />

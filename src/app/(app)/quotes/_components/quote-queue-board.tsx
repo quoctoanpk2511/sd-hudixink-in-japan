@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useT } from "@/i18n/client";
 import { CopyButton } from "@/components/data/copy-button";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,7 @@ function QueueLineRow({
   pending: boolean;
   canQuote: boolean;
 }) {
+  const t = useT();
   const floor = priceFloor(line);
   const below = isBelowFloor(price, floor);
   const warnId = `warn-${line.id}`;
@@ -59,7 +61,7 @@ function QueueLineRow({
             value={line.id}
             checked={selected}
             onChange={(e) => onSelect(e.currentTarget.checked)}
-            aria-label={`Chọn ${line.name}`}
+            aria-label={t("quotes.queue.select", { name: line.name })}
             className="-ml-1 shrink-0"
           />
         ) : null}
@@ -70,26 +72,28 @@ function QueueLineRow({
           <div className="mt-1 flex flex-wrap gap-1.5">
             {line.rejected ? (
               <Badge variant="shu">
-                Khách từ chối{line.previousPrice != null ? ` ${formatVND(line.previousPrice)}` : ""}
+                {line.previousPrice != null
+                  ? t("quotes.queue.rejectedAt", { price: formatVND(line.previousPrice) })
+                  : t("quotes.queue.rejected")}
               </Badge>
             ) : null}
             {line.daysSincePurchase != null ? (
-              <Badge variant="neutral">Mua cách đây {line.daysSincePurchase} ngày</Badge>
+              <Badge variant="neutral">{t("quotes.queue.purchasedDaysAgo", { n: line.daysSincePurchase })}</Badge>
             ) : null}
           </div>
         </div>
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Giá vốn / đv" value={formatVND(line.unitCostVnd)} />
-        <Stat label="Cước ước tính" value={formatVND(line.estShipping)} />
-        <Stat label="Đóng gói ước tính" value={formatVND(line.estPacking)} />
-        <Stat label="Giá gợi ý" value={formatVND(line.suggested)} />
+        <Stat label={t("quotes.queue.unitCost")} value={formatVND(line.unitCostVnd)} />
+        <Stat label={t("quotes.queue.estShipping")} value={formatVND(line.estShipping)} />
+        <Stat label={t("quotes.queue.estPacking")} value={formatVND(line.estPacking)} />
+        <Stat label={t("quotes.queue.suggested")} value={formatVND(line.suggested)} />
       </dl>
 
       <div className="space-y-1.5">
         <label htmlFor={`price-${line.id}`} className="text-xs text-ink-muted">
-          Giá bán / đv
+          {t("quotes.queue.price")}
         </label>
         {canQuote ? (
           <MoneyInput
@@ -106,7 +110,7 @@ function QueueLineRow({
         {below ? (
           <p id={warnId} className="flex items-start gap-1.5 text-xs font-medium text-yamabuki-ink">
             <AlertTriangle aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-            Thấp hơn giá vốn + cước + đóng gói ({formatVND(floor)}). Vẫn có thể báo giá.
+            {t("quotes.queue.belowFloor", { floor: formatVND(floor) })}
           </p>
         ) : null}
       </div>
@@ -119,10 +123,10 @@ function QueueLineRow({
             value={`line:${line.id}`}
             variant="outline"
             disabled={pending || price == null}
-            aria-label={`Báo giá riêng ${line.name}`}
+            aria-label={t("quotes.queue.quoteOneAria", { name: line.name })}
             className="max-lg:w-full"
           >
-            Báo giá dòng này
+            {t("quotes.queue.quoteOne")}
           </Button>
         </div>
       ) : null}
@@ -143,6 +147,7 @@ function QueueOrderForm({
   pending: boolean;
   canQuote: boolean;
 }) {
+  const t = useT();
   const [prices, setPrices] = useState<Prices>(() =>
     Object.fromEntries(lines.map((l) => [l.id, l.suggested ?? l.previousPrice])),
   );
@@ -164,9 +169,9 @@ function QueueOrderForm({
       className="overflow-hidden rounded-lg border border-line bg-card shadow-card">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/60 px-4 py-3">
         <h3 className="font-serif text-base font-semibold text-ink">
-          Đơn <span className="tabular-nums">{soNumber}</span>
+          <span className="tabular-nums">{t("quotes.order", { so: soNumber })}</span>
         </h3>
-        <p className="text-xs text-ink-muted">{lines.length} dòng chờ báo giá</p>
+        <p className="text-xs text-ink-muted">{t("quotes.queue.linesWaiting", { n: lines.length })}</p>
       </header>
       <ul className="divide-y divide-line">
         {lines.map((l) => (
@@ -186,21 +191,21 @@ function QueueOrderForm({
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
           <div className="text-sm">
             <p>
-              Tổng {chosen.length} dòng:{" "}
+              {t("ui.selectedCount", { n: chosen.length })}:{" "}
               <strong className="tabular-nums text-ink">{formatVND(total)}</strong>
             </p>
             {lowCount > 0 ? (
-              <p className="text-xs font-medium text-yamabuki-ink">{lowCount} dòng có giá thấp hơn giá sàn ước tính.</p>
+              <p className="text-xs font-medium text-yamabuki-ink">{t("quotes.queue.belowFloorCount", { n: lowCount })}</p>
             ) : null}
           </div>
           <SubmitButton
             name="intent"
             value="all"
             disabled={chosen.length === 0 || missingPrice || pending}
-            pendingLabel="Đang báo giá…"
+            pendingLabel={t("quotes.queue.quoting")}
             className="max-sm:w-full"
           >
-            Báo giá cả đơn ({chosen.length})
+            {t("quotes.queue.quoteAll", { n: chosen.length })}
           </SubmitButton>
         </footer>
       ) : null}
@@ -218,22 +223,23 @@ export function QuoteQueueBoard({
   /** Hiện khi hết dòng; board vẫn mount để giữ thông báo / nội dung báo giá vừa tạo. */
   empty?: ReactNode;
 }) {
+  const t = useT();
   const [state, action, pending] = useActionState(quoteItemsAction, null);
 
   return (
     <div className="space-y-8">
       {state ? (
         state.ok ? (
-          <Alert variant="success" title={state.message ?? "Đã báo giá."}>
+          <Alert variant="success" title={state.message ?? t("quotes.action.quoted")}>
             {state.data.text ? (
               <div className="mt-2 space-y-3">
                 <p className="rounded-md border border-matcha/30 bg-card/70 p-3 text-ink whitespace-pre-wrap">
                   {state.data.text}
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
-                  <CopyButton text={state.data.text} label="Sao chép báo giá" />
+                  <CopyButton text={state.data.text} label={t("quotes.copy")} />
                   <Link href="/quotes?tab=waiting" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-                    Xem danh sách chờ khách phản hồi
+                    {t("quotes.queue.seeWaiting")}
                   </Link>
                 </div>
               </div>

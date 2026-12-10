@@ -1,4 +1,6 @@
 import ExcelJS from "exceljs";
+import { MESSAGES, type Messages } from "@/i18n/messages";
+import { createTranslator, type Translator } from "@/i18n/translate";
 import { workbookToArrayBuffer } from "./util";
 
 /** Tiền VND đầy đủ, không dùng kVND. */
@@ -24,6 +26,8 @@ export type BatchReportLine = {
   /** Tỷ lệ 0..1. */
   margin?: number | null;
   note?: string | null;
+  /** Dòng cần xác nhận: tô nền (không phụ thuộc ngôn ngữ của ghi chú). */
+  needsReview?: boolean;
 };
 
 export type BatchReportInput = {
@@ -40,8 +44,15 @@ export type BatchReportInput = {
   generatedAt?: Date;
 };
 
+type T = Translator<Messages>;
+
+/** Mặc định tiếng Việt: giữ nguyên đầu ra cũ để parseLegacyBatchReport và test đối chiếu đọc lại được. */
+const defaultT: T = createTranslator(MESSAGES.vi);
+
 type Col = {
-  header: string;
+  key: string;
+  header: (t: T) => string;
+  wrap?: boolean;
   width: number;
   value: (l: BatchReportLine, i: number) => string | number | null;
   fmt?: string;
@@ -49,32 +60,35 @@ type Col = {
 };
 
 const COLS: Col[] = [
-  { header: "STT", width: 6, value: (l, i) => l.stt ?? i + 1 },
-  { header: "Đợt", width: 10, value: (l) => l.batchLabel ?? null },
-  { header: "Khách hàng", width: 20, value: (l) => l.customerName },
-  { header: "Sản phẩm khách đặt", width: 34, value: (l) => l.requestedText },
-  { header: "SL", width: 6, value: (l) => l.qty },
-  { header: "Sản phẩm đối chiếu", width: 36, value: (l) => l.matchedProductName ?? null },
-  { header: "Giá bán/đv", width: 16, value: (l) => l.unitPriceVnd ?? null, fmt: VND_FORMAT },
-  { header: "Doanh thu", width: 16, value: (l) => l.revenueVnd ?? null, fmt: VND_FORMAT },
-  { header: "Giá vốn/đv", width: 16, value: (l) => l.unitCostVnd ?? null, fmt: VND_FORMAT, group: "cost" },
-  { header: "Cước/đv", width: 14, value: (l) => l.unitShippingVnd ?? null, fmt: VND_FORMAT, group: "cost" },
-  { header: "Đóng gói/đv", width: 14, value: (l) => l.unitPackingVnd ?? null, fmt: VND_FORMAT, group: "cost" },
-  { header: "Tổng chi phí", width: 16, value: (l) => l.totalCostVnd ?? null, fmt: VND_FORMAT, group: "cost" },
-  { header: "LN gộp", width: 16, value: (l) => l.grossProfitVnd ?? null, fmt: VND_FORMAT, group: "profit" },
-  { header: "Biên LN", width: 10, value: (l) => l.margin ?? null, fmt: PCT_FORMAT, group: "profit" },
-  { header: "Ghi chú", width: 40, value: (l) => l.note ?? null },
+  { key: "no", header: (t) => t("batches.excel.colNo"), width: 6, value: (l, i) => l.stt ?? i + 1 },
+  { key: "batch", header: (t) => t("batches.excel.colBatch"), width: 10, value: (l) => l.batchLabel ?? null },
+  { key: "customer", header: (t) => t("batches.excel.colCustomer"), width: 20, value: (l) => l.customerName },
+  { key: "requested", header: (t) => t("batches.excel.colRequested"), width: 34, wrap: true, value: (l) => l.requestedText },
+  { key: "qty", header: (t) => t("batches.excel.colQty"), width: 6, value: (l) => l.qty },
+  { key: "matched", header: (t) => t("batches.excel.colMatched"), width: 36, wrap: true, value: (l) => l.matchedProductName ?? null },
+  { key: "unitPrice", header: (t) => t("batches.excel.colUnitPrice"), width: 16, value: (l) => l.unitPriceVnd ?? null, fmt: VND_FORMAT },
+  { key: "revenue", header: (t) => t("batches.excel.colRevenue"), width: 16, value: (l) => l.revenueVnd ?? null, fmt: VND_FORMAT },
+  { key: "unitCost", header: (t) => t("batches.excel.colUnitCost"), width: 16, value: (l) => l.unitCostVnd ?? null, fmt: VND_FORMAT, group: "cost" },
+  { key: "freight", header: (t) => t("batches.excel.colFreight"), width: 14, value: (l) => l.unitShippingVnd ?? null, fmt: VND_FORMAT, group: "cost" },
+  { key: "packing", header: (t) => t("batches.excel.colPacking"), width: 14, value: (l) => l.unitPackingVnd ?? null, fmt: VND_FORMAT, group: "cost" },
+  { key: "totalCost", header: (t) => t("batches.excel.colTotalCost"), width: 16, value: (l) => l.totalCostVnd ?? null, fmt: VND_FORMAT, group: "cost" },
+  { key: "profit", header: (t) => t("batches.excel.colProfit"), width: 16, value: (l) => l.grossProfitVnd ?? null, fmt: VND_FORMAT, group: "profit" },
+  { key: "margin", header: (t) => t("batches.excel.colMargin"), width: 10, value: (l) => l.margin ?? null, fmt: PCT_FORMAT, group: "profit" },
+  { key: "note", header: (t) => t("batches.excel.colNote"), width: 40, wrap: true, value: (l) => l.note ?? null },
 ];
 
 const INK = "FF1F2A44";
 const PAPER = "FFF6F1E7";
 
-/** Cột chi phí / LN chỉ xuất khi ít nhất một dòng có dữ liệu (người xem có quyền). */
-export async function buildBatchReportWorkbook(input: BatchReportInput): Promise<ArrayBuffer> {
+/**
+ * Cột chi phí / LN chỉ xuất khi ít nhất một dòng có dữ liệu (người xem có quyền).
+ * `t` quyết định ngôn ngữ của file; mặc định tiếng Việt.
+ */
+export async function buildBatchReportWorkbook(input: BatchReportInput, t: T = defaultT): Promise<ArrayBuffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "sd-hudixink";
   wb.created = input.generatedAt ?? new Date();
-  const ws = wb.addWorksheet(`Báo cáo ${input.batch.label}`.slice(0, 31));
+  const ws = wb.addWorksheet(t("batches.excel.sheet", { label: input.batch.label }).slice(0, 31));
 
   const hasGroup = (g: "cost" | "profit") =>
     input.lines.some((l) =>
@@ -85,13 +99,13 @@ export async function buildBatchReportWorkbook(input: BatchReportInput): Promise
 
   ws.mergeCells(1, 1, 1, lastCol);
   const title = ws.getCell(1, 1);
-  title.value = `BÁO CÁO DOANH THU & LỢI NHUẬN — ${input.batch.label.toUpperCase()}`;
+  title.value = t("batches.excel.title", { label: input.batch.label.toUpperCase() });
   title.font = { bold: true, size: 14, color: { argb: INK } };
 
   const meta = [
-    input.batch.code ? `Mã đợt: ${input.batch.code}` : null,
-    input.batch.carrierName ? `Vận chuyển: ${input.batch.carrierName}` : null,
-    input.batch.trackingNo ? `Mã vận đơn: ${input.batch.trackingNo}` : null,
+    input.batch.code ? t("batches.excel.metaCode", { v: input.batch.code }) : null,
+    input.batch.carrierName ? t("batches.excel.metaCarrier", { v: input.batch.carrierName }) : null,
+    input.batch.trackingNo ? t("batches.excel.metaTracking", { v: input.batch.trackingNo }) : null,
   ].filter(Boolean);
   if (meta.length) {
     ws.mergeCells(2, 1, 2, lastCol);
@@ -102,12 +116,12 @@ export async function buildBatchReportWorkbook(input: BatchReportInput): Promise
   // KPI: hàng 4 = nhãn, hàng 5 = giá trị.
   const s = input.summary;
   const kpis: { label: string; value: number | null; fmt: string }[] = [
-    { label: "Doanh thu", value: s.revenueVnd, fmt: VND_FORMAT },
+    { label: t("batches.excel.kpiRevenue"), value: s.revenueVnd, fmt: VND_FORMAT },
   ];
-  if (s.costVnd != null) kpis.push({ label: "Chi phí dòng đủ dữ liệu", value: s.costVnd, fmt: VND_FORMAT });
-  if (s.profitVnd != null) kpis.push({ label: "LN gộp", value: s.profitVnd, fmt: VND_FORMAT });
-  if (s.margin != null) kpis.push({ label: "Biên LN", value: s.margin, fmt: PCT_FORMAT });
-  kpis.push({ label: "Dòng cần xác nhận", value: s.needsReviewCount, fmt: "0" });
+  if (s.costVnd != null) kpis.push({ label: t("batches.excel.kpiCost"), value: s.costVnd, fmt: VND_FORMAT });
+  if (s.profitVnd != null) kpis.push({ label: t("batches.excel.kpiProfit"), value: s.profitVnd, fmt: VND_FORMAT });
+  if (s.margin != null) kpis.push({ label: t("batches.excel.kpiMargin"), value: s.margin, fmt: PCT_FORMAT });
+  kpis.push({ label: t("batches.excel.kpiReview"), value: s.needsReviewCount, fmt: "0" });
   kpis.forEach((k, i) => {
     const col = i * 2 + 1;
     const last = col + 1 <= lastCol ? col + 1 : col;
@@ -129,7 +143,7 @@ export async function buildBatchReportWorkbook(input: BatchReportInput): Promise
   const header = ws.getRow(HEADER_ROW);
   cols.forEach((c, i) => {
     const cell = header.getCell(i + 1);
-    cell.value = c.header;
+    cell.value = c.header(t);
     ws.getColumn(i + 1).width = c.width;
   });
   header.font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -145,9 +159,9 @@ export async function buildBatchReportWorkbook(input: BatchReportInput): Promise
       cell.value = v;
       if (c.fmt && v !== null) cell.numFmt = c.fmt;
       cell.border = { bottom: { style: "hair", color: { argb: "FFCCCCCC" } } };
-      if (c.header === "Ghi chú" || c.header.startsWith("Sản phẩm")) cell.alignment = { wrapText: true, vertical: "top" };
+      if (c.wrap) cell.alignment = { wrapText: true, vertical: "top" };
     });
-    if (line.note?.toUpperCase().includes("XÁC NHẬN")) {
+    if (line.needsReview || line.note?.toUpperCase().includes("XÁC NHẬN")) {
       row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: PAPER } };
     }
   });

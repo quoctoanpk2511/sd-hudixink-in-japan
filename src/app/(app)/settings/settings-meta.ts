@@ -1,30 +1,25 @@
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import { formatVND } from "@/lib/format";
 
-/** Nhãn tiếng Việt cho các khoá app_settings hiển thị trên trang Cài đặt. */
-export const SETTING_LABELS: Record<string, string> = {
-  fx_rate_jpy_vnd: "Tỷ giá JPY → VND",
-  default_markup_pct: "% lãi mặc định",
-  price_rounding_vnd: "Bước làm tròn giá",
-  default_packing_per_unit_vnd: "Đóng gói ước tính mỗi sản phẩm",
-  default_deposit_pct: "% cọc mặc định",
-  default_carrier_id: "Đơn vị vận chuyển mặc định",
-  default_weight_basis: "Cách tính cân",
-  default_volumetric_divisor: "Hệ số quy đổi thể tích",
-  default_allocation_method: "Cách phân bổ chi phí đợt",
-  quote_reminder_days: "Nhắc báo giá sau",
-};
+const SETTING_KEYS = [
+  "fx_rate_jpy_vnd",
+  "default_markup_pct",
+  "price_rounding_vnd",
+  "default_packing_per_unit_vnd",
+  "default_deposit_pct",
+  "default_carrier_id",
+  "default_weight_basis",
+  "default_volumetric_divisor",
+  "default_allocation_method",
+  "quote_reminder_days",
+] as const;
+type SettingKey = (typeof SETTING_KEYS)[number];
 
-export const WEIGHT_BASIS_LABEL: Record<string, string> = {
-  actual: "Cân thực tế",
-  volumetric: "Cân quy đổi thể tích",
-  max: "Lớn hơn của hai loại",
-};
-
-export const ALLOCATION_LABEL: Record<string, string> = {
-  by_weight: "Theo cân nặng",
-  by_qty: "Theo số lượng",
-  manual: "Nhập tay",
-};
+/** Nhãn theo ngôn ngữ của các khoá app_settings; khoá lạ giữ nguyên. */
+export function settingLabel(key: string, t: Translator<Messages>): string {
+  return (SETTING_KEYS as readonly string[]).includes(key) ? t(`settings.key.${key as SettingKey}`) : key;
+}
 
 /** jsonb -> number | null (chấp nhận số hoặc chuỗi số). */
 export function jsonNumber(value: unknown): number | null {
@@ -41,6 +36,7 @@ export function jsonString(value: unknown): string | null {
 export function formatSettingValue(
   key: string,
   value: unknown,
+  t: Translator<Messages>,
   carrierNames: ReadonlyMap<string, string> = new Map(),
 ): string {
   if (value === null || value === undefined) return "—";
@@ -57,15 +53,27 @@ export function formatSettingValue(
     case "default_volumetric_divisor":
       return n == null ? "—" : String(n);
     case "quote_reminder_days":
-      return n == null ? "—" : `${n} ngày`;
+      return n == null ? "—" : t("settings.value.days", { n });
     case "default_carrier_id": {
       const id = jsonString(value);
-      return id ? (carrierNames.get(id) ?? "Đơn vị đã xoá") : "Chưa chọn";
+      return id ? (carrierNames.get(id) ?? t("settings.value.carrierDeleted")) : t("settings.value.notSelected");
     }
     case "default_weight_basis":
-      return WEIGHT_BASIS_LABEL[String(value)] ?? String(value);
+      return value === "actual"
+        ? t("settings.defaults.weightActual")
+        : value === "volumetric"
+          ? t("settings.defaults.weightVolumetric")
+          : value === "max"
+            ? t("settings.defaults.weightMax")
+            : String(value);
     case "default_allocation_method":
-      return ALLOCATION_LABEL[String(value)] ?? String(value);
+      return value === "by_weight"
+        ? t("settings.defaults.allocByWeight")
+        : value === "by_qty"
+          ? t("settings.defaults.allocByQty")
+          : value === "manual"
+            ? t("settings.defaults.allocManual")
+            : String(value);
     default:
       return typeof value === "string" ? value : JSON.stringify(value);
   }

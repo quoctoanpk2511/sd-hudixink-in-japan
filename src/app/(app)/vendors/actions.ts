@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getT } from "@/i18n/server";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { id as idSchema } from "@/lib/schemas/common";
 import { vendorSchema } from "@/lib/schemas/vendor";
 import { createClient } from "@/lib/supabase/server";
+import { UserError } from "@/lib/user-error";
 import { formToObject } from "../products/_lib/form-data";
 import { guard } from "../products/_lib/guard";
 
@@ -20,6 +22,7 @@ export async function saveVendorAction(fd: FormData): Promise<ActionResult<{ id:
   if (!parsed.success) return zodFail(parsed.error);
   const v = parsed.data;
   const vendorId = idParsed.data;
+  const t = await getT();
 
   const res = await runAction(async () => {
     const supabase = await createClient();
@@ -35,14 +38,14 @@ export async function saveVendorAction(fd: FormData): Promise<ActionResult<{ id:
     if (vendorId) {
       const { data, error } = await supabase.from("vendors").update(row).eq("id", vendorId).select("id");
       if (error) throw error;
-      if (!data?.length) throw new Error("Không tìm thấy người bán hoặc bạn không có quyền sửa.");
+      if (!data?.length) throw new UserError(t("masterData.vendor.error.notFound"));
       return { id: vendorId };
     }
     // `code` (V-001…) do DB tự sinh.
     const { data, error } = await supabase.from("vendors").insert({ ...row, code: "" }).select("id").single();
     if (error) throw error;
     return { id: data.id };
-  }, vendorId ? "Đã lưu người bán." : "Đã tạo người bán.");
+  }, vendorId ? t("masterData.vendor.action.saved") : t("masterData.vendor.action.created"));
 
   if (res.ok) {
     revalidatePath("/vendors");

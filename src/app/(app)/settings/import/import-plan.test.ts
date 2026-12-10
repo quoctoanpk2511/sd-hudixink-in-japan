@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { MESSAGES } from "@/i18n/messages";
+import { createTranslator } from "@/i18n/translate";
 import type { ImportOrderRow, ImportProductRow } from "@/lib/excel/parse-import";
 import {
   buildRpcItems,
@@ -161,4 +163,21 @@ describe("buildRpcItems", () => {
 
 describe("chunk", () => {
   it("chia lô", () => expect(chunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]));
+});
+
+describe("thông báo theo ngôn ngữ", () => {
+  const vi = createTranslator(MESSAGES.vi);
+  const en = createTranslator(MESSAGES.en);
+
+  it("validateUpload trả câu lỗi theo t", () => {
+    expect(validateUpload(null)).toEqual({ ok: false, error: "Vui lòng chọn file Excel (.xlsx)." });
+    expect(validateUpload(null, en)).toEqual({ ok: false, error: "Please choose an Excel file (.xlsx)." });
+    expect(validateUpload({ name: "a.csv", size: 1 }, vi)).toEqual({ ok: false, error: "Chỉ nhận file .xlsx." });
+  });
+
+  it("classifyProducts: lý do theo ngôn ngữ", () => {
+    const rows = [product({ row: 2 }), product({ row: 3 })];
+    expect(classifyProducts(rows, [], vi)[1].reason).toBe("Trùng với một dòng phía trên trong file");
+    expect(classifyProducts(rows, [], en)[1].reason).toBe("Duplicates an earlier row in the file");
+  });
 });

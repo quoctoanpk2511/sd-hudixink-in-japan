@@ -1,10 +1,12 @@
 import { formatJPY, formatVND } from "@/lib/format";
 
-export const WEIGHT_BASIS_LABEL: Record<string, string> = {
-  actual: "Cân thật",
-  volumetric: "Cân quy đổi",
-  max: "Lấy số lớn hơn",
-};
+/** Cách tính cân; nhãn hiển thị: t(`enums.weightBasis.${code}`). */
+export const WEIGHT_BASES = ["actual", "volumetric", "max"] as const;
+export type WeightBasis = (typeof WEIGHT_BASES)[number];
+
+export function isWeightBasis(value: string): value is WeightBasis {
+  return (WEIGHT_BASES as readonly string[]).includes(value);
+}
 
 export const CURRENCY_LABEL: Record<string, string> = { VND: "VND (₫)", JPY: "JPY (¥)" };
 

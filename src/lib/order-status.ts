@@ -19,28 +19,6 @@ export type ItemStatusCode = (typeof ITEM_STATUSES)[number];
 export const PRICE_STATUSES = ["NOT_PRICED", "QUOTED", "ACCEPTED", "REJECTED"] as const;
 export type PriceStatusCode = (typeof PRICE_STATUSES)[number];
 
-export const ITEM_STATUS_LABEL: Record<ItemStatusCode, string> = {
-  WISHLIST: "Wishlist",
-  CONFIRMED: "Đã chốt",
-  PURCHASED: "Đã mua",
-  OUT_OF_STOCK: "Hết hàng",
-  PACKED: "Đã đóng gói",
-  SHIPPED: "Đã chuyển",
-  ARRIVED_VN: "Đã về VN",
-  DELIVERED: "Đã giao",
-  COMPLETED: "Hoàn tất",
-  CANCELLED: "Đã huỷ",
-  RETURNED: "Trả hàng",
-  TRANSFERRED: "Đã chuyển khách",
-};
-
-export const PRICE_STATUS_LABEL: Record<PriceStatusCode, string> = {
-  NOT_PRICED: "Chưa báo giá",
-  QUOTED: "Đã báo giá",
-  ACCEPTED: "Khách đồng ý",
-  REJECTED: "Khách từ chối",
-};
-
 export type StatusTone = "neutral" | "ai" | "shu" | "matcha" | "yamabuki";
 
 export const ITEM_STATUS_TONE: Record<ItemStatusCode, StatusTone> = {

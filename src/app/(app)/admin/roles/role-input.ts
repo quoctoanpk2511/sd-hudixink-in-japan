@@ -12,25 +12,9 @@ export const createRoleSchema = z.object({
   description: optionalText(300),
 });
 
-export const MODULE_LABEL: Record<string, string> = {
-  product: "Sản phẩm",
-  customer: "Khách hàng",
-  vendor: "Người bán",
-  carrier: "Vận chuyển",
-  order: "Đơn hàng",
-  purchase: "Mua hàng",
-  batch: "Đợt hàng",
-  status: "Trạng thái dòng đơn",
-  quote: "Báo giá",
-  finance: "Tài chính",
-  payment: "Thanh toán",
-  report: "Báo cáo",
-  settings: "Cài đặt",
-  admin: "Quản trị",
-};
-
 export type PermissionRow = { code: string; module: string; description: string };
-export type ModuleGroup = { module: string; label: string; permissions: PermissionRow[] };
+/** `module` là mã module; nhãn theo ngôn ngữ lấy qua moduleLabel() (../labels). */
+export type ModuleGroup = { module: string; permissions: PermissionRow[] };
 
 /** Nhóm quyền theo module, giữ thứ tự xuất hiện. */
 export function groupPermissions(perms: readonly PermissionRow[]): ModuleGroup[] {
@@ -38,7 +22,7 @@ export function groupPermissions(perms: readonly PermissionRow[]): ModuleGroup[]
   for (const p of perms) {
     let g = groups.get(p.module);
     if (!g) {
-      g = { module: p.module, label: MODULE_LABEL[p.module] ?? p.module, permissions: [] };
+      g = { module: p.module, permissions: [] };
       groups.set(p.module, g);
     }
     g.permissions.push(p);

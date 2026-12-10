@@ -10,15 +10,19 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { formatDate, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { DialogButton } from "./_components/dialog-button";
 import { CreateBatchForm } from "./_components/create-batch-form";
-import { batchStatusLabel, batchStatusTone, formatKg } from "./_lib/meta";
+import { batchStatusTone, formatKg, isBatchStatus } from "./_lib/meta";
 import { getActiveCarriers } from "./_lib/queries";
 
-export const metadata: Metadata = { title: "Đợt hàng" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.batches") };
+}
 
 type Row = {
   id: string;
@@ -34,7 +38,7 @@ type Row = {
 };
 
 async function BatchList() {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "batch.write")) return <AccessDenied />;
 
   const supabase = await createClient();
@@ -69,7 +73,7 @@ async function BatchList() {
   const columns: DataColumn<Row>[] = [
     {
       key: "code",
-      header: "Mã đợt",
+      header: t("batches.list.colCode"),
       primary: true,
       cell: (r) => (
         <Link
@@ -80,24 +84,29 @@ async function BatchList() {
         </Link>
       ),
     },
-    { key: "name", header: "Tên đợt", cell: (r) => r.name ?? <span className="text-ink-muted">—</span> },
-    { key: "carrier", header: "Vận chuyển", cell: (r) => r.carrier ?? <span className="text-ink-muted">—</span> },
+    { key: "name", header: t("batches.list.colName"), cell: (r) => r.name ?? <span className="text-ink-muted">—</span> },
+    { key: "carrier", header: t("nav.carriers"), cell: (r) => r.carrier ?? <span className="text-ink-muted">—</span> },
     {
       key: "status",
-      header: "Trạng thái",
-      cell: (r) => <StatusBadge tone={batchStatusTone(r.status)} label={batchStatusLabel(r.status)} />,
+      header: t("batches.list.colStatus"),
+      cell: (r) => (
+        <StatusBadge
+          tone={batchStatusTone(r.status)}
+          label={isBatchStatus(r.status) ? t(`enums.batchStatus.${r.status}`) : r.status}
+        />
+      ),
     },
-    { key: "ship", header: "Ngày gửi", hideOnMobile: true, cell: (r) => formatDate(r.shipDate) },
-    { key: "lines", header: "Số dòng", align: "right", cell: (r) => r.lineCount },
-    { key: "weight", header: "Cân tính cước", align: "right", cell: (r) => formatKg(r.weightKg) },
+    { key: "ship", header: t("batches.list.colShipDate"), hideOnMobile: true, cell: (r) => formatDate(r.shipDate) },
+    { key: "lines", header: t("batches.list.colLines"), align: "right", cell: (r) => r.lineCount },
+    { key: "weight", header: t("batches.list.colWeight"), align: "right", cell: (r) => formatKg(r.weightKg) },
     {
       key: "shipping",
-      header: "Cước",
+      header: t("batches.list.colFreight"),
       align: "right",
       cell: (r) => (
         <span>
           {formatVND(r.shippingVnd)}
-          {r.shippingIsEstimate ? <span className="ml-1 text-xs text-ink-muted">(ước tính)</span> : null}
+          {r.shippingIsEstimate ? <span className="ml-1 text-xs text-ink-muted">{t("batches.list.estimate")}</span> : null}
         </span>
       ),
     },
@@ -107,9 +116,9 @@ async function BatchList() {
     <div className="space-y-4">
       <div className="flex justify-end">
         <DialogButton
-          label="Tạo đợt mới"
-          title="Tạo đợt hàng"
-          description="Đợt gom các dòng đã mua để gửi chung một chuyến."
+          label={t("batches.list.create")}
+          title={t("batches.list.createTitle")}
+          description={t("batches.list.createDesc")}
           variant="primary"
           icon={<Plus aria-hidden="true" />}
         >
@@ -120,13 +129,13 @@ async function BatchList() {
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
-        caption="Danh sách đợt hàng"
+        caption={t("batches.list.caption")}
         empty={
           <Card>
             <EmptyState
               icon={Package}
-              title="Chưa có đợt hàng nào"
-              description="Tạo đợt đầu tiên rồi thêm các dòng đã mua vào để theo dõi cước và báo cáo."
+              title={t("batches.list.emptyTitle")}
+              description={t("batches.list.emptyBody")}
             />
           </Card>
         }
@@ -150,13 +159,14 @@ function ListSkeleton() {
   );
 }
 
-export default function Page() {
+export default async function Page() {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Đợt hàng"
+        title={t("nav.batches")}
         titleJa="出荷便"
-        description="Quản lý từng chuyến hàng từ Nhật về Việt Nam: thùng, cước, phân bổ chi phí và báo cáo."
+        description={t("batches.list.description")}
       />
       <Suspense fallback={<ListSkeleton />}>
         <BatchList />

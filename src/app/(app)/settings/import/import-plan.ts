@@ -2,8 +2,12 @@
  * Logic thuần cho bước nhập Excel: chuẩn hoá khoá, phân loại sản phẩm mới / trùng,
  * gom đơn theo khách, dựng payload RPC. Không đụng DB nên test được bằng Vitest.
  */
+import { MESSAGES, type Messages } from "@/i18n/messages";
+import { createTranslator, type Translator } from "@/i18n/translate";
 import type { ImportOrderRow, ImportProductRow } from "@/lib/excel/parse-import";
 import type { LegacyReportLine } from "@/lib/excel/parse-legacy-report";
+
+const defaultT = createTranslator(MESSAGES.vi);
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 /** Ngưỡng điểm search_variants để tự khớp sản phẩm; thấp hơn thì coi là chưa khớp. */
@@ -26,12 +30,15 @@ export function chunk<T>(arr: readonly T[], size: number): T[][] {
   return out;
 }
 
-export function validateUpload(file: { name: string; size: number } | null | undefined):
+export function validateUpload(
+  file: { name: string; size: number } | null | undefined,
+  t: Translator<Messages> = defaultT,
+):
   | { ok: true }
   | { ok: false; error: string } {
-  if (!file || file.size === 0) return { ok: false, error: "Vui lòng chọn file Excel (.xlsx)." };
-  if (!file.name.toLowerCase().endsWith(".xlsx")) return { ok: false, error: "Chỉ nhận file .xlsx." };
-  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: "File quá lớn (tối đa 5 MB)." };
+  if (!file || file.size === 0) return { ok: false, error: t("settings.import.upload.required") };
+  if (!file.name.toLowerCase().endsWith(".xlsx")) return { ok: false, error: t("settings.import.upload.onlyXlsx") };
+  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: t("settings.import.upload.tooLarge") };
   return { ok: true };
 }
 
@@ -83,7 +90,11 @@ export type PlannedProduct = {
   reason: string | null;
 };
 
-export function classifyProducts(rows: readonly ImportProductRow[], variants: readonly ExistingVariant[]): PlannedProduct[] {
+export function classifyProducts(
+  rows: readonly ImportProductRow[],
+  variants: readonly ExistingVariant[],
+  t: Translator<Messages> = defaultT,
+): PlannedProduct[] {
   const productByName = new Map<string, string>();
   const variantKeys = new Set<string>();
   const jans = new Set<string>();
@@ -101,23 +112,23 @@ export function classifyProducts(rows: readonly ImportProductRow[], variants: re
     const lk = normKey(row.variantLabel);
     const fileKey = `${pk}|${lk}`;
     if (seenInFile.has(fileKey)) {
-      return { row, status: "duplicate_in_file", reason: "Trùng với một dòng phía trên trong file" };
+      return { row, status: "duplicate_in_file", reason: t("settings.import.reason.duplicateInFile") };
     }
     if (row.janCode && jans.has(row.janCode)) {
       seenInFile.add(fileKey);
-      return { row, status: "duplicate", reason: "Mã JAN đã tồn tại" };
+      return { row, status: "duplicate", reason: t("settings.import.reason.janExists") };
     }
     seenInFile.add(fileKey);
     const pid = productByName.get(pk);
     if (pid) {
       if (variantKeys.has(`${pid}|${lk}`)) {
-        return { row, status: "duplicate", reason: "Đã có sản phẩm và biến thể này" };
+        return { row, status: "duplicate", reason: t("settings.import.reason.alreadyExists") };
       }
       if (row.janCode) jans.add(row.janCode);
-      return { row, status: "new_variant", reason: "Thêm biến thể vào sản phẩm đã có" };
+      return { row, status: "new_variant", reason: t("settings.import.reason.addVariant") };
     }
     if (row.janCode) jans.add(row.janCode);
-    if (namesInFile.has(pk)) return { row, status: "new_variant", reason: "Thêm biến thể vào sản phẩm mới ở dòng trên" };
+    if (namesInFile.has(pk)) return { row, status: "new_variant", reason: t("settings.import.reason.addVariantAbove") };
     namesInFile.add(pk);
     return { row, status: "new_product", reason: null };
   });

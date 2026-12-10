@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { quoteItemsSchema, respondQuoteSchema } from "@/lib/schemas/quote";
@@ -33,6 +34,7 @@ export async function quoteItemsAction(
   const parsed = quoteItemsSchema.safeParse(parseQuoteForm(formData));
   if (!parsed.success) return zodFail(parsed.error);
   const { items } = parsed.data;
+  const t = await getT();
 
   return runAction(async () => {
     const supabase = await createClient();
@@ -68,7 +70,7 @@ export async function quoteItemsAction(
         .join("\n\n");
     }
     return { count: Number(count ?? items.length), text };
-  }, "Đã báo giá.");
+  }, t("quotes.action.quoted"));
 }
 
 /** Ghi nhận khách đồng ý / từ chối (RPC respond_quote). */
@@ -79,8 +81,9 @@ export async function respondQuoteAction(
   const denied = await guard("quote.accept");
   if (denied) return denied;
 
+  const t = await getT();
   const form = parseRespondForm(formData);
-  if (!form) return { ok: false, error: "Thao tác không hợp lệ." };
+  if (!form) return { ok: false, error: t("quotes.action.invalid") };
   const parsed = respondQuoteSchema.safeParse(form);
   if (!parsed.success) return zodFail(parsed.error);
   const { itemIds, accepted, note } = parsed.data;
@@ -97,6 +100,6 @@ export async function respondQuoteAction(
       refresh();
       return { count: Number(count ?? itemIds.length) };
     },
-    accepted ? "Đã ghi nhận khách đồng ý." : "Đã ghi nhận khách từ chối.",
+    accepted ? t("quotes.action.accepted") : t("quotes.action.rejected"),
   );
 }

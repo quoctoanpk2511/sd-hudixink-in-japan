@@ -1,20 +1,24 @@
+"use client";
+
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { useT } from "@/i18n/client";
 import { createBatchAction } from "../actions";
 import { ActionForm } from "./action-form";
 
 export function CreateBatchForm({ carriers }: { carriers: { id: string; name: string }[] }) {
+  const t = useT();
   return (
     <ActionForm action={createBatchAction}>
-      <Field label="Tên đợt" required hint="Ví dụ: Đợt tháng 12">
+      <Field label={t("batches.settings.name")} required hint={t("batches.create.nameHint")}>
         <Input name="name" maxLength={200} autoComplete="off" />
       </Field>
-      <Field label="Đơn vị vận chuyển" hint="Cách tính cân và đơn giá cước được sao từ đơn vị này, sửa riêng cho đợt được.">
+      <Field label={t("nav.carriers")} hint={t("batches.create.carrierHint")}>
         <Select name="carrierId" defaultValue="">
-          <option value="">Chưa chọn</option>
+          <option value="">{t("batches.create.notChosen")}</option>
           {carriers.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -22,11 +26,11 @@ export function CreateBatchForm({ carriers }: { carriers: { id: string; name: st
           ))}
         </Select>
       </Field>
-      <Field label="Ghi chú">
+      <Field label={t("common.note")}>
         <Textarea name="note" rows={2} />
       </Field>
-      <SubmitButton pendingLabel="Đang tạo…" className="w-full sm:w-auto">
-        Tạo đợt
+      <SubmitButton pendingLabel={t("batches.create.creating")} className="w-full sm:w-auto">
+        {t("batches.create.submit")}
       </SubmitButton>
     </ActionForm>
   );

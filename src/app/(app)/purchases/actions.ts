@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import type { Permission } from "@/lib/permissions";
@@ -32,12 +33,13 @@ export async function purchaseFormAction(
   _prev: ActionResult<{ id?: string }> | null,
   formData: FormData,
 ): Promise<ActionResult<{ id?: string }>> {
+  const t = await getT();
   const oosId = parseOutOfStockIntent(formData);
   if (oosId) {
     const denied = await guard("status.jp");
     if (denied) return denied;
     const idCheck = z.guid().safeParse(oosId);
-    if (!idCheck.success) return { ok: false, error: "Thiếu hoặc sai mã dòng hàng" };
+    if (!idCheck.success) return { ok: false, error: t("purchases.action.badItemId") };
     return runAction(async () => {
       const supabase = await createClient();
       const { error } = await supabase.rpc("set_order_items_status", {
@@ -47,7 +49,7 @@ export async function purchaseFormAction(
       if (error) throw error;
       refresh();
       return {};
-    }, "Đã đánh dấu hết hàng.");
+    }, t("purchases.action.oosDone"));
   }
 
   const denied = await guard("purchase.write");
@@ -71,7 +73,7 @@ export async function purchaseFormAction(
     if (error) throw error;
     refresh();
     return { id: data as string };
-  }, "Đã tạo phiếu mua.");
+  }, t("purchases.action.created"));
   if (result.ok && result.data.id) redirect(`/purchases/${result.data.id}`);
   return result;
 }
@@ -81,6 +83,7 @@ export async function cancelPurchaseAction(
   _prev: ActionResult | null,
   formData: FormData,
 ): Promise<ActionResult> {
+  const t = await getT();
   const denied = await guard("purchase.write");
   if (denied) return denied;
   const parsed = cancelPurchaseSchema.safeParse({
@@ -96,5 +99,5 @@ export async function cancelPurchaseAction(
     if (error) throw error;
     refresh();
     revalidatePath(`/purchases/${purchaseId}`);
-  }, "Đã huỷ phiếu mua.");
+  }, t("purchases.action.cancelled"));
 }

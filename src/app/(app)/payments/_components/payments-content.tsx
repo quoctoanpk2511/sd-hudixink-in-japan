@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Banknote, Scale, Hourglass } from "lucide-react";
+import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatVND } from "@/lib/format";
 import { buildHref } from "@/components/data/query-string";
@@ -15,7 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
 import { StatCard } from "@/components/ui/stat-card";
 import { Button } from "@/components/ui/button";
-import { KIND_LABEL, depositShortfall, kindLabel, methodLabel } from "../payment-logic";
+import { depositShortfall, type PaymentKind, type PaymentMethod } from "../payment-logic";
 import { CancelPaymentButton } from "./cancel-payment-button";
 
 const PAGE_SIZE = 20;
@@ -37,13 +38,15 @@ export async function PaymentsContent(props: Props) {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function ErrorBox({ message }: { message: string }) {
-  return <Alert variant="error">Không tải được dữ liệu: {message}</Alert>;
+async function ErrorBox({ message }: { message: string }) {
+  const t = await getT();
+  return <Alert variant="error">{t("payments.error.load", { message })}</Alert>;
 }
 
 /* ---------------------------------- Danh sách ---------------------------------- */
 
 async function ListTab({ customerId, kind, page, canWrite }: Props) {
+  const t = await getT();
   const supabase = await createClient();
   const current = parsePage(page);
   const kindFilter = KINDS.find((k) => k === kind);
@@ -66,6 +69,8 @@ async function ListTab({ customerId, kind, page, canWrite }: Props) {
   const nameOf = new Map(customers.map((c) => [c.customer_id, c.name]));
   const rows = paymentsRes.data ?? [];
   const params = { tab: "list", customer: customerFilter, kind: kindFilter };
+  const kindText = (k: string) => t(`enums.paymentKind.${k as PaymentKind}`);
+  const methodText = (m: string) => t(`enums.paymentMethod.${m as PaymentMethod}`);
 
   return (
     <div className="space-y-4">
@@ -75,18 +80,18 @@ async function ListTab({ customerId, kind, page, canWrite }: Props) {
           params={params}
           paramName="kind"
           active={kindFilter}
-          label="Lọc theo loại"
-          options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+          label={t("payments.list.filterKind")}
+          options={KINDS.map((k) => ({ value: k, label: t(`enums.paymentKind.${k}`) }))}
         />
         <form action="/payments" method="get" className="flex items-end gap-2">
           <input type="hidden" name="tab" value="list" />
           {kindFilter ? <input type="hidden" name="kind" value={kindFilter} /> : null}
           <div className="w-full min-w-0 sm:w-64">
             <label htmlFor="flt-customer" className="sr-only">
-              Lọc theo khách hàng
+              {t("payments.list.filterCustomer")}
             </label>
             <Select id="flt-customer" name="customer" defaultValue={customerFilter ?? ""}>
-              <option value="">Tất cả khách hàng</option>
+              <option value="">{t("payments.list.allCustomers")}</option>
               {customers.map((c) => (
                 <option key={c.customer_id} value={c.customer_id}>
                   {c.name}
@@ -95,25 +100,25 @@ async function ListTab({ customerId, kind, page, canWrite }: Props) {
             </Select>
           </div>
           <Button type="submit" variant="outline">
-            Lọc
+            {t("payments.list.filter")}
           </Button>
         </form>
       </div>
 
       <DataList
-        caption="Danh sách thanh toán"
+        caption={t("payments.list.caption")}
         rows={rows}
         rowKey={(r) => r.id}
         empty={
           <Card>
             <EmptyState
               icon={Banknote}
-              title="Chưa có khoản thanh toán nào"
-              description="Các khoản cọc, thanh toán và hoàn tiền sẽ hiện ở đây."
+              title={t("payments.list.emptyTitle")}
+              description={t("payments.list.emptyDescription")}
               action={
                 canWrite ? (
                   <Link href="/payments/new" className={buttonVariants()}>
-                    Ghi nhận thanh toán
+                    {t("payments.action.record")}
                   </Link>
                 ) : undefined
               }
@@ -121,26 +126,26 @@ async function ListTab({ customerId, kind, page, canWrite }: Props) {
           </Card>
         }
         columns={[
-          { key: "paid_at", header: "Ngày", cell: (r) => formatDate(r.paid_at), className: "whitespace-nowrap" },
+          { key: "paid_at", header: t("payments.list.colDate"), cell: (r) => formatDate(r.paid_at), className: "whitespace-nowrap" },
           {
             key: "customer",
-            header: "Khách",
+            header: t("term.customer"),
             primary: true,
             cell: (r) => nameOf.get(r.customer_id) ?? "—",
           },
           {
             key: "kind",
-            header: "Loại",
+            header: t("payments.list.colKind"),
             cell: (r) => (
               <Badge variant={r.kind === "deposit" ? "yamabuki" : r.kind === "refund" ? "shu" : "indigo"}>
-                {kindLabel(r.kind)}
+                {kindText(r.kind)}
               </Badge>
             ),
           },
-          { key: "method", header: "Phương thức", cell: (r) => methodLabel(r.method) },
+          { key: "method", header: t("payments.form.method"), cell: (r) => methodText(r.method) },
           {
             key: "amount",
-            header: "Số tiền",
+            header: t("payments.form.amount"),
             align: "right",
             cell: (r) => (
               <span className={r.status === "CANCELLED" ? "text-ink-muted line-through" : "font-medium"}>
@@ -149,12 +154,16 @@ async function ListTab({ customerId, kind, page, canWrite }: Props) {
               </span>
             ),
           },
-          { key: "ref", header: "Tham chiếu", cell: (r) => r.reference ?? "—", hideOnMobile: true },
+          { key: "ref", header: t("payments.list.colReference"), cell: (r) => r.reference ?? "—", hideOnMobile: true },
           {
             key: "status",
-            header: "Trạng thái",
+            header: t("payments.list.colStatus"),
             cell: (r) =>
-              r.status === "CANCELLED" ? <Badge variant="neutral">Đã huỷ</Badge> : <Badge variant="matcha">Đã ghi nhận</Badge>,
+              r.status === "CANCELLED" ? (
+                <Badge variant="neutral">{t("enums.paymentStatus.CANCELLED")}</Badge>
+              ) : (
+                <Badge variant="matcha">{t("enums.paymentStatus.POSTED")}</Badge>
+              ),
           },
           {
             key: "actions",
@@ -164,7 +173,7 @@ async function ListTab({ customerId, kind, page, canWrite }: Props) {
               canWrite && r.status !== "CANCELLED" ? (
                 <CancelPaymentButton
                   paymentId={r.id}
-                  summary={`${kindLabel(r.kind)} ${formatDate(r.paid_at)} - ${nameOf.get(r.customer_id) ?? "khách"}`}
+                  summary={`${kindText(r.kind)} ${formatDate(r.paid_at)} - ${nameOf.get(r.customer_id) ?? t("payments.list.customerFallback")}`}
                   amountVnd={r.amount_vnd}
                 />
               ) : null,
@@ -180,6 +189,7 @@ async function ListTab({ customerId, kind, page, canWrite }: Props) {
 /* ----------------------------------- Công nợ ----------------------------------- */
 
 async function BalanceTab({ page, canWrite }: Props) {
+  const t = await getT();
   const supabase = await createClient();
   const current = parsePage(page);
   const { data, error, count } = await supabase
@@ -204,24 +214,24 @@ async function BalanceTab({ page, canWrite }: Props) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="Tổng còn nợ" tone="shu" value={formatVND(sum("balance_vnd", true))} hint="Khách còn thiếu sau khi giao" icon={<Scale />} />
-        <StatCard label="Đã giao" tone="ai" value={formatVND(sum("delivered_vnd"))} />
-        <StatCard label="Đã thu" tone="matcha" value={formatVND(sum("paid_vnd"))} />
+        <StatCard label={t("payments.balance.totalOwed")} tone="shu" value={formatVND(sum("balance_vnd", true))} hint={t("payments.balance.totalOwedHint")} icon={<Scale />} />
+        <StatCard label={t("payments.balance.delivered")} tone="ai" value={formatVND(sum("delivered_vnd"))} />
+        <StatCard label={t("payments.balance.collected")} tone="matcha" value={formatVND(sum("paid_vnd"))} />
       </div>
 
       <DataList
-        caption="Công nợ theo khách"
+        caption={t("payments.balance.caption")}
         rows={rows}
         rowKey={(r) => r.customer_id}
         empty={
           <Card>
-            <EmptyState icon={Scale} title="Chưa có công nợ" description="Công nợ xuất hiện khi khách có đơn hàng." />
+            <EmptyState icon={Scale} title={t("payments.balance.emptyTitle")} description={t("payments.balance.emptyDescription")} />
           </Card>
         }
         columns={[
           {
             key: "name",
-            header: "Khách",
+            header: t("term.customer"),
             primary: true,
             cell: (r) => (
               <>
@@ -229,13 +239,13 @@ async function BalanceTab({ page, canWrite }: Props) {
               </>
             ),
           },
-          { key: "orders", header: "Số đơn", align: "right", cell: (r) => r.order_count ?? 0 },
-          { key: "ordered", header: "Đã đặt", align: "right", cell: (r) => formatVND(r.ordered_vnd) },
-          { key: "delivered", header: "Đã giao", align: "right", cell: (r) => formatVND(r.delivered_vnd) },
-          { key: "paid", header: "Đã trả", align: "right", cell: (r) => formatVND(r.paid_vnd) },
+          { key: "orders", header: t("payments.balance.colOrders"), align: "right", cell: (r) => r.order_count ?? 0 },
+          { key: "ordered", header: t("payments.balance.colOrdered"), align: "right", cell: (r) => formatVND(r.ordered_vnd) },
+          { key: "delivered", header: t("payments.balance.delivered"), align: "right", cell: (r) => formatVND(r.delivered_vnd) },
+          { key: "paid", header: t("payments.balance.colPaid"), align: "right", cell: (r) => formatVND(r.paid_vnd) },
           {
             key: "balance",
-            header: "Còn nợ",
+            header: t("payments.balance.colOwed"),
             align: "right",
             cell: (r) => (
               <span className={(r.balance_vnd ?? 0) > 0 ? "font-semibold text-shu-ink" : "text-ink-muted"}>
@@ -252,9 +262,9 @@ async function BalanceTab({ page, canWrite }: Props) {
                 <Link
                   href={`/payments/new?customer=${r.customer_id}`}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
-                  aria-label={`Ghi nhận thanh toán cho ${r.name}`}
+                  aria-label={t("payments.balance.recordFor", { name: r.name })}
                 >
-                  Ghi nhận
+                  {t("payments.balance.record")}
                 </Link>
               ) : null,
           },
@@ -268,6 +278,7 @@ async function BalanceTab({ page, canWrite }: Props) {
 /* ------------------------------------ Chờ cọc ----------------------------------- */
 
 async function DepositTab({ canWrite }: Props) {
+  const t = await getT();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("v_sales_order_summary")
@@ -291,26 +302,26 @@ async function DepositTab({ canWrite }: Props) {
   return (
     <div className="space-y-4">
       <StatCard
-        label="Cọc còn thiếu"
+        label={t("payments.deposit.shortfall")}
         tone="yamabuki"
         value={formatVND(total)}
-        hint={`${rows.length} đơn đang chờ cọc`}
+        hint={t("payments.deposit.count", { n: rows.length })}
         icon={<Hourglass />}
         className="sm:max-w-sm"
       />
       <DataList
-        caption="Đơn đang chờ cọc"
+        caption={t("payments.deposit.caption")}
         rows={rows}
         rowKey={(r) => r.id}
         empty={
           <Card>
-            <EmptyState icon={Hourglass} title="Không có đơn nào chờ cọc" description="Tất cả đơn đang mở đã đủ cọc yêu cầu." />
+            <EmptyState icon={Hourglass} title={t("payments.deposit.emptyTitle")} description={t("payments.deposit.emptyDescription")} />
           </Card>
         }
         columns={[
           {
             key: "so",
-            header: "Đơn",
+            header: t("payments.deposit.colOrder"),
             primary: true,
             cell: (r) => (
               <Link href={`/orders/${r.id}`} className="underline-offset-2 hover:underline">
@@ -318,14 +329,14 @@ async function DepositTab({ canWrite }: Props) {
               </Link>
             ),
           },
-          { key: "customer", header: "Khách", cell: (r) => r.customer_name },
-          { key: "date", header: "Ngày đặt", cell: (r) => formatDate(r.order_date) },
-          { key: "quoted", header: "Đã báo giá", align: "right", cell: (r) => formatVND(r.quoted_total_vnd) },
-          { key: "req", header: "Cọc yêu cầu", align: "right", cell: (r) => formatVND(r.deposit_required_vnd) },
-          { key: "recv", header: "Đã nhận", align: "right", cell: (r) => formatVND(r.deposit_received_vnd) },
+          { key: "customer", header: t("term.customer"), cell: (r) => r.customer_name },
+          { key: "date", header: t("payments.deposit.colOrderDate"), cell: (r) => formatDate(r.order_date) },
+          { key: "quoted", header: t("payments.form.quoted"), align: "right", cell: (r) => formatVND(r.quoted_total_vnd) },
+          { key: "req", header: t("payments.form.depositRequired"), align: "right", cell: (r) => formatVND(r.deposit_required_vnd) },
+          { key: "recv", header: t("payments.form.received"), align: "right", cell: (r) => formatVND(r.deposit_received_vnd) },
           {
             key: "short",
-            header: "Còn thiếu",
+            header: t("payments.deposit.colShort"),
             align: "right",
             cell: (r) => (
               <span className="font-semibold text-yamabuki-ink">
@@ -342,9 +353,9 @@ async function DepositTab({ canWrite }: Props) {
                 <Link
                   href={buildHref("/payments/new", { customer: r.customer_id, order: r.id })}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
-                  aria-label={`Ghi nhận cọc cho đơn ${r.so_number}`}
+                  aria-label={t("payments.deposit.recordFor", { so: r.so_number })}
                 >
-                  Ghi nhận cọc
+                  {t("payments.deposit.record")}
                 </Link>
               ) : null,
           },

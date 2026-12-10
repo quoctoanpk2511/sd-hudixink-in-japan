@@ -4,11 +4,13 @@ import { useActionState } from "react";
 import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/input";
+import { useT } from "@/i18n/client";
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { ActionResult } from "@/lib/action-result";
 import { updateFxRateAction } from "../actions";
 
 export function FxForm({ current }: { current: number }) {
+  const t = useT();
   const [state, action] = useActionState<ActionResult | null, FormData>(updateFxRateAction, null);
   const fieldError = state && !state.ok ? state.fieldErrors?.fxRate : undefined;
 
@@ -16,14 +18,14 @@ export function FxForm({ current }: { current: number }) {
     <form action={action} className="space-y-4" noValidate>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Field
-          label="Tỷ giá mới (₫ cho 1 ¥)"
-          hint="Chỉ áp dụng cho chứng từ tạo sau này; phiếu mua và dòng đơn cũ giữ tỷ giá đã chốt."
+          label={t("settings.fx.newRate")}
+          hint={t("settings.fx.hint")}
           error={fieldError}
           className="sm:max-w-xs sm:flex-1"
         >
           <Input name="fxRate" inputMode="decimal" defaultValue={String(current)} autoComplete="off" />
         </Field>
-        <SubmitButton pendingLabel="Đang lưu…">Cập nhật tỷ giá</SubmitButton>
+        <SubmitButton pendingLabel={t("common.saving")}>{t("settings.fx.submit")}</SubmitButton>
       </div>
       <FormMessage result={state} />
     </form>

@@ -7,10 +7,14 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getSessionUser } from "@/components/layout/session";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { ImportWizard } from "./_components/import-wizard";
 
-export const metadata: Metadata = { title: "Nhập dữ liệu" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("settings.import.title") };
+}
 
 async function ImportContent() {
   const user = await getSessionUser();
@@ -34,20 +38,21 @@ function ImportSkeleton() {
   );
 }
 
-export default function Page() {
+export default async function Page() {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Nhập dữ liệu"
+        title={t("settings.import.title")}
         titleJa="取込"
-        description="Nhập sản phẩm và đơn hàng từ Excel. Luôn có bước xem trước trước khi ghi vào hệ thống."
+        description={t("settings.import.description")}
         actions={
           <Link
             href="/settings"
             className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <ChevronLeft aria-hidden="true" className="size-4" />
-            Cài đặt
+            {t("settings.import.back")}
           </Link>
         }
       />

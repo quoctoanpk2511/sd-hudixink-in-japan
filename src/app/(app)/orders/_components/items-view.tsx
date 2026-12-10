@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { ListX } from "lucide-react";
+import { getT } from "@/i18n/server";
 import { can, type CurrentUser } from "@/lib/auth";
 import { formatVND } from "@/lib/format";
-import { ITEM_STATUSES, ITEM_STATUS_LABEL, PRICE_STATUSES, PRICE_STATUS_LABEL } from "@/lib/order-status";
+import { ITEM_STATUSES, PRICE_STATUSES } from "@/lib/order-status";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/database.types";
 import { Card } from "@/components/ui/card";
@@ -13,7 +14,7 @@ import { DataList, type DataColumn } from "@/components/data/data-list";
 import { FilterChips } from "@/components/data/filter-chips";
 import { Pagination } from "@/components/data/pagination";
 import { SearchBox } from "@/components/data/search-box";
-import { formatQty, sanitizeSearch } from "../_lib/order-logic";
+import { displayReviewReason, formatQty, sanitizeSearch } from "../_lib/order-logic";
 import type { BatchOption } from "../_lib/types";
 import { ItemStatusBadge, PriceStatusBadge } from "./badges";
 import { BULK_NAME, BulkItemActions } from "./bulk-item-actions";
@@ -31,6 +32,7 @@ export async function loadCollectingBatches(): Promise<BatchOption[]> {
 }
 
 export async function ItemsView({ user, params, page }: { user: CurrentUser; params: Params; page: number }) {
+  const t = await getT();
   const supabase = await createClient();
   const from = (page - 1) * PAGE_SIZE;
   let query = supabase
@@ -62,7 +64,7 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
   const columns: DataColumn<Detail>[] = [
     {
       key: "text",
-      header: "Lời khách / sản phẩm",
+      header: t("orders.customerText"),
       primary: true,
       cell: (r) => (
         <div className="min-w-0 max-lg:pr-0">
@@ -73,14 +75,14 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
               {r.variant_label && r.variant_label !== "Mặc định" ? ` · ${r.variant_label}` : ""}
             </p>
           ) : (
-            <p className="text-xs text-yamabuki-ink">Chưa khớp SKU</p>
+            <p className="text-xs text-yamabuki-ink">{t("orders.unmatchedSku")}</p>
           )}
         </div>
       ),
     },
     {
       key: "order",
-      header: "Đơn",
+      header: t("orders.items.col.order"),
       cell: (r) => (
         <div className="text-right lg:text-left">
           <Link
@@ -93,31 +95,31 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
         </div>
       ),
     },
-    { key: "qty", header: "SL", align: "right", cell: (r) => formatQty(r.qty) },
+    { key: "qty", header: t("orders.qtyShort"), align: "right", cell: (r) => formatQty(r.qty) },
     {
       key: "status",
-      header: "Trạng thái hàng",
+      header: t("orders.items.col.status"),
       cell: (r) => (
         <span className="inline-flex flex-wrap justify-end gap-1.5">
           <ItemStatusBadge status={r.status} />
-          {r.needs_review ? <StatusBadge tone="yamabuki" label="Cần xác nhận" title={r.review_reason ?? undefined} /> : null}
+          {r.needs_review ? <StatusBadge tone="yamabuki" label={t("term.incomplete")} title={displayReviewReason(r.review_reason, t) ?? undefined} /> : null}
         </span>
       ),
     },
     {
       key: "price",
-      header: "Giá bán",
+      header: t("orders.items.col.price"),
       cell: (r) => (
         <div className="text-right lg:text-left">
           <PriceStatusBadge status={r.price_status} />
-          {r.unit_price_vnd != null ? <p className="mt-0.5 text-xs tabular-nums text-ink-muted">{formatVND(r.unit_price_vnd)}/đv</p> : null}
+          {r.unit_price_vnd != null ? <p className="mt-0.5 text-xs tabular-nums text-ink-muted">{t("orders.items.perUnit", { price: formatVND(r.unit_price_vnd) })}</p> : null}
         </div>
       ),
     },
     ...(showCost
-      ? [{ key: "cost", header: "Giá vốn/đv", align: "right" as const, cell: (r: Detail) => formatVND(r.unit_cost_vnd) }]
+      ? [{ key: "cost", header: t("orders.items.col.cost"), align: "right" as const, cell: (r: Detail) => formatVND(r.unit_cost_vnd) }]
       : []),
-    { key: "batch", header: "Đợt", cell: (r) => r.batch_code ?? <span className="text-ink-muted">—</span> },
+    { key: "batch", header: t("orders.items.col.batch"), cell: (r) => r.batch_code ?? <span className="text-ink-muted">—</span> },
   ];
 
   const hasFilter = Boolean(params.q || params.status || params.price || params.review || params.batch);
@@ -125,48 +127,48 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
   return (
     <>
       <div className="flex flex-col gap-3">
-        <SearchBox defaultValue={params.q ?? ""} placeholder="Tìm số đơn, khách, lời khách, sản phẩm…" label="Tìm dòng hàng" className="sm:max-w-md" />
-        <FilterGroup label="Trạng thái hàng">
+        <SearchBox defaultValue={params.q ?? ""} placeholder={t("orders.items.searchPlaceholder")} label={t("orders.items.searchLabel")} className="sm:max-w-md" />
+        <FilterGroup label={t("orders.items.groupStatus")}>
           <FilterChips
             basePath="/orders"
             params={params}
             paramName="status"
-            label="Lọc theo trạng thái hàng"
+            label={t("orders.items.filterStatus")}
             active={params.status}
-            options={ITEM_STATUSES.map((s) => ({ value: s, label: ITEM_STATUS_LABEL[s] }))}
+            options={ITEM_STATUSES.map((s) => ({ value: s, label: t(`itemStatus.${s}`) }))}
           />
         </FilterGroup>
-        <FilterGroup label="Trạng thái giá">
+        <FilterGroup label={t("orders.items.groupPrice")}>
           <FilterChips
             basePath="/orders"
             params={params}
             paramName="price"
-            label="Lọc theo trạng thái giá"
+            label={t("orders.items.filterPrice")}
             active={params.price}
-            options={PRICE_STATUSES.map((s) => ({ value: s, label: PRICE_STATUS_LABEL[s] }))}
+            options={PRICE_STATUSES.map((s) => ({ value: s, label: t(`priceStatus.${s}`) }))}
           />
         </FilterGroup>
-        <FilterGroup label="Khác">
+        <FilterGroup label={t("orders.items.groupOther")}>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <FilterChips
               basePath="/orders"
               params={params}
               paramName="review"
-              label="Lọc dòng cần xác nhận"
+              label={t("orders.items.filterReview")}
               active={params.review}
               allLabel={null}
-              options={[{ value: "1", label: "Cần xác nhận" }]}
+              options={[{ value: "1", label: t("term.incomplete") }]}
             />
             <FilterChips
               basePath="/orders"
               params={params}
               paramName="batch"
-              label="Lọc theo đợt"
+              label={t("orders.items.filterBatch")}
               active={params.batch}
               allLabel={null}
               options={[
-                { value: "none", label: "Chưa gán đợt" },
-                ...batches.map((b) => ({ value: b.id, label: `Đợt ${b.code}` })),
+                { value: "none", label: t("orders.items.noBatch") },
+                ...batches.map((b) => ({ value: b.id, label: t("orders.items.batchChip", { code: b.code }) })),
               ]}
             />
           </div>
@@ -177,14 +179,14 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
-        caption="Danh sách dòng hàng"
+        caption={t("orders.items.caption")}
         selectable={canBulk ? { name: BULK_NAME, formId: BULK_FORM_ID } : undefined}
         empty={
           <Card>
             <EmptyState
               icon={ListX}
-              title={hasFilter ? "Không có dòng nào khớp bộ lọc" : "Chưa có dòng hàng"}
-              description={hasFilter ? "Thử đổi từ khoá hoặc bỏ bớt bộ lọc." : "Dòng hàng xuất hiện khi bạn tạo đơn."}
+              title={hasFilter ? t("orders.items.emptyFilteredTitle") : t("orders.items.emptyTitle")}
+              description={hasFilter ? t("orders.items.emptyFilteredBody") : t("orders.items.emptyBody")}
             />
           </Card>
         }

@@ -63,7 +63,7 @@ test("Dựng khách có công nợ dương (đơn -> mua -> báo giá -> giao)",
   await page.goto("/orders/new");
   await page.getByLabel("Khách hàng").fill(customerName);
   await page.getByRole("list", { name: "Kết quả tìm khách" }).getByRole("button", { name: new RegExp(customerName) }).click();
-  await page.getByLabel("Lời khách đặt, dòng 1").fill("kcn elixir");
+  await page.getByLabel("Lời khách đặt, mục 1").fill("kcn elixir");
   await page.getByRole("list", { name: "Gợi ý sản phẩm" }).getByRole("button", { name: /Elixir Tone up hồng/ }).first().click();
   await page.getByRole("button", { name: "Tạo đơn", exact: true }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
@@ -73,10 +73,10 @@ test("Dựng khách có công nợ dương (đơn -> mua -> báo giá -> giao)",
   await page.goto("/purchases/new");
   const row = page.getByRole("listitem").filter({ hasText: customerName });
   await expect(row).toHaveCount(1);
-  await page.getByLabel("Người bán").selectOption({ label: "Matsumoto Kiyoshi" });
+  await page.getByLabel("Nhà cung cấp").selectOption({ label: "Matsumoto Kiyoshi" });
   await row.getByRole("checkbox").check();
-  await row.getByLabel("Giá ¥ / đv").fill("1980");
-  await page.getByRole("button", { name: "Tạo phiếu mua" }).click();
+  await row.getByLabel("Giá ¥ / đơn vị").fill("1980");
+  await page.getByRole("button", { name: "Tạo đơn mua hàng" }).click();
   await expect(page).toHaveURL(/\/purchases\/[0-9a-f-]{36}$/);
 
   // Báo giá + khách đồng ý.
@@ -90,32 +90,32 @@ test("Dựng khách có công nợ dương (đơn -> mua -> báo giá -> giao)",
 
   // Đợt hàng -> Đã giao.
   await page.goto("/batches");
-  await page.getByRole("button", { name: "Tạo đợt mới" }).click();
-  const create = page.getByRole("dialog", { name: "Tạo đợt hàng" });
-  await create.getByLabel("Tên đợt").fill(`Đợt công nợ ${run}`);
+  await page.getByRole("button", { name: "Tạo chuyến hàng mới" }).click();
+  const create = page.getByRole("dialog", { name: "Tạo chuyến hàng" });
+  await create.getByLabel("Tên chuyến hàng").fill(`Đợt công nợ ${run}`);
   await create.getByLabel("Đơn vị vận chuyển").selectOption({ label: "Ký gửi mẫu (dữ liệu demo)" });
-  await create.getByRole("button", { name: "Tạo đợt" }).click();
+  await create.getByRole("button", { name: "Tạo chuyến hàng" }).click();
   await expect(page).toHaveURL(/\/batches\/[0-9a-f-]{36}$/);
   const batchUrl = page.url();
 
   // Chuyển sang "Đã chuyển" cần mã vận đơn.
   await page.goto(`${batchUrl}?tab=costs`);
   await page.getByLabel("Mã vận đơn").fill(`VD${run}`);
-  await page.getByRole("button", { name: "Lưu thông tin đợt" }).click();
-  await expect(page.getByText("Đã lưu thông tin đợt.")).toBeVisible();
+  await page.getByRole("button", { name: "Lưu thông tin chuyến hàng" }).click();
+  await expect(page.getByText("Đã lưu thông tin chuyến hàng.")).toBeVisible();
   await page.goto(batchUrl);
 
-  await page.getByRole("button", { name: "Thêm dòng vào đợt" }).click();
-  const assign = page.getByRole("dialog", { name: "Thêm dòng đã mua" });
+  await page.getByRole("button", { name: "Thêm mục vào chuyến hàng" }).click();
+  const assign = page.getByRole("dialog", { name: "Thêm mục đã mua" });
   await assign.getByRole("checkbox", { name: new RegExp(customerName) }).check();
-  await assign.getByRole("button", { name: "Thêm dòng đã chọn vào đợt" }).click();
-  await expect(assign.getByText("Đã thêm 1 dòng vào đợt.")).toBeVisible();
+  await assign.getByRole("button", { name: "Thêm các mục đã chọn vào chuyến hàng" }).click();
+  await expect(assign.getByText("Đã thêm 1 mục vào chuyến hàng.")).toBeVisible();
   await assign.getByRole("button", { name: "Đóng" }).last().click();
 
-  for (const label of ["Đã đóng gói", "Đã chuyển", "Đã về VN", "Đã giao"]) {
-    await page.getByRole("checkbox", { name: "Chọn dòng này" }).first().check();
+  for (const label of ["Đã đóng gói", "Đã gửi đi", "Đã về Việt Nam", "Đã giao"]) {
+    await page.getByRole("checkbox", { name: "Chọn mục này" }).first().check();
     await page.getByRole("button", { name: label, exact: true }).click();
-    await expect(page.getByText("Đã cập nhật trạng thái 1 dòng.")).toBeVisible();
+    await expect(page.getByText("Đã cập nhật trạng thái 1 mục.")).toBeVisible();
     await page.reload();
   }
 
@@ -135,7 +135,7 @@ test("Sổ công nợ của khách: tóm tắt, sổ chi tiết có Giao hàng, 
   const ledger = page.getByRole("table", { name: /Sổ chi tiết công nợ/ });
   await expect(ledger.getByText("Giao hàng").first()).toBeVisible();
   await expect(ledger.getByRole("columnheader", { name: "Số dư" })).toBeAttached();
-  await expect(page.getByRole("link", { name: /Ghi nhận thanh toán/ })).toHaveAttribute("href", `/payments/new?customer=${customerId}`);
+  await expect(page.getByRole("link", { name: /Ghi nhận phiếu thu/ })).toHaveAttribute("href", `/payments/new?customer=${customerId}`);
   expect(await page.locator("main").innerText()).not.toMatch(/\d\s?k(VND|đ)?\b/i);
 
   // Chi tiết khách có liên kết sang sổ công nợ.

@@ -4,16 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TBody, TCell, THead, THeadCell, TRow } from "@/components/ui/table";
 import { chargeableWeightKg, shippingFee, type Parcel, type WeightBasis } from "@/lib/finance";
 import { formatJPY, formatVND } from "@/lib/format";
+import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { deleteParcelAction } from "../actions";
-import { formatKg, isBatchLocked, parcelNeedsDimensions, parcelVolumeKg, WEIGHT_BASIS_LABEL, type WeightBasisCode } from "../_lib/meta";
+import { formatKg, isBatchLocked, parcelNeedsDimensions, parcelVolumeKg, WEIGHT_BASES, type WeightBasisCode } from "../_lib/meta";
 import type { BatchRow } from "../_lib/queries";
 import { DeleteButton } from "./delete-button";
 import { DialogButton } from "./dialog-button";
 import { ParcelForm } from "./parcel-form";
 
 export async function ParcelsTab({ batch, canWrite }: { batch: BatchRow; canWrite: boolean }) {
-  const supabase = await createClient();
+  const [supabase, t] = await Promise.all([createClient(), getT()]);
   const { data, error } = await supabase
     .from("batch_parcels")
     .select("id, weight_kg, length_cm, width_cm, height_cm")
@@ -24,7 +25,7 @@ export async function ParcelsTab({ batch, canWrite }: { batch: BatchRow; canWrit
 
   const editable = canWrite && !isBatchLocked(batch.status);
   const needsDims = parcelNeedsDimensions(batch.weight_basis);
-  const basis = (batch.weight_basis in WEIGHT_BASIS_LABEL ? batch.weight_basis : "actual") as WeightBasisCode;
+  const basis = ((WEIGHT_BASES as readonly string[]).includes(batch.weight_basis) ? batch.weight_basis : "actual") as WeightBasisCode;
 
   const asParcels: Parcel[] = parcels.map((p) => ({
     weightKg: p.weight_kg,
@@ -50,10 +51,11 @@ export async function ParcelsTab({ batch, canWrite }: { batch: BatchRow; canWrit
       {editable ? (
         <Card>
           <CardHeader>
-            <CardTitle>Thêm thùng</CardTitle>
+            <CardTitle>{t("batches.parcels.addTitle")}</CardTitle>
             <CardDescription>
-              Cách tính cân: {WEIGHT_BASIS_LABEL[basis]}
-              {needsDims ? " — cần đủ dài, rộng, cao." : "."}
+              {t(needsDims ? "batches.parcels.basisNeedDims" : "batches.parcels.basis", {
+                basis: t(`enums.weightBasis.${basis}`),
+              })}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -63,16 +65,16 @@ export async function ParcelsTab({ batch, canWrite }: { batch: BatchRow; canWrit
       ) : null}
 
       {parcels.length === 0 ? (
-        <Alert variant="info">Đợt chưa có thùng nào. Nhập cân từng thùng để tính cước.</Alert>
+        <Alert variant="info">{t("batches.parcels.empty")}</Alert>
       ) : (
-        <Table caption={`Thùng của đợt ${batch.code}`}>
+        <Table caption={t("batches.parcels.caption", { code: batch.code })}>
           <THead>
             <tr>
-              <THeadCell>Thùng</THeadCell>
-              <THeadCell align="right">Cân thực tế</THeadCell>
-              <THeadCell align="right">Dài × Rộng × Cao (cm)</THeadCell>
-              <THeadCell align="right">Cân quy đổi</THeadCell>
-              {editable ? <THeadCell align="right">Thao tác</THeadCell> : null}
+              <THeadCell>{t("batches.parcels.colParcel")}</THeadCell>
+              <THeadCell align="right">{t("batches.parcels.colActual")}</THeadCell>
+              <THeadCell align="right">{t("batches.parcels.colDims")}</THeadCell>
+              <THeadCell align="right">{t("batches.parcels.colVolumetric")}</THeadCell>
+              {editable ? <THeadCell align="right">{t("batches.parcels.colActions")}</THeadCell> : null}
             </tr>
           </THead>
           <TBody>
@@ -94,8 +96,8 @@ export async function ParcelsTab({ batch, canWrite }: { batch: BatchRow; canWrit
                   <TCell align="right">
                     <span className="inline-flex items-center gap-1">
                       <DialogButton
-                        label="Sửa"
-                        title={`Sửa thùng #${i + 1}`}
+                        label={t("common.edit")}
+                        title={t("batches.parcels.editTitle", { n: i + 1 })}
                         size="sm"
                         variant="ghost"
                         icon={<Pencil aria-hidden="true" />}
@@ -107,7 +109,7 @@ export async function ParcelsTab({ batch, canWrite }: { batch: BatchRow; canWrit
                         batchId={batch.id}
                         idName="parcelId"
                         idValue={p.id}
-                        label={`Xoá thùng #${i + 1}`}
+                        label={t("batches.parcels.deleteLabel", { n: i + 1 })}
                       />
                     </span>
                   </TCell>
@@ -121,27 +123,27 @@ export async function ParcelsTab({ batch, canWrite }: { batch: BatchRow; canWrit
       {parcels.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>Xem trước cân tính cước</CardTitle>
+            <CardTitle>{t("batches.parcels.previewTitle")}</CardTitle>
             <CardDescription>
-              Chỉ là ước tính từ dữ liệu thùng hiện có; số chính thức được ghi khi bấm “Tính lại &amp; phân bổ”.
+              {t("batches.parcels.previewDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <dl className="grid gap-4 text-sm sm:grid-cols-4">
               <div>
-                <dt className="text-xs text-ink-muted">Tổng cân thực tế</dt>
+                <dt className="text-xs text-ink-muted">{t("batches.parcels.totalActual")}</dt>
                 <dd className="font-medium tabular-nums">{formatKg(totalActual)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-ink-muted">Tổng cân quy đổi (÷ {batch.volumetric_divisor})</dt>
-                <dd className="font-medium tabular-nums">{missingDims ? "Thiếu kích thước" : formatKg(totalVolume)}</dd>
+                <dt className="text-xs text-ink-muted">{t("batches.parcels.totalVolumetric", { divisor: batch.volumetric_divisor })}</dt>
+                <dd className="font-medium tabular-nums">{missingDims ? t("batches.parcels.missingDims") : formatKg(totalVolume)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-ink-muted">Cân tính cước</dt>
+                <dt className="text-xs text-ink-muted">{t("batches.parcels.chargeable")}</dt>
                 <dd className="font-medium tabular-nums">{previewWeight != null ? formatKg(previewWeight) : "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-ink-muted">Cước ước tính</dt>
+                <dt className="text-xs text-ink-muted">{t("batches.parcels.estimatedFee")}</dt>
                 <dd className="font-medium tabular-nums">
                   {previewFee == null ? "—" : batch.rate_currency === "JPY" ? formatJPY(previewFee) : formatVND(previewFee)}
                 </dd>

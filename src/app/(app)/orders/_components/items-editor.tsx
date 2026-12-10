@@ -2,6 +2,7 @@
 
 import { ClipboardPaste, Loader2, Plus, Trash2, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
+import { useT } from "@/i18n/client";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ function ItemRow({
   canRemove: boolean;
   autoFocus: boolean;
 }) {
+  const t = useT();
   const [text, setText] = useState(init?.text ?? "");
   const [picked, setPicked] = useState<VariantHit | null>(init?.picked ?? null);
   const focusRef = (el: HTMLInputElement | null) => {
@@ -54,7 +56,7 @@ function ItemRow({
             }}
             enabled={!picked}
             initialHits={init && !init.picked ? init.hits : undefined}
-            ariaLabel={`Lời khách đặt, dòng ${index + 1}`}
+            ariaLabel={t("orders.editor.requestAria", { n: index + 1 })}
             onPick={(h) => {
               setPicked(h);
               if (!text.trim()) setText(variantTitle(h));
@@ -63,7 +65,7 @@ function ItemRow({
           />
           {picked ? (
             <PickedVariant
-              title={`Đã khớp: ${variantTitle(picked)}`}
+              title={t("orders.editor.matched", { name: variantTitle(picked) })}
               sub={[picked.brandName, picked.variantSku ?? picked.sku].filter(Boolean).join(" · ")}
               onClear={() => {
                 setPicked(null);
@@ -72,8 +74,8 @@ function ItemRow({
             />
           ) : text.trim() ? (
             <p className="text-xs text-yamabuki-ink">
-              {ambiguous ? "Có nhiều sản phẩm gần giống, chọn đúng loại ở trên. " : ""}
-              Chưa khớp SKU: dòng sẽ được gắn &quot;Cần xác nhận&quot;.
+              {ambiguous ? `${t("orders.editor.ambiguous")} ` : ""}
+              {t("orders.editor.unmatchedNotice")}
             </p>
           ) : null}
           <input type="hidden" name="item_variant" value={picked?.variantId ?? ""} />
@@ -86,17 +88,17 @@ function ItemRow({
               min={1}
               step={1}
               defaultValue={init?.qty ?? 1}
-              aria-label={`Số lượng, dòng ${index + 1}`}
+              aria-label={t("orders.editor.qtyAria", { n: index + 1 })}
               className="text-right tabular-nums"
             />
-            <Input name="item_note" placeholder="Ghi chú (tuỳ chọn)" aria-label={`Ghi chú, dòng ${index + 1}`} />
+            <Input name="item_note" placeholder={t("orders.editor.notePlaceholder")} aria-label={t("orders.editor.noteAria", { n: index + 1 })} />
           </div>
         </div>
         {canRemove ? (
           <button
             type="button"
             onClick={onRemove}
-            aria-label={`Xoá dòng ${index + 1}`}
+            aria-label={t("orders.editor.removeRow", { n: index + 1 })}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-shu-soft hover:text-shu-ink"
           >
             <Trash2 aria-hidden="true" className="size-4" />
@@ -111,6 +113,7 @@ type Notice = { variant: "success" | "warning" | "error"; text: string };
 
 /** Khung dán danh sách từ tin nhắn: tách dòng + gợi ý SKU ở server, rồi trả về các dòng. */
 function PastePanel({ onRows, onClose }: { onRows: (rows: RowInit[]) => void; onClose: () => void }) {
+  const t = useT();
   const [value, setValue] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, startTransition] = useTransition();
@@ -124,7 +127,7 @@ function PastePanel({ onRows, onClose }: { onRows: (rows: RowInit[]) => void; on
       }
       const { lines, truncated, matchFailed } = r.data;
       if (lines.length === 0) {
-        setNotice({ variant: "warning", text: "Không tìm thấy dòng hàng nào. Mỗi món một dòng, ví dụ: Curel sữa rửa mặt x2." });
+        setNotice({ variant: "warning", text: t("orders.editor.pasteNone") });
         return;
       }
       const rows: RowInit[] = lines.map((l) => ({
@@ -136,8 +139,8 @@ function PastePanel({ onRows, onClose }: { onRows: (rows: RowInit[]) => void; on
       onRows(rows);
       setValue("");
       const matched = rows.filter((x) => x.picked).length;
-      let text = pasteSummary(rows.length, matched, truncated);
-      if (matchFailed) text += " Một số dòng chưa lấy được gợi ý, hãy chọn sản phẩm tay.";
+      let text = pasteSummary(t, rows.length, matched, truncated);
+      if (matchFailed) text += ` ${t("orders.editor.pasteMatchFailed")}`;
       setNotice({ variant: matched === rows.length && !matchFailed ? "success" : "warning", text });
     });
 
@@ -145,16 +148,15 @@ function PastePanel({ onRows, onClose }: { onRows: (rows: RowInit[]) => void; on
     <div className="space-y-3 rounded-lg border border-primary/25 bg-primary-soft/40 p-3 sm:p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-medium text-ink">Dán danh sách từ tin nhắn</p>
+          <p className="text-sm font-medium text-ink">{t("orders.editor.pasteTitle")}</p>
           <p className="text-xs text-ink-muted">
-            Mỗi món một dòng. Số lượng viết kiểu &quot;x2&quot;, &quot;2 hộp&quot;, &quot;sl 2&quot; hoặc số đứng đầu dòng.
-            Dòng lời chào thừa thì xoá sau khi tách.
+            {t("orders.editor.pasteHint")}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Đóng khung dán danh sách"
+          aria-label={t("orders.editor.pasteClose")}
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface lg:size-9"
         >
           <X aria-hidden="true" className="size-4" />
@@ -164,13 +166,13 @@ function PastePanel({ onRows, onClose }: { onRows: (rows: RowInit[]) => void; on
         value={value}
         onChange={(e) => setValue(e.target.value)}
         rows={6}
-        aria-label="Danh sách hàng khách gửi"
-        placeholder={"- Curel sữa rửa mặt 150ml x2\n- Majolica mascara màu 99\n- KCN elixir 2 hộp"}
+        aria-label={t("orders.editor.pasteAria")}
+        placeholder={t("orders.editor.pastePlaceholder")}
       />
       {notice ? <Alert variant={notice.variant}>{notice.text}</Alert> : null}
       <Button variant="secondary" onClick={run} disabled={pending || !value.trim()} className="w-full sm:w-auto">
         {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ClipboardPaste aria-hidden="true" />}
-        {pending ? "Đang tách dòng…" : "Tách dòng"}
+        {pending ? t("orders.editor.splitting") : t("orders.editor.split")}
       </Button>
     </div>
   );
@@ -182,6 +184,7 @@ function PastePanel({ onRows, onClose }: { onRows: (rows: RowInit[]) => void; on
  * Có khung "Dán danh sách": dòng tách ra được thêm sau các dòng đã nhập, dòng trống bị thay thế.
  */
 export function OrderItemsEditor({ initialRows = 1 }: { initialRows?: number }) {
+  const t = useT();
   const next = useRef(initialRows);
   const filled = useRef(new Set<number>());
   const [rows, setRows] = useState<Row[]>(() => Array.from({ length: initialRows }, (_, i) => ({ key: i })));
@@ -205,7 +208,7 @@ export function OrderItemsEditor({ initialRows = 1 }: { initialRows?: number }) 
       ) : (
         <Button variant="outline" className="w-full sm:w-auto" onClick={() => setPasting(true)}>
           <ClipboardPaste aria-hidden="true" />
-          Dán danh sách từ tin nhắn
+          {t("orders.editor.pasteOpen")}
         </Button>
       )}
       <ol className="space-y-3">
@@ -237,7 +240,7 @@ export function OrderItemsEditor({ initialRows = 1 }: { initialRows?: number }) 
         }}
       >
         <Plus aria-hidden="true" />
-        Thêm dòng
+        {t("orders.editor.addRow")}
       </Button>
     </div>
   );

@@ -1,18 +1,23 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
+import { getT } from "@/i18n/server";
 import { AdminTabs } from "../_components/admin-tabs";
 import { RolesContent, RolesSkeleton } from "./_components/roles-content";
 
-export const metadata: Metadata = { title: "Vai trò & quyền" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("admin.roles.title") };
+}
 
-export default function Page() {
+export default async function Page() {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Vai trò & quyền"
+        title={t("admin.roles.title")}
         titleJa="権限"
-        description="Quyết định vai trò nào được làm gì. Phân quyền theo quyền, không theo tên vai trò."
+        description={t("admin.roles.description")}
       />
       <AdminTabs active="roles" />
       <Suspense fallback={<RolesSkeleton />}>

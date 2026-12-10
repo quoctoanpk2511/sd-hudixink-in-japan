@@ -4,15 +4,19 @@ import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getT } from "@/i18n/server";
 import Link from "next/link";
 import { ArrowLeft, ListChecks } from "lucide-react";
 import { NewPurchaseContent } from "../_components/new-purchase-content";
 
-export const metadata: Metadata = { title: "Đi mua" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("purchases.list.shop") };
+}
 
-function Loading() {
+function Loading({ label }: { label: string }) {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Đang tải danh sách cần mua">
+    <div className="space-y-6" aria-busy="true" aria-label={label}>
       <Skeleton className="h-20 w-full" />
       <Card>
         <CardContent className="grid gap-4 pt-5 sm:grid-cols-2">
@@ -27,25 +31,30 @@ function Loading() {
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Đi mua"
+        title={t("purchases.list.shop")}
         titleJa="買い出し"
-        description="Chọn các dòng đã chốt, nhập giá mua thực tế và tạo phiếu mua."
+        description={t("purchases.new.description")}
         actions={
           <>
             <Link href="/purchases" className={buttonVariants({ variant: "outline" })}>
-              <ArrowLeft aria-hidden="true" /> Phiếu mua
+              <ArrowLeft aria-hidden="true" /> {t("nav.purchases")}
             </Link>
             <Link href="/purchases/shopping" className={buttonVariants({ variant: "outline" })}>
-              <ListChecks aria-hidden="true" /> Danh sách đi mua
+              <ListChecks aria-hidden="true" /> {t("purchases.list.requisition")}
             </Link>
           </>
         }
       />
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<Loading label={t("purchases.new.loading")} />}>
         <NewPurchaseContent searchParams={searchParams} />
       </Suspense>
     </>

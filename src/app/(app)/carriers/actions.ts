@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getT } from "@/i18n/server";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { id as idSchema } from "@/lib/schemas/common";
 import { carrierSchema } from "@/lib/schemas/carrier";
 import { createClient } from "@/lib/supabase/server";
+import { UserError } from "@/lib/user-error";
 import { formToObject } from "../products/_lib/form-data";
 import { guard } from "../products/_lib/guard";
 
@@ -20,6 +22,7 @@ export async function saveCarrierAction(fd: FormData): Promise<ActionResult<{ id
   if (!parsed.success) return zodFail(parsed.error);
   const c = parsed.data;
   const carrierId = idParsed.data;
+  const t = await getT();
 
   const res = await runAction(async () => {
     const supabase = await createClient();
@@ -39,14 +42,14 @@ export async function saveCarrierAction(fd: FormData): Promise<ActionResult<{ id
     if (carrierId) {
       const { data, error } = await supabase.from("carriers").update(row).eq("id", carrierId).select("id");
       if (error) throw error;
-      if (!data?.length) throw new Error("Không tìm thấy đơn vị vận chuyển hoặc bạn không có quyền sửa.");
+      if (!data?.length) throw new UserError(t("masterData.carrier.error.notFound"));
       return { id: carrierId };
     }
     // `code` (CR-001…) do DB tự sinh.
     const { data, error } = await supabase.from("carriers").insert({ ...row, code: "" }).select("id").single();
     if (error) throw error;
     return { id: data.id };
-  }, carrierId ? "Đã lưu đơn vị vận chuyển." : "Đã tạo đơn vị vận chuyển.");
+  }, carrierId ? t("masterData.carrier.action.saved") : t("masterData.carrier.action.created"));
 
   if (res.ok) {
     revalidatePath("/carriers");

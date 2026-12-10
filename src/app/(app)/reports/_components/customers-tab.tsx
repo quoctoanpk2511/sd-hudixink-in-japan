@@ -3,6 +3,7 @@ import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TBody, TCell, TFootRow, THead, THeadCell, TRow } from "./table-parts";
+import { getT } from "@/i18n/server";
 import { formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,9 +14,10 @@ export async function CustomersTab({
   canReadPayments: boolean;
   canViewPrice: boolean;
 }) {
+  const t = await getT();
   // Doanh thu / công nợ theo khách tính từ giá bán; DB trả null khi thiếu finance.view_price.
   if (!canViewPrice) {
-    return <Alert variant="info">Báo cáo theo khách cần quyền xem giá bán (finance.view_price).</Alert>;
+    return <Alert variant="info">{t("reports.customers.needPrice")}</Alert>;
   }
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -29,7 +31,7 @@ export async function CustomersTab({
   if (rows.length === 0) {
     return (
       <Card>
-        <EmptyState icon={Users} title="Chưa có dữ liệu khách" description="Khách có đơn hàng sẽ hiện ở đây." />
+        <EmptyState icon={Users} title={t("reports.customers.emptyTitle")} description={t("reports.customers.emptyBody")} />
       </Card>
     );
   }
@@ -40,19 +42,19 @@ export async function CustomersTab({
   return (
     <div className="space-y-4">
       {!canReadPayments ? (
-        <Alert variant="info">Bạn không có quyền xem thanh toán nên cột Đã trả và Còn nợ được ẩn.</Alert>
+        <Alert variant="info">{t("reports.customers.noPayment")}</Alert>
       ) : null}
-      <Table caption="Doanh thu theo khách hàng">
+      <Table caption={t("reports.customers.caption")}>
         <THead>
           <tr>
-            <THeadCell>Khách hàng</THeadCell>
-            <THeadCell align="right">Số đơn</THeadCell>
-            <THeadCell align="right">Đã đặt</THeadCell>
-            <THeadCell align="right">Đã giao</THeadCell>
+            <THeadCell>{t("reports.customers.colCustomer")}</THeadCell>
+            <THeadCell align="right">{t("reports.customers.colOrders")}</THeadCell>
+            <THeadCell align="right">{t("reports.customers.colOrdered")}</THeadCell>
+            <THeadCell align="right">{t("reports.customers.colDelivered")}</THeadCell>
             {canReadPayments ? (
               <>
-                <THeadCell align="right">Đã trả</THeadCell>
-                <THeadCell align="right">Còn nợ</THeadCell>
+                <THeadCell align="right">{t("reports.customers.colPaid")}</THeadCell>
+                <THeadCell align="right">{t("reports.customers.colOwed")}</THeadCell>
               </>
             ) : null}
           </tr>
@@ -80,7 +82,7 @@ export async function CustomersTab({
         </TBody>
         <tfoot>
           <TFootRow>
-            <TCell className="font-semibold">Tổng ({rows.length} khách)</TCell>
+            <TCell className="font-semibold">{t("reports.customers.total", { n: rows.length })}</TCell>
             <TCell align="right">{rows.reduce((s, r) => s + (r.order_count ?? 0), 0)}</TCell>
             <TCell align="right" className="font-semibold">{formatVND(sum("ordered_vnd"))}</TCell>
             <TCell align="right" className="font-semibold">{formatVND(sum("delivered_vnd"))}</TCell>

@@ -2,6 +2,7 @@
 
 import { Loader2, PackageSearch, X } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
+import { useT } from "@/i18n/client";
 import { Input } from "@/components/ui/input";
 import { formatJPY } from "@/lib/format";
 import { searchVariantsAction } from "../actions";
@@ -23,8 +24,8 @@ export function VariantSearch({
   onPick,
   enabled = true,
   name,
-  placeholder = "Gõ lời khách, ví dụ: kem mắt elixir",
-  ariaLabel = "Lời khách đặt",
+  placeholder,
+  ariaLabel,
   inputRef,
   initialHits,
 }: {
@@ -38,6 +39,7 @@ export function VariantSearch({
   inputRef?: Ref<HTMLInputElement>;
   initialHits?: VariantHit[];
 }) {
+  const t = useT();
   const [hits, setHits] = useState<VariantHit[]>(initialHits ?? []);
   const [loading, setLoading] = useState(false);
   const seq = useRef(0);
@@ -52,14 +54,14 @@ export function VariantSearch({
       seededQuery.current = null;
     }
     const mine = ++seq.current;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       setLoading(true);
       const r = await searchVariantsAction(q);
       if (mine !== seq.current) return;
       setHits(r.ok ? r.data : []);
       setLoading(false);
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [q, active]);
 
   const visible = active ? hits : [];
@@ -72,8 +74,8 @@ export function VariantSearch({
           name={name}
           value={value}
           onChange={(e) => onValueChange(e.target.value)}
-          placeholder={placeholder}
-          aria-label={ariaLabel}
+          placeholder={placeholder ?? t("orders.variant.placeholder")}
+          aria-label={ariaLabel ?? t("orders.variant.ariaLabel")}
           autoComplete="off"
           enterKeyHint="search"
         />
@@ -83,7 +85,7 @@ export function VariantSearch({
       </div>
       {visible.length > 0 ? (
         <ul
-          aria-label="Gợi ý sản phẩm"
+          aria-label={t("orders.variant.suggestions")}
           className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line-strong bg-card shadow-card"
         >
           {visible.map((h) => (
@@ -101,7 +103,7 @@ export function VariantSearch({
                   <span className="block text-sm font-medium text-ink">{variantTitle(h)}</span>
                   <span className="block text-xs text-ink-muted">
                     {[h.brandName, h.variantSku ?? h.sku].filter(Boolean).join(" · ")}
-                    {h.refCostJpy != null ? ` · giá tham chiếu ${formatJPY(h.refCostJpy)}` : ""}
+                    {h.refCostJpy != null ? ` · ${t("orders.variant.refPrice", { price: formatJPY(h.refCostJpy) })}` : ""}
                   </span>
                 </span>
               </button>
@@ -115,6 +117,7 @@ export function VariantSearch({
 
 /** Chip "Đã khớp: tên SP" kèm nút bỏ khớp. */
 export function PickedVariant({ title, sub, onClear }: { title: string; sub?: string; onClear?: () => void }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2 rounded-md border border-matcha/30 bg-matcha-soft px-3 py-1.5 text-sm text-matcha-ink">
       <span className="min-w-0 flex-1">
@@ -125,7 +128,7 @@ export function PickedVariant({ title, sub, onClear }: { title: string; sub?: st
         <button
           type="button"
           onClick={onClear}
-          aria-label="Bỏ khớp sản phẩm"
+          aria-label={t("orders.variant.unmatch")}
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-matcha/10"
         >
           <X aria-hidden="true" className="size-4" />

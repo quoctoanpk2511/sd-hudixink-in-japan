@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MESSAGES, type Messages } from "@/i18n/messages";
+import { createTranslator, type Translator } from "@/i18n/translate";
 import { EXAMPLE_PREFIX, SHEET_ORDERS, SHEET_PRODUCTS } from "./template";
 import { cellDate, cellNumber, cellText, loadWorkbook } from "./util";
 
@@ -52,14 +54,19 @@ export type ImportParseResult = {
 };
 
 const intSchema = z.number().int();
+const defaultT = createTranslator(MESSAGES.vi);
 
-export async function parseImportWorkbook(buf: ArrayBuffer): Promise<ImportParseResult> {
+/** Câu lỗi theo ngôn ngữ của `t` (mặc định tiếng Việt); tên cột / sheet của file mẫu giữ tiếng Việt. */
+export async function parseImportWorkbook(
+  buf: ArrayBuffer,
+  t: Translator<Messages> = defaultT,
+): Promise<ImportParseResult> {
   const result: ImportParseResult = { products: [], orders: [], errors: [] };
   let wb;
   try {
     wb = await loadWorkbook(buf);
   } catch {
-    result.errors.push({ sheet: "", row: 0, message: "Không đọc được file. Hãy dùng file Excel (.xlsx) theo mẫu." });
+    result.errors.push({ sheet: "", row: 0, message: t("settings.import.parse.unreadable") });
     return result;
   }
 
@@ -69,7 +76,7 @@ export async function parseImportWorkbook(buf: ArrayBuffer): Promise<ImportParse
     result.errors.push({
       sheet: "",
       row: 0,
-      message: `Không thấy sheet "${SHEET_PRODUCTS}" hoặc "${SHEET_ORDERS}". Hãy dùng file mẫu.`,
+      message: t("settings.import.parse.noSheet", { a: SHEET_PRODUCTS, b: SHEET_ORDERS }),
     });
     return result;
   }
@@ -83,17 +90,17 @@ export async function parseImportWorkbook(buf: ArrayBuffer): Promise<ImportParse
     const rest = [2, 3, 4, 5, 6, 7, 8, 9, 10].some((i) => cellText(c(i)) !== "");
     if (!nameVi && !rest) return;
     if (nameVi.startsWith(EXAMPLE_PREFIX)) return;
-    if (!nameVi) return err(SHEET_PRODUCTS, n, "Thiếu tên tiếng Việt");
+    if (!nameVi) return err(SHEET_PRODUCTS, n, t("settings.import.parse.missingName"));
 
     const cat = cellText(c(4)).toLowerCase() || "other";
     if (!(CATEGORIES as readonly string[]).includes(cat)) {
-      return err(SHEET_PRODUCTS, n, `Mã danh mục "${cat}" không hợp lệ (dùng: ${CATEGORIES.join(", ")})`);
+      return err(SHEET_PRODUCTS, n, t("settings.import.parse.badCategory", { cat, list: CATEGORIES.join(", ") }));
     }
     let weightG: number | null = null;
     if (cellText(c(7)) !== "") {
       const w = cellNumber(c(7));
       if (w == null || !intSchema.safeParse(w).success || w <= 0) {
-        return err(SHEET_PRODUCTS, n, "Cân nặng (g) phải là số nguyên lớn hơn 0");
+        return err(SHEET_PRODUCTS, n, t("settings.import.parse.badWeight"));
       }
       weightG = w;
     }
@@ -101,7 +108,7 @@ export async function parseImportWorkbook(buf: ArrayBuffer): Promise<ImportParse
     if (cellText(c(9)) !== "") {
       const v = cellNumber(c(9));
       if (v == null || !Number.isInteger(v) || v < 0) {
-        return err(SHEET_PRODUCTS, n, "Giá vốn tham khảo (JPY) phải là số nguyên không âm");
+        return err(SHEET_PRODUCTS, n, t("settings.import.parse.badRefCost"));
       }
       refCostJpy = v;
     }
@@ -130,17 +137,17 @@ export async function parseImportWorkbook(buf: ArrayBuffer): Promise<ImportParse
     const requested = cellText(c(4));
     if (![1, 2, 3, 4, 5, 6, 7].some((i) => cellText(c(i)) !== "")) return;
     if (customer.startsWith(EXAMPLE_PREFIX)) return;
-    if (!customer) return err(SHEET_ORDERS, n, "Thiếu mã / tên khách");
-    if (!requested) return err(SHEET_ORDERS, n, "Thiếu lời khách đặt");
+    if (!customer) return err(SHEET_ORDERS, n, t("settings.import.parse.missingCustomer"));
+    if (!requested) return err(SHEET_ORDERS, n, t("settings.import.parse.missingRequested"));
     const qty = cellNumber(c(5));
     if (qty == null || !Number.isInteger(qty) || qty < 1) {
-      return err(SHEET_ORDERS, n, "Số lượng phải là số nguyên từ 1 trở lên");
+      return err(SHEET_ORDERS, n, t("settings.import.parse.badQty"));
     }
     const date = cellDate(c(2));
-    if (date === undefined) return err(SHEET_ORDERS, n, "Ngày đặt không hợp lệ (dùng yyyy-MM-dd hoặc dd/MM/yyyy)");
+    if (date === undefined) return err(SHEET_ORDERS, n, t("settings.import.parse.badDate"));
     const chRaw = cellText(c(3)).toLowerCase();
     const channel = chRaw === "" ? "zalo" : CHANNEL_ALIAS[chRaw];
-    if (!channel) return err(SHEET_ORDERS, n, `Kênh "${chRaw}" không hợp lệ (zalo, facebook, direct, other)`);
+    if (!channel) return err(SHEET_ORDERS, n, t("settings.import.parse.badChannel", { ch: chRaw }));
     result.orders.push({
       row: n,
       customer,

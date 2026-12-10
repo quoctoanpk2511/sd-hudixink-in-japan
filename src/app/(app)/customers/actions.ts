@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { getT } from "@/i18n/server";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { id as idSchema } from "@/lib/schemas/common";
 import { addressSchema, customerSchema } from "@/lib/schemas/customer";
 import { createClient } from "@/lib/supabase/server";
+import { UserError } from "@/lib/user-error";
 import { formToObject } from "../products/_lib/form-data";
 import { guard } from "../products/_lib/guard";
 
@@ -21,6 +23,7 @@ export async function saveCustomerAction(fd: FormData): Promise<ActionResult<{ i
   if (!parsed.success) return zodFail(parsed.error);
   const c = parsed.data;
   const customerId = idParsed.data;
+  const t = await getT();
 
   const res = await runAction(async () => {
     const supabase = await createClient();
@@ -37,14 +40,14 @@ export async function saveCustomerAction(fd: FormData): Promise<ActionResult<{ i
     if (customerId) {
       const { data, error } = await supabase.from("customers").update(row).eq("id", customerId).select("id");
       if (error) throw error;
-      if (!data?.length) throw new Error("Không tìm thấy khách hàng hoặc bạn không có quyền sửa.");
+      if (!data?.length) throw new UserError(t("masterData.customer.error.notFound"));
       return { id: customerId };
     }
     // `code` (C-0001…) do DB tự sinh, giá trị gửi lên bị trigger ghi đè.
     const { data, error } = await supabase.from("customers").insert({ ...row, code: "" }).select("id").single();
     if (error) throw error;
     return { id: data.id };
-  }, customerId ? "Đã lưu khách hàng." : "Đã tạo khách hàng.");
+  }, customerId ? t("masterData.customer.action.saved") : t("masterData.customer.action.created"));
 
   if (res.ok) {
     revalidatePath("/customers");
@@ -65,6 +68,7 @@ export async function saveAddressAction(fd: FormData): Promise<ActionResult<{ id
   if (!parsed.success) return zodFail(parsed.error);
   const a = parsed.data;
   const addressId = idParsed.data;
+  const t = await getT();
 
   const res = await runAction(async () => {
     const supabase = await createClient();
@@ -102,7 +106,7 @@ export async function saveAddressAction(fd: FormData): Promise<ActionResult<{ id
         .eq("customer_id", a.customerId)
         .select("id");
       if (error) throw error;
-      if (!data?.length) throw new Error("Không tìm thấy địa chỉ.");
+      if (!data?.length) throw new UserError(t("masterData.customer.error.addressNotFound"));
       return { id: addressId };
     }
     const { data, error } = await supabase
@@ -112,7 +116,7 @@ export async function saveAddressAction(fd: FormData): Promise<ActionResult<{ id
       .single();
     if (error) throw error;
     return { id: data.id };
-  }, addressId ? "Đã lưu địa chỉ." : "Đã thêm địa chỉ.");
+  }, addressId ? t("masterData.customer.action.addressSaved") : t("masterData.customer.action.addressAdded"));
 
   if (res.ok) revalidatePath(`/customers/${a.customerId}`);
   return res;
@@ -126,6 +130,7 @@ export async function deleteAddressAction(fd: FormData): Promise<ActionResult> {
   if (!auth.ok) return auth;
   const parsed = deleteAddressInput.safeParse(formToObject(fd));
   if (!parsed.success) return zodFail(parsed.error);
+  const t = await getT();
   const res = await runAction(async () => {
     const supabase = await createClient();
     const { error } = await supabase
@@ -135,11 +140,11 @@ export async function deleteAddressAction(fd: FormData): Promise<ActionResult> {
       .eq("customer_id", parsed.data.customerId);
     if (error) {
       if (error.code === "23503") {
-        throw Object.assign(new Error("Địa chỉ này đang được dùng trong đơn hàng nên không thể xoá."), { code: "P0001" });
+        throw new UserError(t("masterData.customer.error.addressInUse"));
       }
       throw error;
     }
-  }, "Đã xoá địa chỉ.");
+  }, t("masterData.customer.action.addressDeleted"));
   if (res.ok) revalidatePath(`/customers/${parsed.data.customerId}`);
   return res;
 }

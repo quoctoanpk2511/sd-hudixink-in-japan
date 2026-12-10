@@ -26,7 +26,7 @@ const notoSerifJp = Noto_Serif_JP({
 export const metadata: Metadata = {
   title: { default: "Hudixink", template: "%s · Hudixink" },
   description:
-    "Hệ thống quản lý mua hộ mỹ phẩm và thực phẩm chức năng từ Nhật Bản về Việt Nam: đơn hàng, báo giá, đợt hàng, công nợ.",
+    "Hệ thống quản lý mua hộ mỹ phẩm và thực phẩm chức năng từ Nhật Bản về Việt Nam: đơn bán hàng, báo giá, chuyến hàng, công nợ.",
   robots: { index: false, follow: false },
 };
 

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatCard } from "@/components/ui/stat-card";
+import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { Table, TBody, TCell, THead, THeadCell, TRow } from "./table-parts";
 import { countIssues, issueLabel, visibleIssues } from "../_lib/issues";
@@ -12,6 +13,7 @@ import { countIssues, issueLabel, visibleIssues } from "../_lib/issues";
 const LIMIT = 300;
 
 export async function QualityTab({ canViewCost }: { canViewCost: boolean }) {
+  const t = await getT();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("v_data_quality")
@@ -31,8 +33,8 @@ export async function QualityTab({ canViewCost }: { canViewCost: boolean }) {
       <Card>
         <EmptyState
           icon={CheckCircle2}
-          title="Dữ liệu đầy đủ"
-          description="Không có dòng nào thiếu dữ liệu để tính doanh thu và lợi nhuận."
+          title={t("reports.quality.emptyTitle")}
+          description={t("reports.quality.emptyBody")}
         />
       </Card>
     );
@@ -43,26 +45,26 @@ export async function QualityTab({ canViewCost }: { canViewCost: boolean }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Dòng cần xử lý" value={rows.length} tone="yamabuki" />
+        <StatCard label={t("reports.quality.needsAction")} value={rows.length} tone="yamabuki" />
         {summary.map((s) => (
-          <StatCard key={s.code} label={s.label} value={s.count} />
+          <StatCard key={s.code} label={issueLabel(s.code, t)} value={s.count} />
         ))}
       </div>
       {!canViewCost ? (
-        <Alert variant="info">Các vấn đề về giá vốn, cước, đóng gói được ẩn vì bạn không có quyền xem giá vốn.</Alert>
+        <Alert variant="info">{t("reports.quality.hiddenCost")}</Alert>
       ) : null}
       {data && data.length >= LIMIT ? (
-        <Alert variant="warning">Chỉ hiển thị {LIMIT} dòng đầu tiên.</Alert>
+        <Alert variant="warning">{t("reports.quality.limit", { n: LIMIT })}</Alert>
       ) : null}
-      <Table caption="Dòng thiếu dữ liệu">
+      <Table caption={t("reports.quality.caption")}>
         <THead>
           <tr>
-            <THeadCell>Đơn</THeadCell>
-            <THeadCell>Khách</THeadCell>
-            <THeadCell>Sản phẩm</THeadCell>
-            <THeadCell align="right">SL</THeadCell>
-            <THeadCell>Đợt</THeadCell>
-            <THeadCell>Còn thiếu</THeadCell>
+            <THeadCell>{t("reports.quality.colOrder")}</THeadCell>
+            <THeadCell>{t("reports.quality.colCustomer")}</THeadCell>
+            <THeadCell>{t("reports.quality.colProduct")}</THeadCell>
+            <THeadCell align="right">{t("reports.quality.colQty")}</THeadCell>
+            <THeadCell>{t("reports.quality.colBatch")}</THeadCell>
+            <THeadCell>{t("reports.quality.colMissing")}</THeadCell>
           </tr>
         </THead>
         <TBody>
@@ -73,7 +75,7 @@ export async function QualityTab({ canViewCost }: { canViewCost: boolean }) {
                   href={`/orders/${r.sales_order_id}`}
                   className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline"
                 >
-                  {r.so_number} · dòng {r.line_no}
+                  {t("reports.quality.orderItem", { so: r.so_number, n: r.line_no })}
                 </Link>
               </TCell>
               <TCell className="whitespace-nowrap">{r.customer_name ?? "—"}</TCell>
@@ -84,7 +86,7 @@ export async function QualityTab({ canViewCost }: { canViewCost: boolean }) {
                 <span className="flex flex-wrap gap-1.5">
                   {r.shown.map((c) => (
                     <Badge key={c} variant={c === "needs_review" ? "yamabuki" : "shu"}>
-                      {issueLabel(c)}
+                      {issueLabel(c, t)}
                     </Badge>
                   ))}
                 </span>

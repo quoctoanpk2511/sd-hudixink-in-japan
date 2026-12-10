@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  batchStatusLabel,
   formatKg,
   isBatchLocked,
   NEXT_BATCH_STATUS,
@@ -19,7 +18,7 @@ describe("batch meta", () => {
   it("validateParcelForBasis", () => {
     const noDims = { weightKg: 5, lengthCm: null, widthCm: null, heightCm: null };
     expect(validateParcelForBasis(noDims, "actual")).toBeNull();
-    expect(validateParcelForBasis(noDims, "volumetric")).toMatch(/dài, rộng, cao/);
+    expect(validateParcelForBasis(noDims, "volumetric")).toBe("batches.error.needDimensions");
     expect(validateParcelForBasis({ ...noDims, lengthCm: 40, widthCm: 30 }, "max")).not.toBeNull();
     expect(validateParcelForBasis({ ...noDims, lengthCm: 40, widthCm: 30, heightCm: 20 }, "max")).toBeNull();
   });
@@ -31,13 +30,11 @@ describe("batch meta", () => {
   });
 
   it("trạng thái đợt", () => {
-    expect(batchStatusLabel("COLLECTING")).toBe("Đang gom");
-    expect(batchStatusLabel("CLOSED")).toBe("Đã đóng sổ");
-    expect(batchStatusLabel("???")).toBe("???");
     expect(isBatchLocked("CLOSED")).toBe(true);
     expect(isBatchLocked("ARRIVED")).toBe(false);
     expect(NEXT_BATCH_STATUS.COLLECTING?.to).toBe("SHIPPED");
     expect(NEXT_BATCH_STATUS.SHIPPED?.to).toBe("ARRIVED");
+    expect(NEXT_BATCH_STATUS.COLLECTING?.labelKey).toBe("batches.detail.nextShipped");
     expect(NEXT_BATCH_STATUS.ARRIVED).toBeUndefined();
   });
 

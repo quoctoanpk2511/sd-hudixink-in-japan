@@ -5,6 +5,7 @@ import { can, getCurrentUser, PermissionError } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import type { Permission } from "@/lib/permissions";
 import { bankSettingsSchema, fxRateSchema } from "@/lib/schemas";
+import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { defaultsSchema, formDataToObject, toSettingEntries } from "./defaults-input";
 
@@ -18,6 +19,7 @@ function gate(perms: Permission[]) {
 
 /** Tỷ giá: cần settings.fx hoặc settings.write (RLS kiểm tra lại ở DB). */
 export async function updateFxRateAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
   const allowed = await gate(["settings.fx", "settings.write"]);
   if (!allowed.ok) return allowed;
   const parsed = fxRateSchema.safeParse(formDataToObject(formData));
@@ -32,13 +34,14 @@ export async function updateFxRateAction(_prev: ActionResult | null, formData: F
       .select("key");
     if (error) throw error;
     if (!data?.length) throw new PermissionError("settings.fx");
-  }, "Đã cập nhật tỷ giá. Chứng từ cũ giữ nguyên tỷ giá đã chốt.");
+  }, t("settings.fx.saved"));
   if (result.ok) revalidatePath("/settings");
   return result;
 }
 
 /** Các cài đặt mặc định: cần settings.write. */
 export async function updateDefaultsAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
   const allowed = await gate(["settings.write"]);
   if (!allowed.ok) return allowed;
   const parsed = defaultsSchema.safeParse(formDataToObject(formData));
@@ -51,13 +54,14 @@ export async function updateDefaultsAction(_prev: ActionResult | null, formData:
       if (error) throw error;
       if (!data?.length) throw new PermissionError("settings.write");
     }
-  }, "Đã lưu cài đặt mặc định.");
+  }, t("settings.defaults.saved"));
   if (result.ok) revalidatePath("/settings");
   return result;
 }
 
 /** Tài khoản nhận tiền VietQR + tiền tố nội dung: cần settings.write. Để trống = xoá cấu hình. */
 export async function updateBankSettingsAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
   const allowed = await gate(["settings.write"]);
   if (!allowed.ok) return allowed;
   const parsed = bankSettingsSchema.safeParse(formDataToObject(formData));
@@ -78,7 +82,7 @@ export async function updateBankSettingsAction(_prev: ActionResult | null, formD
       if (error) throw error;
       if (!data?.length) throw new PermissionError("settings.write");
     }
-  }, "Đã lưu tài khoản nhận tiền.");
+  }, t("settings.bank.saved"));
   if (result.ok) {
     revalidatePath("/settings");
     revalidatePath("/receivables");

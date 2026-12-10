@@ -5,6 +5,7 @@ import { getSessionUser } from "@/components/layout/session";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { getBankSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
@@ -24,7 +25,7 @@ type RawHistory = {
 };
 
 export async function SettingsContent() {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   const canFx = can(user, { anyOf: ["settings.fx", "settings.write"] });
   if (!canFx) return <AccessDenied />;
   const canWrite = can(user, "settings.write");
@@ -73,8 +74,8 @@ export async function SettingsContent() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Tỷ giá hiện hành · 為替</CardTitle>
-          <CardDescription>Một giá trị duy nhất cho toàn hệ thống, được chốt vào từng phiếu mua.</CardDescription>
+          <CardTitle>{t("settings.fx.title")}</CardTitle>
+          <CardDescription>{t("settings.fx.description")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <p className="font-serif text-3xl font-semibold text-ink tabular-nums">
@@ -83,23 +84,23 @@ export async function SettingsContent() {
           <FxForm key={fx} current={fx} />
         </CardContent>
         <div className="border-t border-line">
-          <h3 className="px-5 pt-4 pb-2 text-sm font-semibold text-ink">Lịch sử tỷ giá</h3>
-          <HistoryTable rows={fxHistory} caption="Lịch sử thay đổi tỷ giá" />
+          <h3 className="px-5 pt-4 pb-2 text-sm font-semibold text-ink">{t("settings.fx.history")}</h3>
+          <HistoryTable rows={fxHistory} caption={t("settings.fx.historyCaption")} />
         </div>
       </Card>
 
       {canWrite ? (
         <Card>
           <CardHeader>
-            <CardTitle>Giá trị mặc định · 既定値</CardTitle>
-            <CardDescription>Áp dụng cho chứng từ tạo sau khi lưu.</CardDescription>
+            <CardTitle>{t("settings.defaults.title")}</CardTitle>
+            <CardDescription>{t("settings.defaults.description")}</CardDescription>
           </CardHeader>
           <CardContent>
             <DefaultsForm key={JSON.stringify(defaults)} values={defaults} carriers={carriers} />
           </CardContent>
           <div className="border-t border-line">
-            <h3 className="px-5 pt-4 pb-2 text-sm font-semibold text-ink">Lịch sử cài đặt</h3>
-            <HistoryTable rows={otherHistory} caption="Lịch sử thay đổi cài đặt mặc định" showKey carrierNames={carrierNames} />
+            <h3 className="px-5 pt-4 pb-2 text-sm font-semibold text-ink">{t("settings.defaults.history")}</h3>
+            <HistoryTable rows={otherHistory} caption={t("settings.defaults.historyCaption")} showKey carrierNames={carrierNames} />
           </div>
         </Card>
       ) : null}
@@ -107,23 +108,21 @@ export async function SettingsContent() {
       {canWrite && bank ? (
         <Card>
           <CardHeader>
-            <CardTitle>Tài khoản nhận tiền (VietQR) · 口座</CardTitle>
-            <CardDescription>
-              Dùng để tạo mã QR và tin nhắn nhắc nợ cho khách. Chỉ Super Admin thấy và sửa mục này.
-            </CardDescription>
+            <CardTitle>{t("settings.bank.title")}</CardTitle>
+            <CardDescription>{t("settings.bank.description")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <p className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-ink-muted">Trạng thái:</span>
+              <span className="text-ink-muted">{t("settings.bank.status")}</span>
               {bank.configured && bank.accountNo ? (
                 <>
-                  <Badge variant="matcha">Đã cấu hình</Badge>
+                  <Badge variant="matcha">{t("settings.bank.configured")}</Badge>
                   <span className="font-medium">
                     {bank.bank?.shortName ?? `BIN ${bank.bin}`} · <span className="tabular-nums">{maskAccount(bank.accountNo)}</span>
                   </span>
                 </>
               ) : (
-                <Badge variant="yamabuki">Chưa cấu hình</Badge>
+                <Badge variant="yamabuki">{t("settings.bank.notConfigured")}</Badge>
               )}
             </p>
             <BankForm
@@ -148,8 +147,8 @@ export async function SettingsContent() {
               <FileSpreadsheet aria-hidden="true" className="size-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block font-serif text-base font-semibold">Nhập dữ liệu từ Excel · 取込</span>
-              <span className="block text-sm text-ink-muted">Sản phẩm, đơn hàng theo file mẫu, hoặc báo cáo đợt cũ.</span>
+              <span className="block font-serif text-base font-semibold">{t("settings.importCard.title")}</span>
+              <span className="block text-sm text-ink-muted">{t("settings.importCard.description")}</span>
             </span>
             <ArrowRight aria-hidden="true" className="size-5 text-ink-muted transition-transform group-hover:translate-x-0.5" />
           </Link>

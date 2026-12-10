@@ -2,6 +2,7 @@
 
 import { useActionState, useState, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
+import { useT } from "@/i18n/client";
 import { CopyButton } from "@/components/data/copy-button";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +14,8 @@ import { respondQuoteAction } from "../actions";
 import type { WaitingCustomer, WaitingOrder } from "../_lib/types";
 
 function WaitLabel({ days }: { days: number }) {
-  return <Badge variant="neutral">{days <= 0 ? "Báo hôm nay" : `Đã báo ${days} ngày`}</Badge>;
+  const t = useT();
+  return <Badge variant="neutral">{days <= 0 ? t("quotes.waiting.quotedToday") : t("quotes.waiting.quotedDaysAgo", { n: days })}</Badge>;
 }
 
 function WaitingOrderForm({
@@ -27,6 +29,7 @@ function WaitingOrderForm({
   pending: boolean;
   canRespond: boolean;
 }) {
+  const t = useT();
   const [selected, setSelected] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(order.lines.map((l) => [l.id, true])),
   );
@@ -49,11 +52,11 @@ function WaitingOrderForm({
     >
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/60 px-4 py-3">
         <h3 className="flex flex-wrap items-center gap-2 font-serif text-base font-semibold text-ink">
-          Đơn <span className="tabular-nums">{order.soNumber}</span>
+          <span className="tabular-nums">{t("quotes.order", { so: order.soNumber })}</span>
           <WaitLabel days={maxDays} />
         </h3>
         {order.messageText ? (
-          <CopyButton text={order.messageText} label="Sao chép báo giá" size="sm" />
+          <CopyButton text={order.messageText} label={t("quotes.copy")} size="sm" />
         ) : null}
       </header>
 
@@ -69,7 +72,7 @@ function WaitingOrderForm({
                   const on = e.currentTarget.checked;
                   setSelected((s) => ({ ...s, [l.id]: on }));
                 }}
-                aria-label={`Chọn ${l.name}`}
+                aria-label={t("quotes.queue.select", { name: l.name })}
                 className="-ml-1 shrink-0"
               />
             ) : null}
@@ -80,7 +83,7 @@ function WaitingOrderForm({
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                 <span className="tabular-nums">
                   {formatVND(l.unitPrice)}
-                  {l.qty > 1 ? <span className="text-ink-muted"> / đv</span> : null}
+                  {l.qty > 1 ? <span className="text-ink-muted"> {t("quotes.perUnit")}</span> : null}
                 </span>
                 <WaitLabel days={l.daysWaiting} />
               </div>
@@ -94,10 +97,10 @@ function WaitingOrderForm({
                   variant="outline"
                   size="sm"
                   disabled={pending}
-                  aria-label={`Khách đồng ý ${l.name}`}
+                  aria-label={t("quotes.waiting.acceptAria", { name: l.name })}
                   className="max-sm:flex-1"
                 >
-                  <Check aria-hidden="true" /> Đồng ý
+                  <Check aria-hidden="true" /> {t("quotes.waiting.accept")}
                 </Button>
                 <Button
                   type="submit"
@@ -106,10 +109,10 @@ function WaitingOrderForm({
                   variant="outline"
                   size="sm"
                   disabled={pending}
-                  aria-label={`Khách từ chối ${l.name}`}
+                  aria-label={t("quotes.waiting.rejectAria", { name: l.name })}
                   className="max-sm:flex-1"
                 >
-                  <X aria-hidden="true" /> Từ chối
+                  <X aria-hidden="true" /> {t("quotes.waiting.reject")}
                 </Button>
               </div>
             ) : null}
@@ -121,13 +124,13 @@ function WaitingOrderForm({
         <footer className="space-y-3 border-t border-line px-4 py-3">
           <div className="flex flex-col gap-1.5">
             <label htmlFor={noteId} className="text-sm font-medium text-ink">
-              Ghi chú phản hồi
+              {t("quotes.waiting.noteLabel")}
             </label>
-            <Input id={noteId} name="note" maxLength={1000} placeholder="Ví dụ: khách OK qua Zalo" />
+            <Input id={noteId} name="note" maxLength={1000} placeholder={t("quotes.waiting.notePlaceholder")} />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm">
-              Đã chọn {chosen.length} dòng: <strong className="tabular-nums">{formatVND(total)}</strong>
+              {t("ui.selectedCount", { n: chosen.length })}: <strong className="tabular-nums">{formatVND(total)}</strong>
             </p>
             <div className="flex gap-2 max-sm:w-full">
               <Button
@@ -138,7 +141,7 @@ function WaitingOrderForm({
                 disabled={pending || chosen.length === 0}
                 className="max-sm:flex-1"
               >
-                Từ chối cả đơn
+                {t("quotes.waiting.rejectAll")}
               </Button>
               <Button
                 type="submit"
@@ -147,7 +150,7 @@ function WaitingOrderForm({
                 disabled={pending || chosen.length === 0}
                 className="max-sm:flex-1"
               >
-                Khách đồng ý cả đơn
+                {t("quotes.waiting.acceptAll")}
               </Button>
             </div>
           </div>
@@ -167,19 +170,20 @@ export function QuoteWaitingBoard({
   /** Hiện khi hết dòng; board vẫn mount để giữ thông báo vừa ghi nhận. */
   empty?: ReactNode;
 }) {
+  const t = useT();
   const [state, action, pending] = useActionState(respondQuoteAction, null);
 
   return (
     <div className="space-y-8">
       {state ? (
         state.ok ? (
-          <Alert variant="success">{state.message ?? "Đã ghi nhận."}</Alert>
+          <Alert variant="success">{state.message ?? t("quotes.waiting.recorded")}</Alert>
         ) : (
           <Alert variant="error">{state.error}</Alert>
         )
       ) : null}
       {!canRespond ? (
-        <Alert variant="info">Bạn chỉ có quyền xem; ghi nhận phản hồi của khách cần quyền quote.accept.</Alert>
+        <Alert variant="info">{t("quotes.waiting.viewOnly")}</Alert>
       ) : null}
 
       {customers.length === 0 ? empty : null}

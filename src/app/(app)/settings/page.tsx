@@ -1,17 +1,22 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
+import { getT } from "@/i18n/server";
 import { SettingsContent, SettingsSkeleton } from "./_components/settings-content";
 
-export const metadata: Metadata = { title: "Cài đặt" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.settings") };
+}
 
-export default function Page() {
+export default async function Page() {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Cài đặt"
+        title={t("nav.settings")}
         titleJa="設定"
-        description="Tỷ giá và các giá trị mặc định của hệ thống. Mọi thay đổi đều lưu lại ai sửa, lúc nào, giá trị cũ và mới."
+        description={t("settings.description")}
       />
       <Suspense fallback={<SettingsSkeleton />}>
         <SettingsContent />

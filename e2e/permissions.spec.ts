@@ -11,8 +11,8 @@ import { authFile, vnd, type Role } from "./helpers";
 const SEED_COST_VND = 336_600; // ¥1.980 × 170, dòng PURCHASED trong đơn mẫu của "Khách mẫu A"
 const DENIED = "Không có quyền truy cập";
 const REVOKED = [
-  { code: "finance.view_cost", description: "Xem giá vốn, tỷ giá, giá gợi ý" },
-  { code: "finance.view_profit", description: "Xem lợi nhuận, biên lợi nhuận" },
+  { code: "finance.view_cost", description: "Xem giá vốn, tỷ giá, cước ước tính" },
+  { code: "finance.view_profit", description: "Xem lợi nhuận gộp, tỷ suất lợi nhuận" },
   { code: "report.profit", description: "Báo cáo lợi nhuận" },
 ];
 
@@ -32,7 +32,7 @@ async function setAdminVnPermissions(browser: Browser, granted: boolean) {
   for (const p of REVOKED) {
     const want = granted ? "đã cấp" : "chưa cấp";
     const box = (state: string) =>
-      page.getByRole("checkbox", { name: new RegExp(`^Admin VN: ${p.description}.*${state}$`) });
+      page.getByRole("checkbox", { name: new RegExp(`^Quản trị Việt Nam: ${p.description}.*${state}$`) });
     if (await box(want).count()) continue; // đã đúng trạng thái
     await box(granted ? "chưa cấp" : "đã cấp").click();
     // Trong lúc lưu ô tick biến thành spinner; chờ nó quay lại đúng trạng thái mới.
@@ -44,17 +44,17 @@ async function setAdminVnPermissions(browser: Browser, granted: boolean) {
 test.describe("Super Admin thấy giá vốn và lợi nhuận", () => {
   test.use({ storageState: authFile("super") });
 
-  test("chi tiết đơn có cột Giá vốn/đv", async ({ page }) => {
+  test("chi tiết đơn có cột Giá vốn đơn vị", async ({ page }) => {
     await openSeedOrder(page);
-    await expect(page.getByRole("columnheader", { name: "Giá vốn/đv" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Giá vốn đơn vị" })).toBeVisible();
     await expect(page.getByRole("cell", { name: vndRe(SEED_COST_VND) }).first()).toBeVisible();
   });
 
   test("báo cáo theo đợt có Chi phí, LN gộp, Biên LN", async ({ page }) => {
     await page.goto("/reports");
-    const table = page.getByRole("table", { name: "Báo cáo theo đợt" });
+    const table = page.getByRole("table", { name: "Báo cáo theo chuyến hàng" });
     await expect(table).toBeVisible();
-    for (const h of ["Chi phí", "LN gộp", "Biên LN"]) {
+    for (const h of ["Chi phí", "Lợi nhuận gộp", "Tỷ suất lợi nhuận"]) {
       await expect(table.getByRole("columnheader", { name: h })).toBeVisible();
     }
   });
@@ -74,18 +74,18 @@ test.describe("Admin VN bị thu hồi quyền xem giá vốn / lợi nhuận", 
 
   test("chi tiết đơn không lộ giá vốn, nhưng vẫn thấy giá bán", async ({ page }) => {
     await openSeedOrder(page);
-    await expect(page.getByRole("columnheader", { name: "Giá bán" })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Giá vốn/đv" })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Giá bán (net)" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Giá vốn đơn vị" })).toHaveCount(0);
     await expect(page.getByText(vndRe(SEED_COST_VND))).toHaveCount(0);
     await expect(page.getByText(/Giá vốn/)).toHaveCount(0);
   });
 
   test("báo cáo theo đợt không có Chi phí / LN gộp / Biên LN", async ({ page }) => {
     await page.goto("/reports");
-    const table = page.getByRole("table", { name: "Báo cáo theo đợt" });
+    const table = page.getByRole("table", { name: "Báo cáo theo chuyến hàng" });
     await expect(table).toBeVisible();
     await expect(table.getByRole("columnheader", { name: "Doanh thu", exact: true })).toBeVisible();
-    for (const h of ["Chi phí", "LN gộp", "Biên LN"]) {
+    for (const h of ["Chi phí", "Lợi nhuận gộp", "Tỷ suất lợi nhuận"]) {
       await expect(table.getByRole("columnheader", { name: h })).toHaveCount(0);
     }
     await expect(page.getByText(vndRe(SEED_COST_VND))).toHaveCount(0);

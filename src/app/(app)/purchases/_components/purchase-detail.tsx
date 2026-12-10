@@ -5,6 +5,7 @@ import { AccessDenied } from "@/components/layout/access-denied";
 import { getSessionUser } from "@/components/layout/session";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { costVndPerUnit } from "@/lib/finance";
 import { formatDate, formatJPY, formatVND } from "@/lib/format";
@@ -24,7 +25,7 @@ type Line = {
 };
 
 export async function PurchaseDetail({ params }: { params: Promise<{ id: string }> }) {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "purchase.write")) return <AccessDenied />;
 
   const { id } = await params;
@@ -36,7 +37,7 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
     .select("id, po_number, purchase_date, fx_rate_jpy_vnd, status, note, vendors(name), purchase_items(id, order_item_id, qty)")
     .eq("id", id)
     .maybeSingle();
-  if (error) return <Alert variant="error">Không tải được phiếu mua.</Alert>;
+  if (error) return <Alert variant="error">{t("purchases.detail.errLoad")}</Alert>;
   if (!purchase) notFound();
 
   const vendor = (purchase.vendors as unknown as { name: string } | null)?.name ?? "—";
@@ -46,7 +47,7 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
     .from("v_purchase_item_costs")
     .select("purchase_item_id, unit_cost_jpy")
     .eq("purchase_id", purchase.id);
-  if (costError) return <Alert variant="error">Không tải được giá phiếu mua.</Alert>;
+  if (costError) return <Alert variant="error">{t("purchases.detail.errCost")}</Alert>;
   const costs = new Map<string, number | null>();
   for (const c of costRows ?? []) if (c.purchase_item_id) costs.set(c.purchase_item_id, c.unit_cost_jpy);
   const orderItemIds = items.map((i) => i.order_item_id).filter((v): v is string => !!v);
@@ -90,29 +91,29 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
             <div>
               <p className="font-serif text-xl font-semibold tabular-nums">{purchase.po_number}</p>
               <div className="mt-1">
-                <PurchaseStatusBadge status={purchase.status} />
+                <PurchaseStatusBadge status={purchase.status} t={t} />
               </div>
             </div>
             {!cancelled ? <CancelPurchaseButton purchaseId={purchase.id} poNumber={purchase.po_number} /> : null}
           </div>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <dt className="text-xs text-ink-muted">Người bán</dt>
+              <dt className="text-xs text-ink-muted">{t("term.vendor")}</dt>
               <dd className="font-medium">{vendor}</dd>
             </div>
             <div>
-              <dt className="text-xs text-ink-muted">Ngày mua</dt>
+              <dt className="text-xs text-ink-muted">{t("purchases.detail.date")}</dt>
               <dd className="font-medium">{formatDate(purchase.purchase_date)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-ink-muted">Tỷ giá đã chốt</dt>
+              <dt className="text-xs text-ink-muted">{t("purchases.detail.fxLocked")}</dt>
               <dd className="font-medium tabular-nums">1 ¥ = {formatVND(fx)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-ink-muted">Tổng cộng</dt>
+              <dt className="text-xs text-ink-muted">{t("purchases.detail.total")}</dt>
               <dd className="font-medium tabular-nums">
                 {totalJpy == null || totalVnd == null ? (
-                  <span className="text-ink-muted">Ẩn (cần quyền xem giá vốn)</span>
+                  <span className="text-ink-muted">{t("purchases.detail.hiddenCost")}</span>
                 ) : (
                   <>
                     {formatJPY(totalJpy)} <span className="text-ink-muted">≈ {formatVND(totalVnd)}</span>
@@ -126,18 +127,18 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
       </Card>
 
       <DataList
-        caption="Các dòng của phiếu mua"
+        caption={t("purchases.detail.caption")}
         rows={lines}
         rowKey={(l) => l.id}
         columns={[
-          { key: "name", header: "Sản phẩm", primary: true, cell: (l) => l.name },
-          { key: "so", header: "Đơn", cell: (l) => <span className="tabular-nums">{l.soNumber ?? "—"}</span> },
-          { key: "cust", header: "Khách", cell: (l) => l.customerName ?? "—" },
-          { key: "qty", header: "SL", align: "right", cell: (l) => l.qty },
-          { key: "jpy", header: "Đơn giá", align: "right", cell: (l) => (l.unitCostJpy == null ? "—" : formatJPY(l.unitCostJpy)) },
+          { key: "name", header: t("term.material"), primary: true, cell: (l) => l.name },
+          { key: "so", header: t("purchases.detail.colOrder"), cell: (l) => <span className="tabular-nums">{l.soNumber ?? "—"}</span> },
+          { key: "cust", header: t("term.customer"), cell: (l) => l.customerName ?? "—" },
+          { key: "qty", header: t("purchases.detail.colQty"), align: "right", cell: (l) => l.qty },
+          { key: "jpy", header: t("purchases.detail.colPrice"), align: "right", cell: (l) => (l.unitCostJpy == null ? "—" : formatJPY(l.unitCostJpy)) },
           {
             key: "vnd",
-            header: "Quy VND (tỷ giá phiếu)",
+            header: t("purchases.detail.colVnd"),
             align: "right",
             cell: (l) => (l.unitCostJpy == null ? "—" : formatVND(l.qty * costVndPerUnit(l.unitCostJpy, fx))),
           },

@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { runAction, toActionError, zodFail, type ActionResult } from "@/lib/action-result";
 import type { Permission } from "@/lib/permissions";
 import { STATUS_PERMISSION } from "@/lib/order-status";
+import { UserError } from "@/lib/user-error";
 import { setActualCostsSchema, batchIdSchema } from "@/lib/schemas/batch";
 import { createClient } from "@/lib/supabase/server";
 import { id as idSchema } from "@/lib/schemas/common";
@@ -68,6 +70,7 @@ export async function createBatchAction(_prev: State, fd: FormData): Promise<Sta
 
 /** Sửa thông tin đợt (bảng batches). Quyền: batch.write. Đợt CLOSED bị guard trigger chặn. */
 export async function updateBatchAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const parsed = batchSettingsSchema.safeParse(raw(fd));
@@ -96,15 +99,16 @@ export async function updateBatchAction(_prev: State, fd: FormData): Promise<Sta
       .eq("id", d.batchId)
       .select("id");
     if (error) throw error;
-    if (!data?.length) throw new Error("Không tìm thấy đợt hoặc bạn không có quyền sửa.");
+    if (!data?.length) throw new UserError(t("batches.error.notFoundOrDenied"));
     return undefined;
-  }, "Đã lưu thông tin đợt.");
+  }, t("batches.action.saved"));
   if (res.ok) refresh(d.batchId);
   return res;
 }
 
 /** COLLECTING -> SHIPPED -> ARRIVED. Quyền: batch.write. */
 export async function setBatchStatusAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const parsed = batchIdSchema.safeParse(raw(fd));
@@ -118,9 +122,9 @@ export async function setBatchStatusAction(_prev: State, fd: FormData): Promise<
       .eq("id", batchId)
       .maybeSingle();
     if (e1) throw e1;
-    if (!cur) throw new Error("Không tìm thấy đợt.");
+    if (!cur) throw new UserError(t("batches.error.notFound"));
     const next = NEXT_BATCH_STATUS[cur.status as keyof typeof NEXT_BATCH_STATUS];
-    if (!next) throw new Error("Đợt này không chuyển sang trạng thái tiếp theo được.");
+    if (!next) throw new UserError(t("batches.error.noNext"));
     const today = new Date().toISOString().slice(0, 10);
     const patch =
       next.to === "SHIPPED"
@@ -128,15 +132,16 @@ export async function setBatchStatusAction(_prev: State, fd: FormData): Promise<
         : { status: next.to, arrived_date: cur.arrived_date ?? today };
     const { data, error } = await supabase.from("batches").update(patch).eq("id", batchId).select("id");
     if (error) throw error;
-    if (!data?.length) throw new Error("Bạn không có quyền sửa đợt này.");
+    if (!data?.length) throw new UserError(t("batches.error.noEditPermission"));
     return undefined;
-  }, "Đã cập nhật trạng thái đợt.");
+  }, t("batches.action.statusUpdated"));
   if (res.ok) refresh(batchId);
   return res;
 }
 
 /** Thêm dòng PURCHASED chưa có đợt vào đợt (RPC assign_items_to_batch). Quyền: batch.write. */
 export async function assignItemsAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const parsed = itemIdsSchema.safeParse({ batchId: fd.get("batchId"), ids: fd.getAll("ids") });
@@ -150,7 +155,7 @@ export async function assignItemsAction(_prev: State, fd: FormData): Promise<Sta
   });
   if (!res.ok) return res;
   refresh(batchId);
-  return { ok: true, data: res.data, message: `Đã thêm ${res.data} dòng vào đợt.` };
+  return { ok: true, data: res.data, message: t("batches.action.added", { n: res.data }) };
 }
 
 /**
@@ -158,6 +163,7 @@ export async function assignItemsAction(_prev: State, fd: FormData): Promise<Sta
  * hoặc PACKED/SHIPPED (status.jp) / ARRIVED_VN/DELIVERED (status.vn) qua set_order_items_status.
  */
 export async function bulkItemsAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const parsed = itemIdsSchema.safeParse({ batchId: fd.get("batchId"), ids: fd.getAll("ids") });
   if (!parsed.success) return zodFail(parsed.error);
   const { batchId, ids } = parsed.data;
@@ -172,7 +178,7 @@ export async function bulkItemsAction(_prev: State, fd: FormData): Promise<State
     if (!st.success) return zodFail(st.error);
     status = st.data.status;
     const need = STATUS_PERMISSION[status as keyof typeof STATUS_PERMISSION];
-    if (!need) return { ok: false, error: "Trạng thái không hợp lệ." };
+    if (!need) return { ok: false, error: t("batches.error.badStatus") };
     const denied = await deny(need);
     if (denied) return denied;
   }
@@ -186,7 +192,7 @@ export async function bulkItemsAction(_prev: State, fd: FormData): Promise<State
       .eq("batch_id", batchId)
       .in("id", ids);
     if (e0) throw e0;
-    if ((own?.length ?? 0) !== new Set(ids).size) throw new Error("Có dòng không thuộc đợt này.");
+    if ((own?.length ?? 0) !== new Set(ids).size) throw new UserError(t("batches.error.notInBatch"));
     if (status === null) {
       const { data, error } = await supabase.rpc("assign_items_to_batch", { p_item_ids: ids, p_batch_id: null as unknown as string });
       if (error) throw error;
@@ -201,12 +207,15 @@ export async function bulkItemsAction(_prev: State, fd: FormData): Promise<State
   return {
     ok: true,
     data: res.data,
-    message: res.data.removed ? `Đã gỡ ${res.data.count} dòng khỏi đợt.` : `Đã cập nhật trạng thái ${res.data.count} dòng.`,
+    message: res.data.removed
+      ? t("batches.action.removed", { n: res.data.count })
+      : t("batches.action.itemsStatus", { n: res.data.count }),
   };
 }
 
 /** Thêm / sửa thùng. Quyền: batch.write. Thùng cần kích thước khi cách tính cân là volumetric/max. */
 export async function saveParcelAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const parsed = parcelFormSchema.safeParse(raw(fd));
@@ -220,13 +229,13 @@ export async function saveParcelAction(_prev: State, fd: FormData): Promise<Stat
       .eq("id", d.batchId)
       .maybeSingle();
     if (e1) throw e1;
-    if (!b) throw new Error("Không tìm thấy đợt.");
-    if (isBatchLocked(b.status)) throw new Error("Đợt đã đóng sổ hoặc đã huỷ, không sửa được.");
+    if (!b) throw new UserError(t("batches.error.notFound"));
+    if (isBatchLocked(b.status)) throw new UserError(t("batches.error.locked"));
     const dimError = validateParcelForBasis(
       { weightKg: d.weightKg, lengthCm: d.lengthCm, widthCm: d.widthCm, heightCm: d.heightCm },
       b.weight_basis,
     );
-    if (dimError) throw new Error(dimError);
+    if (dimError) throw new UserError(t(dimError));
     const row = { weight_kg: d.weightKg, length_cm: d.lengthCm, width_cm: d.widthCm, height_cm: d.heightCm };
     if (d.parcelId) {
       const { data, error } = await supabase
@@ -236,18 +245,19 @@ export async function saveParcelAction(_prev: State, fd: FormData): Promise<Stat
         .eq("batch_id", d.batchId)
         .select("id");
       if (error) throw error;
-      if (!data?.length) throw new Error("Không tìm thấy thùng.");
+      if (!data?.length) throw new UserError(t("batches.error.parcelNotFound"));
     } else {
       const { error } = await supabase.from("batch_parcels").insert({ batch_id: d.batchId, ...row });
       if (error) throw error;
     }
     return undefined;
-  }, "Đã lưu thùng.");
+  }, t("batches.action.parcelSaved"));
   if (res.ok) refresh(d.batchId);
   return res;
 }
 
 export async function deleteParcelAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const batchId = idSchema("đợt").safeParse(fd.get("batchId"));
@@ -263,15 +273,16 @@ export async function deleteParcelAction(_prev: State, fd: FormData): Promise<St
       .eq("batch_id", batchId.data)
       .select("id");
     if (error) throw error;
-    if (!data?.length) throw new Error("Không xoá được thùng (đã đóng sổ hoặc không có quyền).");
+    if (!data?.length) throw new UserError(t("batches.error.parcelDeleteFailed"));
     return undefined;
-  }, "Đã xoá thùng.");
+  }, t("batches.action.parcelDeleted"));
   if (res.ok) refresh(batchId.data);
   return res;
 }
 
 /** Thêm chi phí đợt (đóng gói / hải quan / khác). Quyền: batch.write. */
 export async function saveBatchCostAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const parsed = batchCostFormSchema.safeParse(raw(fd));
@@ -284,12 +295,13 @@ export async function saveBatchCostAction(_prev: State, fd: FormData): Promise<S
       .insert({ batch_id: d.batchId, type: d.kind, amount_vnd: d.amountVnd, note: d.note });
     if (error) throw error;
     return undefined;
-  }, "Đã thêm chi phí. Bấm “Tính lại & phân bổ” để cập nhật xuống từng dòng.");
+  }, t("batches.action.costAdded"));
   if (res.ok) refresh(d.batchId);
   return res;
 }
 
 export async function deleteBatchCostAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const batchId = idSchema("đợt").safeParse(fd.get("batchId"));
@@ -305,15 +317,16 @@ export async function deleteBatchCostAction(_prev: State, fd: FormData): Promise
       .eq("batch_id", batchId.data)
       .select("id");
     if (error) throw error;
-    if (!data?.length) throw new Error("Không xoá được chi phí (đã đóng sổ hoặc không có quyền).");
+    if (!data?.length) throw new UserError(t("batches.error.costDeleteFailed"));
     return undefined;
-  }, "Đã xoá chi phí.");
+  }, t("batches.action.costDeleted"));
   if (res.ok) refresh(batchId.data);
   return res;
 }
 
 /** Tính cân tính cước, cước tính ra và phân bổ chi phí xuống dòng (RPC recalculate_batch). Quyền: batch.write. */
 export async function recalculateBatchAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const parsed = batchIdSchema.safeParse(raw(fd));
@@ -323,13 +336,14 @@ export async function recalculateBatchAction(_prev: State, fd: FormData): Promis
     const { error } = await supabase.rpc("recalculate_batch", { p_batch_id: parsed.data.batchId });
     if (error) throw error;
     return undefined;
-  }, "Đã tính lại và phân bổ chi phí.");
+  }, t("batches.action.recalculated"));
   if (res.ok) refresh(parsed.data.batchId);
   return res;
 }
 
 /** Chế độ manual: nhập cước / đóng gói mỗi đv cho một dòng (RPC set_item_actual_costs). Quyền: batch.write. */
 export async function setItemActualCostsAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.write");
   if (denied) return denied;
   const data = raw(fd);
@@ -346,13 +360,14 @@ export async function setItemActualCostsAction(_prev: State, fd: FormData): Prom
     });
     if (error) throw error;
     return undefined;
-  }, "Đã lưu chi phí dòng.");
+  }, t("batches.action.itemCostSaved"));
   if (res.ok) refresh(batch.data);
   return res;
 }
 
 /** Đóng sổ đợt (RPC close_batch). Quyền: batch.close. */
 export async function closeBatchAction(_prev: State, fd: FormData): Promise<State> {
+  const t = await getT();
   const denied = await deny("batch.close");
   if (denied) return denied;
   const parsed = batchIdSchema.safeParse(raw(fd));
@@ -362,7 +377,7 @@ export async function closeBatchAction(_prev: State, fd: FormData): Promise<Stat
     const { error } = await supabase.rpc("close_batch", { p_batch_id: parsed.data.batchId });
     if (error) throw error;
     return undefined;
-  }, "Đã đóng sổ đợt.");
+  }, t("batches.action.closed"));
   if (res.ok) refresh(parsed.data.batchId);
   return res;
 }

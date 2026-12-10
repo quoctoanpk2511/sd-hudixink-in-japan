@@ -47,7 +47,7 @@ describe("validateAllocations", () => {
     expect(validateAllocations(100, [{ salesOrderId: A, amountVnd: 60 }, { salesOrderId: B, amountVnd: 40 }])).toBeNull();
   });
   it("vượt số tiền", () => {
-    expect(validateAllocations(100, [{ salesOrderId: A, amountVnd: 101 }])).toMatch(/vượt/);
+    expect(validateAllocations(100, [{ salesOrderId: A, amountVnd: 101 }])).toBe("payments.error.allocExceeds");
   });
   it("trùng đơn / số âm", () => {
     expect(validateAllocations(100, [{ salesOrderId: A, amountVnd: 1 }, { salesOrderId: A, amountVnd: 1 }])).not.toBeNull();

@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
+import { getT } from "@/i18n/server";
 import { countQuoteQueues } from "./quotes-count";
 
 export async function QuotesTab() {
+  const t = await getT();
   const { queue, waiting, oldestDays } = await countQuoteQueues();
 
   const cards = [
-    { label: "Chờ báo giá", value: queue, hint: "Dòng đã mua, chưa có giá hoặc khách từ chối", tone: "yamabuki" as const },
-    { label: "Chờ khách phản hồi", value: waiting, hint: "Đã báo giá, khách chưa trả lời", tone: "ai" as const },
-    { label: "Báo giá lâu nhất", value: oldestDays === null ? "—" : `${oldestDays} ngày`, hint: "Số ngày kể từ ngày báo giá, chỉ để theo dõi", tone: "neutral" as const },
+    { label: t("reports.quotes.queue"), value: queue, hint: t("reports.quotes.queueHint"), tone: "yamabuki" as const },
+    { label: t("reports.quotes.waiting"), value: waiting, hint: t("reports.quotes.waitingHint"), tone: "ai" as const },
+    { label: t("reports.quotes.oldest"), value: oldestDays === null ? "—" : t("reports.quotes.oldestValue", { n: oldestDays }), hint: t("reports.quotes.oldestHint"), tone: "neutral" as const },
   ];
 
   return (
@@ -23,7 +25,7 @@ export async function QuotesTab() {
         href="/quotes"
         className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
       >
-        Mở trang Báo giá để xử lý
+        {t("reports.quotes.open")}
         <ArrowRight aria-hidden="true" className="size-4" />
       </Link>
     </div>

@@ -1,27 +1,31 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/i18n/server";
 import { PermissionError, requirePermission } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { createUserSchema, resetPasswordSchema } from "@/lib/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { UserError } from "../user-error";
+import { UserError } from "@/lib/user-error";
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import { editUserSchema, setActiveSchema, userFormToObject } from "./user-input";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-async function roleIdsByCode(supabase: Supabase, codes: string[]): Promise<Map<string, string>> {
+async function roleIdsByCode(supabase: Supabase, codes: string[], t: Translator<Messages>): Promise<Map<string, string>> {
   const { data, error } = await supabase.from("roles").select("id, code").in("code", codes);
   if (error) throw error;
   const map = new Map((data ?? []).map((r) => [r.code, r.id]));
   const missing = codes.filter((c) => !map.has(c));
-  if (missing.length) throw new UserError(`Vai trò không tồn tại: ${missing.join(", ")}`);
+  if (missing.length) throw new UserError(t("admin.users.error.roleMissing", { codes: missing.join(", ") }));
   return map;
 }
 
 /** Tạo tài khoản: auth.admin.createUser (service role) + gán vai trò. Cần user.manage. */
 export async function createUserAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
   const gate = await runAction(() => requirePermission("user.manage"));
   if (!gate.ok) return gate;
   const parsed = createUserSchema.safeParse(userFormToObject(formData));
@@ -31,7 +35,7 @@ export async function createUserAction(_prev: ActionResult | null, formData: For
   const result = await runAction(async () => {
     const me = gate.data;
     const supabase = await createClient();
-    const roleIds = await roleIdsByCode(supabase, input.roleCodes);
+    const roleIds = await roleIdsByCode(supabase, input.roleCodes, t);
 
     const admin = createAdminClient();
     const { data: created, error } = await admin.auth.admin.createUser({
@@ -42,7 +46,7 @@ export async function createUserAction(_prev: ActionResult | null, formData: For
     });
     if (error || !created.user) {
       const dup = error?.message?.toLowerCase().includes("already");
-      throw new UserError(dup ? "Email này đã được dùng cho tài khoản khác." : "Không tạo được tài khoản. Kiểm tra email và mật khẩu.");
+      throw new UserError(dup ? t("admin.users.error.emailTaken") : t("admin.users.error.createFailed"));
     }
     const userId = created.user.id;
 
@@ -53,13 +57,14 @@ export async function createUserAction(_prev: ActionResult | null, formData: For
       await admin.auth.admin.deleteUser(userId); // hoàn tác để không để lại tài khoản không có vai trò
       throw grantError;
     }
-  }, "Đã tạo tài khoản. Hãy gửi mật khẩu tạm cho người dùng và nhắc đổi sau khi đăng nhập.");
+  }, t("admin.users.success.created"));
   if (result.ok) revalidatePath("/admin/users");
   return result;
 }
 
 /** Sửa họ tên, khu vực, vai trò. */
 export async function updateUserAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
   const gate = await runAction(() => requirePermission("user.manage"));
   if (!gate.ok) return gate;
   const parsed = editUserSchema.safeParse(userFormToObject(formData));
@@ -68,7 +73,7 @@ export async function updateUserAction(_prev: ActionResult | null, formData: For
 
   const result = await runAction(async () => {
     const supabase = await createClient();
-    const wanted = await roleIdsByCode(supabase, input.roleCodes);
+    const wanted = await roleIdsByCode(supabase, input.roleCodes, t);
 
     const { error: pErr } = await supabase
       .from("profiles")
@@ -93,19 +98,20 @@ export async function updateUserAction(_prev: ActionResult | null, formData: For
       const { error } = await supabase.from("user_roles").delete().eq("user_id", input.userId).in("role_id", toRemove);
       if (error) throw error;
     }
-  }, "Đã cập nhật người dùng.");
+  }, t("admin.users.success.updated"));
   if (result.ok) revalidatePath("/admin/users");
   return result;
 }
 
 /** Khoá / mở tài khoản (profiles.is_active). DB chặn khoá Super Admin cuối cùng. */
 export async function setUserActiveAction(formData: FormData): Promise<ActionResult> {
+  const t = await getT();
   const gate = await runAction(() => requirePermission("user.manage"));
   if (!gate.ok) return gate;
   const parsed = setActiveSchema.safeParse(userFormToObject(formData));
   if (!parsed.success) return zodFail(parsed.error);
   if (!parsed.data.isActive && parsed.data.userId === gate.data.id) {
-    return { ok: false, error: "Bạn không thể tự khoá tài khoản của chính mình." };
+    return { ok: false, error: t("admin.users.error.selfLock") };
   }
   const result = await runAction(async () => {
     const supabase = await createClient();
@@ -116,13 +122,14 @@ export async function setUserActiveAction(formData: FormData): Promise<ActionRes
       .select("id");
     if (error) throw error;
     if (!data?.length) throw new PermissionError("user.manage");
-  }, parsed.data.isActive ? "Đã mở khoá tài khoản." : "Đã khoá tài khoản.");
+  }, parsed.data.isActive ? t("admin.users.success.unlocked") : t("admin.users.success.locked"));
   if (result.ok) revalidatePath("/admin/users");
   return result;
 }
 
 /** Đặt lại mật khẩu (service role). Cần user.manage. */
 export async function resetPasswordAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
   const gate = await runAction(() => requirePermission("user.manage"));
   if (!gate.ok) return gate;
   const parsed = resetPasswordSchema.safeParse(userFormToObject(formData));
@@ -131,6 +138,6 @@ export async function resetPasswordAction(_prev: ActionResult | null, formData: 
   return runAction(async () => {
     const admin = createAdminClient();
     const { error } = await admin.auth.admin.updateUserById(parsed.data.userId, { password: parsed.data.password });
-    if (error) throw new UserError("Không đặt lại được mật khẩu. Hãy thử mật khẩu khác.");
-  }, "Đã đặt lại mật khẩu. Hãy gửi mật khẩu mới cho người dùng.");
+    if (error) throw new UserError(t("admin.users.error.resetFailed"));
+  }, t("admin.users.success.passwordReset"));
 }

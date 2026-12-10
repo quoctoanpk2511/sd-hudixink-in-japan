@@ -1,11 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { rolePermissionSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
-import { UserError } from "../user-error";
+import { UserError } from "@/lib/user-error";
 import { createRoleSchema } from "./role-input";
 
 /** Bật / tắt một quyền cho một vai trò. Super Admin luôn đủ quyền nên bị khoá. Cần role.manage. */
@@ -14,6 +15,7 @@ export async function setRolePermissionAction(input: {
   permissionCode: string;
   granted: boolean;
 }): Promise<ActionResult> {
+  const t = await getT();
   const gate = await runAction(() => requirePermission("role.manage"));
   if (!gate.ok) return gate;
   const parsed = rolePermissionSchema.safeParse(input);
@@ -24,8 +26,8 @@ export async function setRolePermissionAction(input: {
     const supabase = await createClient();
     const { data: role, error: rErr } = await supabase.from("roles").select("code").eq("id", roleId).maybeSingle();
     if (rErr) throw rErr;
-    if (!role) throw new UserError("Không tìm thấy vai trò.");
-    if (role.code === "super_admin") throw new UserError("Super Admin luôn có đủ quyền, không thể thay đổi.");
+    if (!role) throw new UserError(t("admin.roles.notFound"));
+    if (role.code === "super_admin") throw new UserError(t("admin.roles.superLocked"));
 
     if (granted) {
       const { error } = await supabase
@@ -47,6 +49,7 @@ export async function setRolePermissionAction(input: {
 
 /** Tạo vai trò mới (không phải vai trò hệ thống). Cần role.manage. */
 export async function createRoleAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
   const gate = await runAction(() => requirePermission("role.manage"));
   if (!gate.ok) return gate;
   const parsed = createRoleSchema.safeParse({
@@ -65,10 +68,10 @@ export async function createRoleAction(_prev: ActionResult | null, formData: For
       is_system: false,
     });
     if (error) {
-      if (error.code === "23505") throw new UserError("Mã vai trò đã tồn tại.");
+      if (error.code === "23505") throw new UserError(t("admin.roles.codeExists"));
       throw error;
     }
-  }, "Đã tạo vai trò. Hãy tick các quyền cần cấp trong bảng.");
+  }, t("admin.roles.created"));
   if (result.ok) revalidatePath("/admin/roles");
   return result;
 }

@@ -9,6 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getT } from "@/i18n/server";
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import { can } from "@/lib/auth";
 import { formatDate, formatJPY, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -26,8 +29,12 @@ type PurchaseRow = {
   purchase_items: { id: string; qty: number }[];
 };
 
-export function PurchaseStatusBadge({ status }: { status: string }) {
-  return status === "CANCELLED" ? <Badge variant="neutral">Đã huỷ</Badge> : <Badge variant="indigo">Đang mở</Badge>;
+export function PurchaseStatusBadge({ status, t }: { status: string; t: Translator<Messages> }) {
+  return status === "CANCELLED" ? (
+    <Badge variant="neutral">{t("enums.purchaseStatus.CANCELLED")}</Badge>
+  ) : (
+    <Badge variant="indigo">{t("enums.purchaseStatus.OPEN")}</Badge>
+  );
 }
 
 export async function PurchasesList({
@@ -35,7 +42,7 @@ export async function PurchasesList({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "purchase.write")) return <AccessDenied />;
 
   const sp = await searchParams;
@@ -52,7 +59,7 @@ export async function PurchasesList({
     .order("purchase_date", { ascending: false })
     .order("po_number", { ascending: false })
     .range(from, from + PAGE_SIZE - 1);
-  if (error) return <Alert variant="error">Không tải được danh sách phiếu mua.</Alert>;
+  if (error) return <Alert variant="error">{t("purchases.list.errLoad")}</Alert>;
 
   const rows = (data ?? []) as unknown as PurchaseRow[];
   if ((count ?? 0) === 0) {
@@ -60,11 +67,11 @@ export async function PurchasesList({
       <Card>
         <EmptyState
           icon={ReceiptText}
-          title="Chưa có phiếu mua nào"
-          description="Tạo phiếu đầu tiên từ các dòng đơn đã chốt."
+          title={t("purchases.list.emptyTitle")}
+          description={t("purchases.list.emptyBody")}
           action={
             <Link href="/purchases/new" className={buttonVariants()}>
-              Đi mua
+              {t("purchases.list.shop")}
             </Link>
           }
         />
@@ -80,7 +87,7 @@ export async function PurchasesList({
       .from("v_purchase_item_costs")
       .select("purchase_item_id, unit_cost_jpy")
       .in("purchase_id", purchaseIds);
-    if (costError) return <Alert variant="error">Không tải được giá phiếu mua.</Alert>;
+    if (costError) return <Alert variant="error">{t("purchases.list.errCost")}</Alert>;
     for (const c of costRows ?? []) if (c.purchase_item_id) costs.set(c.purchase_item_id, c.unit_cost_jpy);
   }
   const totalJpy = (r: PurchaseRow) =>
@@ -89,13 +96,13 @@ export async function PurchasesList({
   return (
     <div className="space-y-4">
       <DataList
-        caption="Danh sách phiếu mua"
+        caption={t("purchases.list.caption")}
         rows={rows}
         rowKey={(r) => r.id}
         columns={[
           {
             key: "po",
-            header: "Số phiếu",
+            header: t("purchases.list.colNumber"),
             primary: true,
             cell: (r) => (
               <Link
@@ -106,25 +113,25 @@ export async function PurchasesList({
               </Link>
             ),
           },
-          { key: "vendor", header: "Người bán", cell: (r) => r.vendors?.name ?? "—" },
-          { key: "date", header: "Ngày mua", cell: (r) => formatDate(r.purchase_date) },
+          { key: "vendor", header: t("term.vendor"), cell: (r) => r.vendors?.name ?? "—" },
+          { key: "date", header: t("purchases.list.colDate"), cell: (r) => formatDate(r.purchase_date) },
           {
             key: "fx",
-            header: "Tỷ giá đã chốt",
+            header: t("purchases.list.colFx"),
             align: "right",
             cell: (r) => `1 ¥ = ${formatVND(r.fx_rate_jpy_vnd)}`,
           },
-          { key: "lines", header: "Số dòng", align: "right", cell: (r) => r.purchase_items.length },
+          { key: "lines", header: t("purchases.list.colLines"), align: "right", cell: (r) => r.purchase_items.length },
           {
             key: "total",
-            header: "Tổng JPY",
+            header: t("purchases.list.colTotalJpy"),
             align: "right",
             cell: (r) => {
-              const t = totalJpy(r);
-              return t == null ? <span className="text-ink-muted">Ẩn</span> : formatJPY(t);
+              const total = totalJpy(r);
+              return total == null ? <span className="text-ink-muted">{t("common.hidden")}</span> : formatJPY(total);
             },
           },
-          { key: "status", header: "Trạng thái", cell: (r) => <PurchaseStatusBadge status={r.status} /> },
+          { key: "status", header: t("purchases.list.colStatus"), cell: (r) => <PurchaseStatusBadge status={r.status} t={t} /> },
         ]}
       />
       <Pagination page={page} pageSize={PAGE_SIZE} total={count ?? 0} basePath="/purchases" />

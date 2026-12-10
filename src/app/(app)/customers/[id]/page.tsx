@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { BALANCE_RULE } from "@/lib/permissions";
 import { formatDate, formatVND } from "@/lib/format";
@@ -21,9 +22,12 @@ import { getNavItem } from "../../products/_lib/nav-item";
 import { deleteAddressAction, saveAddressAction, saveCustomerAction } from "../actions";
 import { AddressSection } from "../_components/address-section";
 import { CustomerForm } from "../_components/customer-form";
-import { GROUP_LABEL, ORDER_STATUS_LABEL, ORDER_STATUS_TONE } from "../_lib/labels";
+import { isCustomerGroup, ORDER_STATUS_TONE } from "../_lib/labels";
 
-export const metadata: Metadata = { title: "Chi tiết khách hàng" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("masterData.customer.detail.title") };
+}
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -43,7 +47,7 @@ type OrderRow = {
 };
 
 async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, user] = await Promise.all([params, getSessionUser()]);
+  const [{ id }, user, t] = await Promise.all([params, getSessionUser(), getT()]);
   if (!can(user, "customer.read")) return <AccessDenied />;
   if (!isUuid(id)) notFound();
 
@@ -89,7 +93,7 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
   const orderColumns: DataColumn<OrderRow>[] = [
     {
       key: "so",
-      header: "Số đơn",
+      header: t("masterData.customer.detail.colOrderNo"),
       primary: true,
       cell: (r) => (
         <Link href={`/orders/${r.id}`} className="font-medium text-primary tabular-nums hover:underline focus-visible:underline">
@@ -97,14 +101,19 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
         </Link>
       ),
     },
-    { key: "date", header: "Ngày đặt", cell: (r) => formatDate(r.order_date) },
+    { key: "date", header: t("masterData.customer.detail.colOrderDate"), cell: (r) => formatDate(r.order_date) },
     {
       key: "status",
-      header: "Trạng thái",
-      cell: (r) => <StatusBadge tone={ORDER_STATUS_TONE[r.status] ?? "neutral"} label={ORDER_STATUS_LABEL[r.status] ?? r.status} />,
+      header: t("masterData.shared.colStatus"),
+      cell: (r) => (
+        <StatusBadge
+          tone={ORDER_STATUS_TONE[r.status] ?? "neutral"}
+          label={r.status in ORDER_STATUS_TONE ? t(`enums.orderStatus.${r.status as "OPEN" | "COMPLETED" | "CANCELLED"}`) : r.status}
+        />
+      ),
     },
-    { key: "lines", header: "Số dòng", align: "right", cell: (r) => r.line_count ?? 0 },
-    { key: "total", header: "Giá đã báo", align: "right", cell: (r) => formatVND(r.quoted_total_vnd) },
+    { key: "lines", header: t("masterData.customer.detail.colItems"), align: "right", cell: (r) => r.line_count ?? 0 },
+    { key: "total", header: t("masterData.customer.detail.colQuoted"), align: "right", cell: (r) => formatVND(r.quoted_total_vnd) },
   ];
 
   const owed = Number(balance?.balance_vnd ?? 0);
@@ -117,28 +126,30 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
         description={
           <span className="flex flex-wrap items-center gap-2">
             <span className="tabular-nums">{c.code}</span>
-            <span>· {GROUP_LABEL[c.group_code] ?? c.group_code}</span>
-            <Badge variant={c.is_active ? "matcha" : "neutral"}>{c.is_active ? "Hoạt động" : "Ngừng"}</Badge>
+            <span>· {isCustomerGroup(c.group_code) ? t(`enums.customerGroup.${c.group_code}`) : c.group_code}</span>
+            <Badge variant={c.is_active ? "matcha" : "neutral"}>
+              {c.is_active ? t("masterData.customer.active") : t("masterData.customer.inactive")}
+            </Badge>
           </span>
         }
         actions={
           <Link href="/customers" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Danh sách
+            {t("masterData.shared.backToList")}
           </Link>
         }
       />
       <div className="space-y-6">
         {canBalance ? (
-          <section aria-label="Công nợ" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Đã chốt giá" value={formatVND(Number(balance?.ordered_vnd ?? 0))} tone="ai" />
-            <StatCard label="Đã giao" value={formatVND(Number(balance?.delivered_vnd ?? 0))} />
-            <StatCard label="Đã thanh toán" value={formatVND(Number(balance?.paid_vnd ?? 0))} tone="matcha" />
+          <section aria-label={t("nav.receivables")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label={t("masterData.customer.detail.priced")} value={formatVND(Number(balance?.ordered_vnd ?? 0))} tone="ai" />
+            <StatCard label={t("masterData.customer.detail.delivered")} value={formatVND(Number(balance?.delivered_vnd ?? 0))} />
+            <StatCard label={t("masterData.customer.detail.paid")} value={formatVND(Number(balance?.paid_vnd ?? 0))} tone="matcha" />
             <StatCard
-              label="Công nợ"
+              label={t("nav.receivables")}
               value={formatVND(owed)}
               tone={owed > 0 ? "shu" : "neutral"}
-              hint="Đã giao trừ đã thanh toán"
+              hint={t("masterData.customer.detail.balanceHint")}
             />
           </section>
         ) : null}
@@ -148,7 +159,7 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
               href={`/receivables/${c.id}`}
               className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary hover:underline focus-visible:underline"
             >
-              Xem sổ công nợ
+              {t("masterData.customer.detail.viewLedger")}
               <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
           </p>
@@ -156,7 +167,7 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Thông tin khách hàng</CardTitle>
+            <CardTitle>{t("masterData.customer.detail.infoTitle")}</CardTitle>
           </CardHeader>
           <CardContent>
             {canWrite ? (
@@ -176,11 +187,11 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
               />
             ) : (
               <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                <Item label="Số điện thoại" value={c.phone} />
+                <Item label={t("masterData.customer.form.phone")} value={c.phone} />
                 <Item label="Zalo" value={c.zalo} />
                 <Item label="Facebook" value={c.facebook} />
-                <Item label="% lãi riêng" value={c.markup_pct != null ? `${c.markup_pct}%` : null} />
-                <Item label="Ghi chú" value={c.note} />
+                <Item label={t("masterData.shared.ownMarkup")} value={c.markup_pct != null ? `${c.markup_pct}%` : null} />
+                <Item label={t("common.note")} value={c.note} />
               </dl>
             )}
           </CardContent>
@@ -188,8 +199,8 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Địa chỉ giao hàng</CardTitle>
-            <CardDescription>Một khách có thể có nhiều địa chỉ; địa chỉ mặc định được chọn sẵn khi tạo đơn.</CardDescription>
+            <CardTitle>{t("masterData.customer.detail.addressTitle")}</CardTitle>
+            <CardDescription>{t("masterData.customer.detail.addressDescription")}</CardDescription>
           </CardHeader>
           <CardContent>
             <AddressSection
@@ -212,14 +223,14 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
         {canOrders ? (
           <section aria-labelledby="orders-title" className="space-y-3">
             <h2 id="orders-title" className="font-serif text-base font-semibold">
-              Đơn hàng gần đây
+              {t("masterData.customer.detail.recentOrders")}
             </h2>
             <DataList
               columns={orderColumns}
               rows={orders}
               rowKey={(r) => r.id}
-              caption="Đơn hàng của khách"
-              empty={<p className="rounded-lg border border-line bg-card p-5 text-sm text-ink-muted">Khách chưa có đơn hàng nào.</p>}
+              caption={t("masterData.customer.detail.ordersCaption")}
+              empty={<p className="rounded-lg border border-line bg-card p-5 text-sm text-ink-muted">{t("masterData.customer.detail.noOrders")}</p>}
             />
           </section>
         ) : null}

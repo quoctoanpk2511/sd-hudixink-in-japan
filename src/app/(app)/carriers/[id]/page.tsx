@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getSessionUser } from "@/components/layout/session";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { DetailSkeleton } from "../../products/_components/skeletons";
@@ -16,7 +17,10 @@ import { getNavItem } from "../../products/_lib/nav-item";
 import { saveCarrierAction } from "../actions";
 import { CarrierForm } from "../_components/carrier-form";
 
-export const metadata: Metadata = { title: "Chi tiết đơn vị vận chuyển" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("masterData.carrier.detail.title") };
+}
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -27,7 +31,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
 }
 
 async function CarrierDetail({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, user] = await Promise.all([params, getSessionUser()]);
+  const [{ id }, user, t] = await Promise.all([params, getSessionUser(), getT()]);
   if (!can(user, "carrier.write")) return <AccessDenied />;
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
@@ -52,14 +56,16 @@ async function CarrierDetail({ params }: { params: Promise<{ id: string }> }) {
         description={
           <span className="flex flex-wrap items-center gap-2">
             <span className="tabular-nums">{c.code}</span>
-            <Badge variant={c.is_active ? "matcha" : "neutral"}>{c.is_active ? "Đang dùng" : "Ngừng dùng"}</Badge>
-            {isDefault ? <Badge variant="shu">Mặc định</Badge> : null}
+            <Badge variant={c.is_active ? "matcha" : "neutral"}>
+              {c.is_active ? t("masterData.shared.inUse") : t("masterData.shared.notInUse")}
+            </Badge>
+            {isDefault ? <Badge variant="shu">{t("masterData.shared.default")}</Badge> : null}
           </span>
         }
         actions={
           <Link href="/carriers" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Danh sách
+            {t("masterData.shared.backToList")}
           </Link>
         }
       />

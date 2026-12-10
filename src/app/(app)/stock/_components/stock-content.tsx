@@ -9,10 +9,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { can } from "@/lib/auth";
 import { formatDate, formatJPY } from "@/lib/format";
-import { ITEM_STATUS_LABEL, ITEM_STATUS_TONE, STOCK_ITEM_STATUSES, isItemStatus } from "@/lib/order-status";
+import { ITEM_STATUS_TONE, STOCK_ITEM_STATUSES, isItemStatus } from "@/lib/order-status";
+import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { formatQty } from "../../orders/_lib/order-logic";
 import { lineDisplayName } from "../../quotes/_lib/quote-logic";
+import { heldMoneyByOrder, type OrderMoney } from "../_lib/deposit";
 import { TransferButton, type StockLine } from "./transfer-button";
 
 type Row = StockLine & {
@@ -36,6 +38,7 @@ export async function StockContent({
 }) {
   const user = await getSessionUser();
   if (!can(user, "order.read")) return <AccessDenied />;
+  const t = await getT();
   const canTransfer = can(user, "order.update");
   const canCost = can(user, "finance.view_cost");
   const sp = await searchParams;
@@ -55,7 +58,7 @@ export async function StockContent({
     .order("so_number")
     .order("line_no")
     .limit(500);
-  if (error) return <Alert variant="error">Không tải được danh sách hàng tồn.</Alert>;
+  if (error) return <Alert variant="error">{t("stock.loadError")}</Alert>;
 
   // Đợt đã đóng sổ: RPC không cho chuyển (dòng mới sẽ không báo giá được) — ẩn nút chuyển.
   const batchIds = [...new Set((data ?? []).map((r) => r.batch_id).filter((v): v is string => !!v))];
@@ -65,9 +68,34 @@ export async function StockContent({
     for (const b of batches ?? []) if (b.status === "CLOSED") closedBatches.add(b.id);
   }
 
+  // Tiền khách đã trả còn nằm trên đơn cũ: cảnh báo trong hộp thoại chuyển (RLS: payment.read).
+  const orderIds = [...new Set((data ?? []).map((r) => r.sales_order_id).filter((v): v is string => !!v))];
+  let money = new Map<string, OrderMoney>();
+  if (canTransfer && can(user, "payment.read") && orderIds.length > 0) {
+    const [alloc, lines] = await Promise.all([
+      supabase
+        .from("payment_allocations")
+        .select("sales_order_id, amount_vnd, payments!inner(kind, status)")
+        .in("sales_order_id", orderIds)
+        .eq("payments.status", "POSTED"),
+      supabase.from("order_items").select("sales_order_id, status").in("sales_order_id", orderIds),
+    ]);
+    // Không đọc được thì vẫn cho chuyển hàng, nhưng không được im lặng: báo lỗi chung của trang.
+    if (alloc.error || lines.error) return <Alert variant="error">{t("stock.loadError")}</Alert>;
+    money = heldMoneyByOrder(
+      (alloc.data ?? []).map((a) => ({
+        salesOrderId: a.sales_order_id,
+        amountVnd: Number(a.amount_vnd),
+        kind: (a.payments as unknown as { kind: string }).kind,
+      })),
+      (lines.data ?? []).map((l) => ({ salesOrderId: l.sales_order_id, status: l.status })),
+    );
+  }
+
   const rows: Row[] = (data ?? []).map((r) => ({
     id: r.id!,
     locked: r.batch_id ? closedBatches.has(r.batch_id) : false,
+    money: money.get(r.sales_order_id!) ?? null,
     salesOrderId: r.sales_order_id!,
     soNumber: r.so_number ?? "",
     lineNo: r.line_no ?? 0,
@@ -84,16 +112,15 @@ export async function StockContent({
   const movedLink = movedOrder && /^[0-9a-f-]{36}$/i.test(movedOrder);
   const moved = movedOrder ? (
     <Alert variant="success">
-      Đã chuyển hàng
+      {t("stock.movedNotice")}
       {movedLink ? (
         <>
-          {" "}sang{" "}
+          {" "}
           <Link href={`/orders/${movedOrder}`} className="font-medium underline underline-offset-4">
-            {movedSo || "đơn mới"}
+            {movedSo ? t("stock.movedLink", { so: movedSo }) : t("stock.movedLinkNew")}
           </Link>
         </>
       ) : null}
-      . Dòng mới đang chờ báo giá.
     </Alert>
   ) : null;
 
@@ -104,8 +131,8 @@ export async function StockContent({
         <Card>
           <EmptyState
             icon={Archive}
-            title="Không có hàng tồn"
-            description="Khi khách từ chối báo giá món đã mua, món đó hiện ở đây để chuyển cho khách khác."
+            title={t("stock.emptyTitle")}
+            description={t("stock.emptyBody")}
           />
         </Card>
       </div>
@@ -116,42 +143,42 @@ export async function StockContent({
     <div className="space-y-4">
       {moved}
       <DataList
-        caption="Danh sách hàng tồn"
+        caption={t("stock.caption")}
         rows={rows}
         rowKey={(r) => r.id}
         columns={[
-          { key: "name", header: "Sản phẩm", primary: true, cell: (r) => r.name },
+          { key: "name", header: t("stock.col.material"), primary: true, cell: (r) => r.name },
           {
             key: "order",
-            header: "Đơn cũ",
+            header: t("stock.col.oldOrder"),
             cell: (r) => (
               <Link
                 href={`/orders/${r.salesOrderId}`}
                 className="inline-flex min-h-11 items-center text-primary tabular-nums underline-offset-4 hover:underline lg:min-h-0"
               >
-                {r.soNumber} · dòng {r.lineNo}
+                {t("stock.orderItem", { so: r.soNumber, n: r.lineNo })}
               </Link>
             ),
           },
-          { key: "cust", header: "Khách đã từ chối", cell: (r) => r.customerName },
-          { key: "qty", header: "SL tồn", align: "right", cell: (r) => <span className="tabular-nums">{formatQty(r.qty)}</span> },
+          { key: "cust", header: t("stock.col.rejectedBy"), cell: (r) => r.customerName },
+          { key: "qty", header: t("stock.col.qty"), align: "right", cell: (r) => <span className="tabular-nums">{formatQty(r.qty)}</span> },
           {
             key: "status",
-            header: "Hàng đang ở",
+            header: t("stock.col.status"),
             cell: (r) =>
               isItemStatus(r.status) ? (
-                <StatusBadge tone={ITEM_STATUS_TONE[r.status]} label={ITEM_STATUS_LABEL[r.status]} />
+                <StatusBadge tone={ITEM_STATUS_TONE[r.status]} label={t(`itemStatus.${r.status}`)} />
               ) : (
                 r.status
               ),
           },
-          { key: "batch", header: "Đợt", cell: (r) => r.batchCode ?? "—" },
-          { key: "since", header: "Từ chối ngày", cell: (r) => (r.rejectedAt ? formatDate(r.rejectedAt) : "—") },
+          { key: "batch", header: t("stock.col.shipment"), cell: (r) => r.batchCode ?? "—" },
+          { key: "since", header: t("stock.col.rejectedOn"), cell: (r) => (r.rejectedAt ? formatDate(r.rejectedAt) : "—") },
           ...(canCost
             ? [
                 {
                   key: "cost",
-                  header: "Giá vốn/đv",
+                  header: t("stock.col.unitCost"),
                   align: "right" as const,
                   cell: (r: Row) => (r.unitCostJpy == null ? "—" : formatJPY(r.unitCostJpy)),
                 },

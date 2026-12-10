@@ -2,12 +2,12 @@
 
 import { ArrowRightLeft, PackagePlus } from "lucide-react";
 import { useState } from "react";
+import { useT } from "@/i18n/client";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ITEM_STATUS_LABEL } from "@/lib/order-status";
 import { assignBatchAction, setItemsStatusAction } from "../actions";
 import { NOTE_REQUIRED_STATUSES, commonNextStatuses } from "../_lib/order-logic";
 import type { BatchOption } from "../_lib/types";
@@ -47,6 +47,7 @@ export function BulkItemActions({
   permissions: string[];
   batches: BatchOption[];
 }) {
+  const t = useT();
   const [mode, setMode] = useState<"status" | "batch" | null>(null);
   const [ids, setIds] = useState<string[]>([]);
   const [target, setTarget] = useState("");
@@ -73,25 +74,25 @@ export function BulkItemActions({
       {canStatus ? (
         <Button onClick={() => open("status")}>
           <ArrowRightLeft aria-hidden="true" />
-          Đổi trạng thái
+          {t("orders.bulk.changeStatus")}
         </Button>
       ) : null}
       {canBatch ? (
         <Button variant="outline" onClick={() => open("batch")}>
           <PackagePlus aria-hidden="true" />
-          Gán đợt
+          {t("orders.bulk.assignBatch")}
         </Button>
       ) : null}
 
       <ActionDialog
         open={mode === "status"}
         onClose={close}
-        title="Đổi trạng thái hàng"
-        description={`${ids.length} dòng đã chọn.`}
+        title={t("orders.bulk.statusTitle")}
+        description={t("orders.bulk.selectedCount", { n: ids.length })}
         action={setItemsStatusAction}
         onSuccess={done}
-        submitLabel="Áp dụng"
-        pendingLabel="Đang đổi…"
+        submitLabel={t("orders.bulk.apply")}
+        pendingLabel={t("orders.bulk.applying")}
         danger={needNote}
       >
         {(result) => (
@@ -99,23 +100,23 @@ export function BulkItemActions({
             {hiddenIds}
             {targets.length === 0 ? (
               <Alert variant="warning">
-                Các dòng đã chọn không có trạng thái đích chung mà bạn được phép chuyển. Hãy chọn các dòng cùng trạng thái.
+                {t("orders.bulk.noCommonTarget")}
               </Alert>
             ) : (
               <>
-                <Field label="Chuyển sang" required error={fieldError(result, "status")}>
+                <Field label={t("orders.bulk.moveTo")} required error={fieldError(result, "status")}>
                   <Select name="status" value={effectiveTarget} onChange={(e) => setTarget(e.target.value)}>
                     {targets.map((s) => (
                       <option key={s} value={s}>
-                        {ITEM_STATUS_LABEL[s]}
+                        {t(`itemStatus.${s}`)}
                       </option>
                     ))}
                   </Select>
                 </Field>
                 <Field
-                  label={needNote ? "Lý do" : "Ghi chú"}
+                  label={needNote ? t("orders.bulk.reason") : t("common.note")}
                   required={needNote}
-                  hint={needNote ? "Huỷ / trả hàng bắt buộc ghi lý do." : undefined}
+                  hint={needNote ? t("orders.bulk.reasonHint") : undefined}
                   error={fieldError(result, "note")}
                 >
                   <Textarea name="note" rows={2} />
@@ -129,19 +130,19 @@ export function BulkItemActions({
       <ActionDialog
         open={mode === "batch"}
         onClose={close}
-        title="Gán dòng vào đợt"
-        description={`${ids.length} dòng đã chọn. Chỉ hiện các đợt đang gom hàng.`}
+        title={t("orders.bulk.batchTitle")}
+        description={t("orders.bulk.batchDescription", { n: ids.length })}
         action={assignBatchAction}
         onSuccess={done}
-        submitLabel="Áp dụng"
-        pendingLabel="Đang lưu…"
+        submitLabel={t("orders.bulk.apply")}
+        pendingLabel={t("orders.bulk.saving")}
       >
         {(result) => (
           <>
             {hiddenIds}
-            <Field label="Đợt" error={fieldError(result, "batchId")}>
+            <Field label={t("orders.bulk.batch")} error={fieldError(result, "batchId")}>
               <Select name="batchId" defaultValue={batches[0]?.id ?? ""}>
-                <option value="">— Gỡ khỏi đợt —</option>
+                <option value="">{t("orders.bulk.unassign")}</option>
                 {batches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.code}

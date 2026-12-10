@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { buildTrackingUrl, formatMoneyIn, formatRatePerKg, WEIGHT_BASIS_LABEL } from "./labels";
+import { MESSAGES } from "@/i18n/messages";
+import { createTranslator } from "@/i18n/translate";
+import { buildTrackingUrl, formatMoneyIn, formatRatePerKg, isWeightBasis, WEIGHT_BASES } from "./labels";
 
 describe("carrier labels", () => {
-  it("nhãn cách tính cân", () => {
-    expect(WEIGHT_BASIS_LABEL.actual).toBe("Cân thật");
-    expect(WEIGHT_BASIS_LABEL.volumetric).toBe("Cân quy đổi");
-    expect(WEIGHT_BASIS_LABEL.max).toBe("Lấy số lớn hơn");
+  it("mỗi cách tính cân đều có nhãn ở cả hai ngôn ngữ", () => {
+    for (const lang of ["vi", "en"] as const) {
+      const t = createTranslator(MESSAGES[lang]);
+      for (const b of WEIGHT_BASES) expect(t(`enums.weightBasis.${b}`)).not.toBe(`enums.weightBasis.${b}`);
+    }
+    expect(isWeightBasis("max")).toBe(true);
+    expect(isWeightBasis("other")).toBe(false);
   });
   it("định dạng theo tiền tệ", () => {
     expect(formatMoneyIn("VND", 130000)).toBe("130.000\u00a0₫");

@@ -3,15 +3,20 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { id as idSchema } from "@/lib/schemas/common";
 import { aliasSchema, productSchema, variantSchema } from "@/lib/schemas/product";
 import { createClient } from "@/lib/supabase/server";
+import { UserError } from "@/lib/user-error";
 import { formToObject, normalizeAlias } from "./_lib/form-data";
 import { guard } from "./_lib/guard";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** Nhãn lưu trong DB, nhiều nơi so sánh đúng chuỗi này để ẩn: không dịch. */
+const DEFAULT_VARIANT_LABEL = "Mặc định";
 
 const optId = idSchema("sản phẩm").optional();
 
@@ -37,6 +42,7 @@ export async function saveProductAction(fd: FormData): Promise<ActionResult<{ id
   if (!parsed.success) return zodFail(parsed.error);
   const p = parsed.data;
   const productId = idParsed.data;
+  const t = await getT();
 
   const res = await runAction(async () => {
     const supabase = await createClient();
@@ -56,16 +62,16 @@ export async function saveProductAction(fd: FormData): Promise<ActionResult<{ id
     if (productId) {
       const { data, error } = await supabase.from("products").update(row).eq("id", productId).select("id");
       if (error) throw error;
-      if (!data?.length) throw new Error("Không tìm thấy sản phẩm hoặc bạn không có quyền sửa.");
+      if (!data?.length) throw new UserError(t("masterData.product.error.notFound"));
       return { id: productId };
     }
     // `sku` do DB tự sinh (trigger assign_document_number ghi đè giá trị client).
     const { data, error } = await supabase.from("products").insert({ ...row, sku: "" }).select("id").single();
     if (error) throw error;
     // Mỗi sản phẩm cần ít nhất một biến thể để đưa vào đơn hàng.
-    await supabase.from("product_variants").insert({ product_id: data.id, variant_sku: "", label: "Mặc định" });
+    await supabase.from("product_variants").insert({ product_id: data.id, variant_sku: "", label: DEFAULT_VARIANT_LABEL });
     return { id: data.id };
-  }, productId ? "Đã lưu sản phẩm." : "Đã tạo sản phẩm.");
+  }, productId ? t("masterData.product.action.saved") : t("masterData.product.action.created"));
 
   if (res.ok) {
     revalidatePath("/products");
@@ -90,6 +96,7 @@ export async function saveVariantAction(fd: FormData): Promise<ActionResult<{ id
   if (!extra.success) return zodFail(extra.error);
   const v = parsed.data;
   const variantId = extra.data.id;
+  const t = await getT();
   const canCost = can(user, "finance.view_cost");
 
   const res = await runAction(async () => {
@@ -109,7 +116,7 @@ export async function saveVariantAction(fd: FormData): Promise<ActionResult<{ id
         .eq("product_id", v.productId)
         .select("id");
       if (error) throw error;
-      if (!data?.length) throw new Error("Không tìm thấy biến thể.");
+      if (!data?.length) throw new UserError(t("masterData.product.error.variantNotFound"));
       return { id: variantId };
     }
     const { data, error } = await supabase
@@ -119,7 +126,7 @@ export async function saveVariantAction(fd: FormData): Promise<ActionResult<{ id
       .single();
     if (error) throw error;
     return { id: data.id };
-  }, variantId ? "Đã lưu biến thể." : "Đã thêm biến thể.");
+  }, variantId ? t("masterData.product.action.variantSaved") : t("masterData.product.action.variantAdded"));
 
   if (res.ok) revalidatePath(`/products/${v.productId}`);
   return res;
@@ -133,8 +140,12 @@ export async function addAliasAction(fd: FormData): Promise<ActionResult<{ id: s
   if (!auth.ok) return auth;
   const parsed = aliasInput.safeParse(formToObject(fd));
   if (!parsed.success) return zodFail(parsed.error);
+  const t = await getT();
   const alias = normalizeAlias(parsed.data.alias);
-  if (!alias) return { ok: false, error: "Vui lòng nhập bí danh", fieldErrors: { alias: "Vui lòng nhập bí danh" } };
+  if (!alias) {
+    const message = t("masterData.product.error.aliasRequired");
+    return { ok: false, error: message, fieldErrors: { alias: message } };
+  }
 
   const res = await runAction(async () => {
     const supabase = await createClient();
@@ -144,11 +155,11 @@ export async function addAliasAction(fd: FormData): Promise<ActionResult<{ id: s
       .select("id")
       .single();
     if (error) {
-      if (error.code === "23505") throw Object.assign(new Error("Bí danh này đã có ở biến thể này."), { code: "P0001" });
+      if (error.code === "23505") throw new UserError(t("masterData.product.error.aliasDuplicate"));
       throw error;
     }
     return { id: data.id };
-  }, "Đã thêm bí danh.");
+  }, t("masterData.product.action.aliasAdded"));
 
   if (res.ok) revalidatePath(`/products/${parsed.data.productId}`);
   return res;
@@ -162,11 +173,12 @@ export async function deleteAliasAction(fd: FormData): Promise<ActionResult> {
   if (!auth.ok) return auth;
   const parsed = deleteAliasInput.safeParse(formToObject(fd));
   if (!parsed.success) return zodFail(parsed.error);
+  const t = await getT();
   const res = await runAction(async () => {
     const supabase = await createClient();
     const { error } = await supabase.from("product_aliases").delete().eq("id", parsed.data.aliasId);
     if (error) throw error;
-  }, "Đã xoá bí danh.");
+  }, t("masterData.product.action.aliasDeleted"));
   if (res.ok) revalidatePath(`/products/${parsed.data.productId}`);
   return res;
 }

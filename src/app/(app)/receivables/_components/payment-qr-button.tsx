@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
+import { useT } from "@/i18n/client";
 import { formatVND } from "@/lib/format";
 import { getPaymentQrAction, type PaymentQr } from "../actions";
 
@@ -23,9 +24,8 @@ type Props = {
   canConfigure: boolean;
 };
 
-const NO_BANK_TITLE = "Chưa cấu hình tài khoản nhận tiền";
-
 export function PaymentQrButton({ customerId, customerName, balanceVnd, bankConfigured, canConfigure }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState<number | null>(balanceVnd);
   const [qr, setQr] = useState<PaymentQr | null>(null);
@@ -50,7 +50,7 @@ export function PaymentQrButton({ customerId, customerName, balanceVnd, bankConf
         if (mine === seq.current) {
           setPending(false);
           setQr(null);
-          setError("Không tạo được mã QR. Vui lòng thử lại.");
+          setError(t("receivables.qr.failed"));
         }
         return;
       }
@@ -63,10 +63,10 @@ export function PaymentQrButton({ customerId, customerName, balanceVnd, bankConf
         return;
       }
       setQr(null);
-      if (res.error.startsWith("Chưa cấu hình")) setNoBank(true);
+      if (res.error === t("receivables.error.noBank")) setNoBank(true);
       else setError(res.fieldErrors?.amountVnd ?? res.error);
     },
-    [customerId],
+    [customerId, t],
   );
 
   function openDialog() {
@@ -84,31 +84,31 @@ export function PaymentQrButton({ customerId, customerName, balanceVnd, bankConf
     <>
       <Button type="button" onClick={openDialog}>
         <QrCode aria-hidden="true" />
-        Mã QR thanh toán
+        {t("receivables.qr.title")}
       </Button>
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Mã QR thanh toán"
-        description={`Khách ${customerName} quét bằng ứng dụng ngân hàng để chuyển khoản.`}
+        title={t("receivables.qr.title")}
+        description={t("receivables.qr.description", { name: customerName })}
         footer={
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-            Đóng
+            {t("common.close")}
           </Button>
         }
       >
         {noBank ? (
-          <Alert variant="warning" title={NO_BANK_TITLE}>
+          <Alert variant="warning" title={t("receivables.noBankTitle")}>
             {canConfigure ? (
               <>
-                Hãy nhập ngân hàng và số tài khoản tại{" "}
+                {t("receivables.qr.noBankBefore")}{" "}
                 <Link href="/settings" className="font-medium underline underline-offset-2">
-                  Cài đặt
+                  {t("nav.settings")}
                 </Link>{" "}
-                để tạo mã QR.
+                {t("receivables.qr.noBankAfter")}
               </>
             ) : (
-              "Super Admin cần nhập ngân hàng và số tài khoản trong Cài đặt trước khi tạo mã QR."
+              t("receivables.qr.noBankNoPermission")
             )}
           </Alert>
         ) : (
@@ -120,11 +120,11 @@ export function PaymentQrButton({ customerId, customerName, balanceVnd, bankConf
                 if (!amountInvalid) void generate(amount);
               }}
             >
-              <Field label="Số tiền cần thu" hint={`Mặc định là công nợ hiện tại: ${formatVND(balanceVnd)}.`} className="sm:flex-1">
+              <Field label={t("receivables.qr.amount")} hint={t("receivables.qr.amountHint", { amount: formatVND(balanceVnd) })} className="sm:flex-1">
                 <MoneyInput key={session} name="amount" defaultValue={balanceVnd} onValueChange={setAmount} />
               </Field>
               <Button type="submit" variant="secondary" disabled={pending || amountInvalid}>
-                Cập nhật mã
+                {t("receivables.qr.update")}
               </Button>
             </form>
 
@@ -134,35 +134,35 @@ export function PaymentQrButton({ customerId, customerName, balanceVnd, bankConf
               {pending && !qr ? (
                 <div className="flex h-64 items-center justify-center text-ink-muted">
                   <Loader2 aria-hidden="true" className="size-6 animate-spin" />
-                  <span className="sr-only">Đang tạo mã QR…</span>
+                  <span className="sr-only">{t("receivables.qr.generating")}</span>
                 </div>
               ) : null}
               {qr ? (
                 <div className={pending ? "opacity-50" : undefined}>
                   <div
                     role="img"
-                    aria-label={`Mã QR chuyển khoản ${formatVND(qr.amountVnd)}`}
+                    aria-label={t("receivables.qr.ariaLabel", { amount: formatVND(qr.amountVnd) })}
                     className="mx-auto size-56 max-w-full rounded-md border border-line bg-white p-1 sm:size-64 [&_svg]:size-full"
                     // SVG do server tạo bằng thư viện qrcode từ dữ liệu của chính hệ thống, không chứa nội dung người dùng nhập tự do.
                     dangerouslySetInnerHTML={{ __html: qr.svg }}
                   />
                   <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-                    <dt className="text-ink-muted">Ngân hàng</dt>
+                    <dt className="text-ink-muted">{t("receivables.qr.bank")}</dt>
                     <dd className="font-medium">{qr.bank.shortName}</dd>
-                    <dt className="text-ink-muted">Số tài khoản</dt>
+                    <dt className="text-ink-muted">{t("receivables.qr.accountNo")}</dt>
                     <dd className="font-medium tabular-nums">{qr.bank.accountNo}</dd>
-                    <dt className="text-ink-muted">Chủ tài khoản</dt>
+                    <dt className="text-ink-muted">{t("receivables.qr.accountName")}</dt>
                     <dd className="font-medium">{qr.bank.accountName}</dd>
-                    <dt className="text-ink-muted">Số tiền</dt>
+                    <dt className="text-ink-muted">{t("receivables.qr.amountLabel")}</dt>
                     <dd className="font-semibold tabular-nums">{formatVND(qr.amountVnd)}</dd>
-                    <dt className="text-ink-muted">Nội dung</dt>
+                    <dt className="text-ink-muted">{t("receivables.qr.content")}</dt>
                     <dd className="font-medium break-all" data-testid="qr-content">
                       {qr.content}
                     </dd>
                   </dl>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <CopyButton text={qr.content} label="Sao chép nội dung" size="sm" />
-                    <CopyButton text={qr.bank.accountNo} label="Sao chép số tài khoản" size="sm" />
+                    <CopyButton text={qr.content} label={t("receivables.qr.copyContent")} size="sm" />
+                    <CopyButton text={qr.bank.accountNo} label={t("receivables.qr.copyAccount")} size="sm" />
                   </div>
                 </div>
               ) : null}

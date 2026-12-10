@@ -8,9 +8,12 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDate } from "@/lib/format";
+import { Alert } from "@/components/ui/alert";
+import { useT } from "@/i18n/client";
+import { formatDate, formatVND } from "@/lib/format";
 import { ActionDialog } from "../../orders/_components/action-dialog";
 import { fieldError } from "../../orders/_components/use-server-form";
+import type { OrderMoney } from "../_lib/deposit";
 import type { CustomerHit } from "../../orders/_lib/types";
 import {
   loadOpenOrdersAction,
@@ -28,6 +31,8 @@ export type StockLine = {
   soNumber: string;
   customerId: string;
   customerName: string;
+  /** Tiền khách đã trả còn nằm trên đơn cũ (null = không có hoặc không được xem). */
+  money?: OrderMoney | null;
 };
 
 function CustomerSearch({
@@ -41,6 +46,7 @@ function CustomerSearch({
   onPick: (c: CustomerHit | null) => void;
   error?: string;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<CustomerHit[]>([]);
   const seq = useRef(0);
@@ -50,12 +56,12 @@ function CustomerSearch({
   useEffect(() => {
     if (!active) return;
     const mine = ++seq.current;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       const r = await searchTransferCustomersAction(q);
       if (mine !== seq.current) return;
       setHits(r.ok ? r.data.filter((c) => c.id !== excludeId) : []);
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [q, active, excludeId]);
 
   if (picked) {
@@ -68,7 +74,7 @@ function CustomerSearch({
         </span>
         <button
           type="button"
-          aria-label="Đổi khách nhận"
+          aria-label={t("stock.transfer.changeCustomer")}
           onClick={() => {
             onPick(null);
             setQuery("");
@@ -90,15 +96,15 @@ function CustomerSearch({
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Tìm khách theo tên hoặc mã…"
-          aria-label="Tìm khách nhận"
+          placeholder={t("stock.transfer.customerPlaceholder")}
+          aria-label={t("stock.transfer.customerSearch")}
           aria-invalid={error ? true : undefined}
           autoComplete="off"
           className="pl-9"
         />
       </div>
       {visible.length > 0 ? (
-        <ul aria-label="Khách gợi ý" className="max-h-60 divide-y divide-line overflow-y-auto rounded-md border border-line-strong bg-card shadow-card">
+        <ul aria-label={t("stock.transfer.customerHits")} className="max-h-60 divide-y divide-line overflow-y-auto rounded-md border border-line-strong bg-card shadow-card">
           {visible.map((c) => (
             <li key={c.id}>
               <button
@@ -119,11 +125,13 @@ function CustomerSearch({
 
 /** Nút "Chuyển cho khách khác" + hộp thoại chọn số lượng, khách nhận và đơn đích. */
 export function TransferButton({ line, defaultOpen = false }: { line: StockLine; defaultOpen?: boolean }) {
-  if (line.locked) return <span className="text-xs text-ink-muted">Đợt đã đóng sổ</span>;
+  const t = useT();
+  if (line.locked) return <span className="text-xs text-ink-muted">{t("stock.transfer.locked")}</span>;
   return <TransferDialogButton line={line} defaultOpen={defaultOpen} />;
 }
 
 function TransferDialogButton({ line, defaultOpen }: { line: StockLine; defaultOpen: boolean }) {
+  const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
   const [customer, setCustomer] = useState<CustomerHit | null>(null);
@@ -150,17 +158,17 @@ function TransferDialogButton({ line, defaultOpen }: { line: StockLine; defaultO
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <ArrowRightLeft aria-hidden="true" />
-        Chuyển cho khách khác
+        {t("stock.transfer.button")}
       </Button>
       <ActionDialog
         open={open}
         onClose={close}
-        title="Chuyển hàng tồn cho khách khác"
-        description={`${line.name} · ${line.soNumber} (${line.customerName} đã từ chối). Giá vốn giữ nguyên; dòng mới vào "Chờ báo giá".`}
+        title={t("stock.transfer.title")}
+        description={t("stock.transfer.description", { name: line.name, so: line.soNumber, customer: line.customerName })}
         action={transferStockAction}
         onSuccess={(d) => router.push(d.orderId ? `/stock?moved=${encodeURIComponent(d.orderId)}&so=${encodeURIComponent(d.soNumber)}` : "/stock?moved=1")}
-        submitLabel="Chuyển hàng"
-        pendingLabel="Đang chuyển…"
+        submitLabel={t("stock.transfer.submit")}
+        pendingLabel={t("stock.transfer.pending")}
       >
         {(result) => (
           <>
@@ -169,7 +177,15 @@ function TransferDialogButton({ line, defaultOpen }: { line: StockLine; defaultO
             <input type="hidden" name="sourceCustomerId" value={line.customerId} />
             {/* Chưa tải xong đơn đang mở thì chưa gửi khách: tránh vô tình tạo đơn mới. */}
             <input type="hidden" name="customerId" value={customer && !ordersLoading ? customer.id : ""} />
-            <Field label="Số lượng chuyển" required hint={`Đang tồn ${line.qty}. Phần còn lại vẫn là hàng tồn.`} error={fieldError(result, "qty")}>
+            {line.money ? (
+              <Alert
+                variant="warning"
+                title={t("stock.transfer.depositTitle", { so: line.soNumber, amount: formatVND(line.money.heldVnd) })}
+              >
+                {t(line.money.lastItem ? "stock.transfer.depositLast" : "stock.transfer.depositMore", { customer: line.customerName })}
+              </Alert>
+            ) : null}
+            <Field label={t("stock.transfer.qty")} required hint={t("stock.transfer.qtyHint", { n: line.qty })} error={fieldError(result, "qty")}>
               <Input
                 name="qty"
                 type="number"
@@ -183,7 +199,7 @@ function TransferDialogButton({ line, defaultOpen }: { line: StockLine; defaultO
             </Field>
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-ink">
-                Khách nhận
+                {t("stock.transfer.customer")}
                 <span aria-hidden="true" className="ml-0.5 text-shu">
                   *
                 </span>
@@ -197,8 +213,8 @@ function TransferDialogButton({ line, defaultOpen }: { line: StockLine; defaultO
             </div>
             {customer ? (
               <Field
-                label="Đưa vào đơn"
-                hint={ordersLoading ? "Đang tải đơn đang mở…" : orders.length === 0 ? "Khách chưa có đơn đang mở: sẽ tạo đơn mới." : undefined}
+                label={t("stock.transfer.order")}
+                hint={ordersLoading ? t("stock.transfer.ordersLoading") : orders.length === 0 ? t("stock.transfer.noOpenOrder") : undefined}
                 error={fieldError(result, "targetOrderId")}
               >
                 <Select name="targetOrderId" defaultValue={orders[0]?.id ?? ""} key={`${customer.id}-${orders.length}`}>
@@ -207,12 +223,12 @@ function TransferDialogButton({ line, defaultOpen }: { line: StockLine; defaultO
                       {o.soNumber} · {formatDate(o.orderDate)}
                     </option>
                   ))}
-                  <option value="">Tạo đơn mới cho khách này</option>
+                  <option value="">{t("stock.transfer.newOrder")}</option>
                 </Select>
               </Field>
             ) : null}
-            <Field label="Ghi chú" error={fieldError(result, "note")}>
-              <Textarea name="note" rows={2} placeholder="Ví dụ: khách quen lấy giá cũ" />
+            <Field label={t("common.note")} error={fieldError(result, "note")}>
+              <Textarea name="note" rows={2} placeholder={t("stock.transfer.notePlaceholder")} />
             </Field>
           </>
         )}

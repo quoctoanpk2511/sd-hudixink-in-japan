@@ -227,7 +227,7 @@ const FORM: readonly Entry[] = [
 
 /** Tên trường trong thông báo form: [gốc viết thường, VI hiển thị, EN]. */
 const TERMS: readonly Entry[] = [
-  ["giá trị", null, "value"], ["mã", null, "code"], ["số tiền", null, "amount"], ["số lượng", null, "quantity"],
+  ["giá trị", null, "value"], ["thùng", null, "parcel"], ["chi phí", null, "cost"], ["biến thể", null, "variant"], ["đơn vị vận chuyển", null, "carrier"], ["mã", null, "code"], ["số tiền", null, "amount"], ["số lượng", null, "quantity"],
   ["phần trăm", null, "percentage"], ["ngày", null, "date"], ["thời điểm", null, "time"],
   ["tên đợt", "tên chuyến hàng", "shipment name"], ["đợt", "chuyến hàng", "shipment"], ["cước thực tế", null, "actual freight"],
   ["loại chi phí", null, "cost type"], ["cân nặng", null, "weight"], ["dòng hàng", "mục", "item"],

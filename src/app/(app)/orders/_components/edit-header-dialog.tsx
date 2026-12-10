@@ -2,11 +2,13 @@
 
 import { Pencil } from "lucide-react";
 import { useState } from "react";
+import { useT } from "@/i18n/client";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ORDER_CHANNEL_CODES } from "../_lib/order-logic";
 import { updateOrderHeaderAction } from "../actions";
 import type { AddressOption } from "../_lib/types";
 import { ActionDialog } from "./action-dialog";
@@ -29,28 +31,29 @@ export function EditHeaderDialog({
   note: string | null;
   customerName: string;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
         <Pencil aria-hidden="true" />
-        Sửa thông tin
+        {t("orders.dialog.editHeader")}
       </Button>
       <ActionDialog
         open={open}
         onClose={() => setOpen(false)}
-        title="Sửa thông tin đơn"
-        description={`Khách hàng: ${customerName} (không đổi được).`}
+        title={t("orders.dialog.editHeaderTitle")}
+        description={t("orders.dialog.editHeaderDescription", { name: customerName })}
         action={updateOrderHeaderAction}
-        submitLabel="Lưu"
-        pendingLabel="Đang lưu…"
+        submitLabel={t("common.save")}
+        pendingLabel={t("common.saving")}
       >
         {(result) => (
           <>
             <input type="hidden" name="orderId" value={orderId} />
-            <Field label="Địa chỉ nhận hàng" error={fieldError(result, "addressId")}>
+            <Field label={t("orders.customer.shipTo")} error={fieldError(result, "addressId")}>
               <Select name="addressId" defaultValue={addressId ?? ""}>
-                <option value="">— Chưa chọn địa chỉ —</option>
+                <option value="">{t("orders.customer.noAddressOption")}</option>
                 {addresses.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.label}: {a.address}
@@ -58,18 +61,19 @@ export function EditHeaderDialog({
                 ))}
               </Select>
             </Field>
-            <Field label="Kênh" error={fieldError(result, "channel")}>
+            <Field label={t("orders.create.channel")} error={fieldError(result, "channel")}>
               <Select name="channel" defaultValue={channel}>
-                <option value="zalo">Zalo</option>
-                <option value="facebook">Facebook</option>
-                <option value="direct">Trực tiếp</option>
-                <option value="other">Khác</option>
+                {ORDER_CHANNEL_CODES.map((c) => (
+                  <option key={c} value={c}>
+                    {t(`enums.channel.${c}`)}
+                  </option>
+                ))}
               </Select>
             </Field>
-            <Field label="% cọc" error={fieldError(result, "depositPct")}>
+            <Field label={t("orders.create.depositPct")} error={fieldError(result, "depositPct")}>
               <Input name="depositPct" type="number" inputMode="decimal" min={0} max={100} step="0.01" defaultValue={depositPct} className="text-right tabular-nums" />
             </Field>
-            <Field label="Ghi chú" error={fieldError(result, "note")}>
+            <Field label={t("common.note")} error={fieldError(result, "note")}>
               <Textarea name="note" rows={3} defaultValue={note ?? ""} />
             </Field>
           </>

@@ -1,15 +1,23 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
+import { LoadingText } from "@/components/layout/loading-text";
+import { getT } from "@/i18n/server";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QuotesContent } from "./_components/quotes-content";
 
-export const metadata: Metadata = { title: "Báo giá" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.quotes") };
+}
 
 function QuotesSkeleton() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Đang tải báo giá">
+    <div className="space-y-6" role="status" aria-busy="true">
+      <span className="sr-only">
+        <LoadingText k="list" />
+      </span>
       <div className="flex gap-2 border-b border-line pb-2">
         <Skeleton className="h-8 w-32" />
         <Skeleton className="h-8 w-44" />
@@ -27,14 +35,11 @@ function QuotesSkeleton() {
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const t = await getT();
   return (
     <>
-      <PageHeader
-        title="Báo giá"
-        titleJa="見積"
-        description="Chốt giá bán từ giá gợi ý, gửi cho khách và ghi nhận phản hồi."
-      />
+      <PageHeader title={t("nav.quotes")} titleJa="見積" description={t("quotes.description")} />
       <Suspense fallback={<QuotesSkeleton />}>
         <QuotesContent searchParams={searchParams} />
       </Suspense>

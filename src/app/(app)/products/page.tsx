@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +23,10 @@ import { getNavItem } from "./_lib/nav-item";
 import { priceRange } from "./_lib/price-summary";
 import { ListSkeleton } from "./_components/skeletons";
 
-export const metadata: Metadata = { title: "Sản phẩm" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.products") };
+}
 
 const PAGE_SIZE = 20;
 
@@ -39,14 +43,15 @@ type Row = {
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default function Page({ searchParams }: { searchParams: SearchParams }) {
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  const t = await getT();
   const nav = getNavItem("/products");
   return (
     <>
       <PageHeader
-        title={nav.label}
+        title={t(`nav.${nav.labelKey}`)}
         titleJa={nav.labelJa}
-        description="Danh mục sản phẩm mỹ phẩm và thực phẩm chức năng, kèm biến thể và bí danh."
+        description={t("masterData.product.list.description")}
       />
       <Suspense fallback={<ListSkeleton />}>
         <ProductList searchParams={searchParams} />
@@ -56,7 +61,7 @@ export default function Page({ searchParams }: { searchParams: SearchParams }) {
 }
 
 async function ProductList({ searchParams }: { searchParams: SearchParams }) {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "product.read")) return <AccessDenied />;
 
   const sp = await searchParams;
@@ -111,7 +116,7 @@ async function ProductList({ searchParams }: { searchParams: SearchParams }) {
   const columns: DataColumn<Row>[] = [
     {
       key: "name",
-      header: "Sản phẩm",
+      header: t("term.material"),
       primary: true,
       cell: (r) => (
         <div className="min-w-0">
@@ -126,18 +131,18 @@ async function ProductList({ searchParams }: { searchParams: SearchParams }) {
         </div>
       ),
     },
-    { key: "sku", header: "Mã SKU", cell: (r) => <span className="tabular-nums text-ink-muted">{r.sku}</span> },
-    { key: "brand", header: "Thương hiệu", cell: (r) => r.brands?.name ?? "—" },
-    { key: "category", header: "Danh mục", cell: (r) => r.categories?.name ?? "—" },
+    { key: "sku", header: t("masterData.product.list.colSku"), cell: (r) => <span className="tabular-nums text-ink-muted">{r.sku}</span> },
+    { key: "brand", header: t("masterData.product.form.brand"), cell: (r) => r.brands?.name ?? "—" },
+    { key: "category", header: t("masterData.product.form.category"), cell: (r) => r.categories?.name ?? "—" },
     {
       key: "variants",
-      header: "Biến thể",
+      header: t("term.variant"),
       align: "right",
       cell: (r) => r.product_variants.filter((v) => v.is_active).length,
     },
     {
       key: "price",
-      header: "Giá bán gần nhất",
+      header: t("masterData.product.variant.lastPrice"),
       align: "right",
       cell: (r) => {
         const range = priceRange(r.product_variants.filter((v) => v.is_active).map((v) => lastPrice.get(v.id) ?? null));
@@ -147,46 +152,50 @@ async function ProductList({ searchParams }: { searchParams: SearchParams }) {
     },
     {
       key: "status",
-      header: "Trạng thái",
-      cell: (r) => <Badge variant={r.is_active ? "matcha" : "neutral"}>{r.is_active ? "Đang bán" : "Ngừng bán"}</Badge>,
+      header: t("masterData.shared.colStatus"),
+      cell: (r) => (
+        <Badge variant={r.is_active ? "matcha" : "neutral"}>
+          {r.is_active ? t("masterData.product.onSale") : t("masterData.product.discontinued")}
+        </Badge>
+      ),
     },
   ];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchBox defaultValue={q} placeholder="Tìm theo tên, bí danh, thương hiệu, SKU…" label="Tìm sản phẩm" />
+        <SearchBox defaultValue={q} placeholder={t("masterData.product.list.searchPlaceholder")} label={t("masterData.product.list.searchLabel")} />
         {canWrite ? (
           <Link href="/products/new" className={buttonVariants({})}>
             <Plus aria-hidden="true" />
-            Thêm sản phẩm
+            {t("masterData.product.list.add")}
           </Link>
         ) : null}
       </div>
       <FilterChips
-        label="Lọc theo danh mục"
+        label={t("masterData.product.list.filterCategory")}
         basePath="/products"
         params={params}
         paramName="category"
         active={category}
-        allLabel="Mọi danh mục"
+        allLabel={t("masterData.product.list.allCategories")}
         options={(categories.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
       />
       <FilterChips
-        label="Lọc theo trạng thái"
+        label={t("masterData.shared.filterStatus")}
         basePath="/products"
         params={params}
         paramName="status"
         active={status}
-        allLabel="Mọi trạng thái"
+        allLabel={t("masterData.shared.allStatuses")}
         options={[
-          { value: "active", label: "Đang bán" },
-          { value: "inactive", label: "Ngừng bán" },
+          { value: "active", label: t("masterData.product.onSale") },
+          { value: "inactive", label: t("masterData.product.discontinued") },
         ]}
       />
       {error ? (
         <Card>
-          <EmptyState icon={PackageSearch} title="Không tải được danh sách" description="Vui lòng thử lại sau ít phút." />
+          <EmptyState icon={PackageSearch} title={t("masterData.shared.loadErrorTitle")} description={t("masterData.shared.loadErrorDescription")} />
         </Card>
       ) : (
         <>
@@ -194,13 +203,13 @@ async function ProductList({ searchParams }: { searchParams: SearchParams }) {
             columns={columns}
             rows={rows}
             rowKey={(r) => r.id}
-            caption="Danh sách sản phẩm"
+            caption={t("masterData.product.list.caption")}
             empty={
               <Card>
                 <EmptyState
                   icon={PackageSearch}
-                  title={q || category || status ? "Không tìm thấy sản phẩm phù hợp" : "Chưa có sản phẩm nào"}
-                  description={q || category || status ? "Thử đổi từ khoá hoặc bỏ bớt bộ lọc." : "Thêm sản phẩm đầu tiên để bắt đầu."}
+                  title={q || category || status ? t("masterData.product.list.emptyFilteredTitle") : t("masterData.product.list.emptyTitle")}
+                  description={q || category || status ? t("masterData.shared.emptyFilterHint") : t("masterData.product.list.emptyDescription")}
                 />
               </Card>
             }

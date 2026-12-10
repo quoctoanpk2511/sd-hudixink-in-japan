@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FileX2, Plus } from "lucide-react";
+import { getT } from "@/i18n/server";
 import { can, type CurrentUser } from "@/lib/auth";
 import { formatDate, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -14,7 +15,7 @@ import { Pagination } from "@/components/data/pagination";
 import { parsePage } from "@/components/data/pagination-utils";
 import { SearchBox } from "@/components/data/search-box";
 import type { Tables } from "@/lib/supabase/database.types";
-import { ORDER_STATUS_LABEL, isAwaitingDeposit, sanitizeSearch } from "../_lib/order-logic";
+import { ORDER_STATUSES, isAwaitingDeposit, sanitizeSearch } from "../_lib/order-logic";
 import { OrderStatusBadge } from "./badges";
 import { ItemsView } from "./items-view";
 
@@ -29,6 +30,7 @@ export function first(v: string | string[] | undefined): string | undefined {
 }
 
 export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchParams }) {
+  const t = await getT();
   const tab = first(sp.tab) === "items" ? "items" : "orders";
   const params = {
     tab: tab === "items" ? "items" : undefined,
@@ -48,17 +50,17 @@ export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchPa
           basePath="/orders"
           active={tab}
           params={tabParams}
-          label="Chế độ xem"
+          label={t("orders.list.viewLabel")}
           items={[
-            { value: "orders", label: "Đơn hàng" },
-            { value: "items", label: "Dòng hàng" },
+            { value: "orders", label: t("nav.orders") },
+            { value: "items", label: t("term.items") },
           ]}
           className="sm:flex-1"
         />
         {can(user, "order.create") ? (
           <Link href="/orders/new" className={buttonVariants({ className: "hidden lg:inline-flex" })}>
             <Plus aria-hidden="true" />
-            Tạo đơn
+            {t("orders.list.create")}
           </Link>
         ) : null}
       </div>
@@ -68,7 +70,7 @@ export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchPa
       {tab === "orders" && can(user, "order.create") ? (
         <Link
           href="/orders/new"
-          aria-label="Tạo đơn mới"
+          aria-label={t("orders.list.createAria")}
           className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 inline-flex size-14 items-center justify-center rounded-full bg-shu text-shu-fg shadow-pop transition-colors hover:bg-shu-hover lg:hidden"
         >
           <Plus aria-hidden="true" className="size-6" />
@@ -81,6 +83,7 @@ export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchPa
 type ListParams = { tab?: string; q?: string; status?: string; price?: string; review?: string; batch?: string };
 
 async function OrdersTable({ user, params, page }: { user: CurrentUser; params: ListParams; page: number }) {
+  const t = await getT();
   const supabase = await createClient();
   const from = (page - 1) * PAGE_SIZE;
   let query = supabase
@@ -91,7 +94,7 @@ async function OrdersTable({ user, params, page }: { user: CurrentUser; params: 
     .range(from, from + PAGE_SIZE - 1);
   const q = sanitizeSearch(params.q);
   if (q) query = query.or(`so_number.ilike.%${q}%,customer_name.ilike.%${q}%`);
-  if (params.status && params.status in ORDER_STATUS_LABEL) query = query.eq("status", params.status);
+  if (params.status && (ORDER_STATUSES as readonly string[]).includes(params.status)) query = query.eq("status", params.status);
 
   const { data, count, error } = await query;
   if (error) throw error;
@@ -101,7 +104,7 @@ async function OrdersTable({ user, params, page }: { user: CurrentUser; params: 
   const columns: DataColumn<Summary>[] = [
     {
       key: "so",
-      header: "Số đơn",
+      header: t("orders.list.col.number"),
       primary: true,
       cell: (r) => (
         <Link
@@ -112,63 +115,63 @@ async function OrdersTable({ user, params, page }: { user: CurrentUser; params: 
         </Link>
       ),
     },
-    { key: "customer", header: "Khách hàng", cell: (r) => r.customer_name },
-    { key: "date", header: "Ngày đặt", cell: (r) => formatDate(r.order_date) },
+    { key: "customer", header: t("term.customer"), cell: (r) => r.customer_name },
+    { key: "date", header: t("orders.list.col.orderDate"), cell: (r) => formatDate(r.order_date) },
     {
       key: "lines",
-      header: "Dòng hàng",
+      header: t("orders.list.col.items"),
       cell: (r) => (
         <span className="inline-flex flex-wrap items-center justify-end gap-2">
           <span className="tabular-nums">{r.line_count ?? 0}</span>
-          {(r.needs_review_count ?? 0) > 0 ? <StatusBadge tone="yamabuki" label={`${r.needs_review_count} cần xác nhận`} /> : null}
+          {(r.needs_review_count ?? 0) > 0 ? <StatusBadge tone="yamabuki" label={t("orders.list.incompleteCount", { n: r.needs_review_count ?? 0 })} /> : null}
         </span>
       ),
     },
-    { key: "total", header: "Giá đã báo", align: "right", cell: (r) => formatVND(r.quoted_total_vnd) },
+    { key: "total", header: t("orders.list.col.quoted"), align: "right", cell: (r) => formatVND(r.quoted_total_vnd) },
     {
       key: "deposit",
-      header: "Cọc",
+      header: t("orders.list.col.deposit"),
       cell: (r) =>
         isAwaitingDeposit(r.deposit_required_vnd, r.deposit_received_vnd) ? (
-          <StatusBadge tone="shu" label="Chờ cọc" />
+          <StatusBadge tone="shu" label={t("orders.list.awaitingDeposit")} />
         ) : (r.deposit_required_vnd ?? 0) > 0 ? (
-          <StatusBadge tone="matcha" label="Đủ cọc" />
+          <StatusBadge tone="matcha" label={t("orders.list.depositPaid")} />
         ) : (
           <span className="text-ink-muted">—</span>
         ),
     },
-    { key: "status", header: "Trạng thái", cell: (r) => <OrderStatusBadge status={r.status} /> },
+    { key: "status", header: t("orders.list.col.status"), cell: (r) => <OrderStatusBadge status={r.status} /> },
   ];
 
   return (
     <>
       <div className="flex flex-col gap-3">
-        <SearchBox defaultValue={params.q ?? ""} placeholder="Tìm theo số đơn hoặc tên khách…" label="Tìm đơn hàng" />
+        <SearchBox defaultValue={params.q ?? ""} placeholder={t("orders.list.searchPlaceholder")} label={t("orders.list.searchLabel")} />
         <FilterChips
           basePath="/orders"
           params={params}
           paramName="status"
-          label="Lọc theo trạng thái đơn"
+          label={t("orders.list.filterStatus")}
           active={params.status}
-          options={Object.entries(ORDER_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
+          options={ORDER_STATUSES.map((value) => ({ value, label: t(`enums.orderStatus.${value}`) }))}
         />
       </div>
       <DataList
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
-        caption="Danh sách đơn hàng"
+        caption={t("orders.list.caption")}
         empty={
           <Card>
             <EmptyState
               icon={FileX2}
-              title={params.q || params.status ? "Không có đơn nào khớp bộ lọc" : "Chưa có đơn hàng"}
-              description={params.q || params.status ? "Thử đổi từ khoá hoặc bỏ bộ lọc." : "Tạo đơn đầu tiên cho khách để bắt đầu theo dõi."}
+              title={params.q || params.status ? t("orders.list.emptyFilteredTitle") : t("orders.list.emptyTitle")}
+              description={params.q || params.status ? t("orders.list.emptyFilteredBody") : t("orders.list.emptyBody")}
               action={
                 can(user, "order.create") && !params.q && !params.status ? (
                   <Link href="/orders/new" className={buttonVariants()}>
                     <Plus aria-hidden="true" />
-                    Tạo đơn
+                    {t("orders.list.create")}
                   </Link>
                 ) : undefined
               }

@@ -5,13 +5,17 @@ import { ListChecks, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getT } from "@/i18n/server";
 import { PurchasesList } from "./_components/purchases-list";
 
-export const metadata: Metadata = { title: "Phiếu mua" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.purchases") };
+}
 
-function ListSkeleton() {
+function ListSkeleton({ label }: { label: string }) {
   return (
-    <div className="space-y-3" aria-busy="true" aria-label="Đang tải phiếu mua">
+    <div className="space-y-3" aria-busy="true" aria-label={label}>
       {[0, 1, 2, 3].map((i) => (
         <Skeleton key={i} className="h-14 w-full" />
       ))}
@@ -19,25 +23,30 @@ function ListSkeleton() {
   );
 }
 
-export default function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Phiếu mua"
+        title={t("nav.purchases")}
         titleJa="仕入"
-        description="Các lần đi mua ở Nhật; tỷ giá được chốt trên từng phiếu."
+        description={t("purchases.list.description")}
         actions={
           <>
             <Link href="/purchases/shopping" className={buttonVariants({ variant: "outline" })}>
-              <ListChecks aria-hidden="true" /> Danh sách đi mua
+              <ListChecks aria-hidden="true" /> {t("purchases.list.requisition")}
             </Link>
             <Link href="/purchases/new" className={buttonVariants()}>
-              <Plus aria-hidden="true" /> Đi mua
+              <Plus aria-hidden="true" /> {t("purchases.list.shop")}
             </Link>
           </>
         }
       />
-      <Suspense fallback={<ListSkeleton />}>
+      <Suspense fallback={<ListSkeleton label={t("purchases.list.loading")} />}>
         <PurchasesList searchParams={searchParams} />
       </Suspense>
     </>

@@ -13,6 +13,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { useT } from "@/i18n/client";
 import { formatDate, formatVND } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PAYMENT_KINDS, PAYMENT_METHODS } from "@/lib/schemas/payment";
@@ -20,8 +21,6 @@ import { recordPaymentAction } from "../actions";
 import {
   defaultAllocations,
   depositShortfall,
-  KIND_LABEL,
-  METHOD_LABEL,
   sumAllocations,
   validateAllocations,
   type AllocatableOrder,
@@ -49,6 +48,7 @@ export function PaymentForm({
   initialCustomerId: string;
   initialOrderId: string;
 }) {
+  const t = useT();
   const router = useRouter();
   const [state, action] = useActionState(recordPaymentAction, null);
 
@@ -79,13 +79,14 @@ export function PaymentForm({
   const allocOf = (orderId: string) => allocations.find((a) => a.salesOrderId === orderId)?.amountVnd ?? 0;
   const allocated = sumAllocations(allocations);
   const unallocated = (amount ?? 0) - allocated;
-  const allocError = validateAllocations(amount ?? 0, allocations);
+  const allocErrorKey = validateAllocations(amount ?? 0, allocations);
+  const allocError = allocErrorKey ? t(allocErrorKey) : null;
   const fieldErrors = state && !state.ok ? (state.fieldErrors ?? {}) : {};
 
   useEffect(() => {
     if (state?.ok) {
-      const t = setTimeout(() => router.push("/payments"), 900);
-      return () => clearTimeout(t);
+      const timer = setTimeout(() => router.push("/payments"), 900);
+      return () => clearTimeout(timer);
     }
   }, [state, router]);
 
@@ -99,11 +100,11 @@ export function PaymentForm({
     <form action={action} className="space-y-6" noValidate>
       <Card>
         <CardHeader>
-          <CardTitle>Thông tin thanh toán</CardTitle>
-          <CardDescription>Chọn khách, loại và số tiền nhận được (luôn tính bằng VND).</CardDescription>
+          <CardTitle>{t("payments.form.infoTitle")}</CardTitle>
+          <CardDescription>{t("payments.form.infoDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Khách hàng" required error={fieldErrors.customerId} className="sm:col-span-2">
+          <Field label={t("term.customer")} required error={fieldErrors.customerId} className="sm:col-span-2">
             <Select
               name="customerId"
               value={customerId}
@@ -113,7 +114,7 @@ export function PaymentForm({
                 resetAuto();
               }}
             >
-              <option value="">— Chọn khách hàng —</option>
+              <option value="">{t("payments.form.selectCustomer")}</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.code})
@@ -122,39 +123,39 @@ export function PaymentForm({
             </Select>
           </Field>
 
-          <Field label="Loại" required error={fieldErrors.kind}>
+          <Field label={t("payments.form.kind")} required error={fieldErrors.kind}>
             <Select name="kind" value={kind} onChange={(e) => setKind(e.target.value as PaymentKind)}>
               {PAYMENT_KINDS.map((k) => (
                 <option key={k} value={k}>
-                  {KIND_LABEL[k]}
+                  {t(`enums.paymentKind.${k}`)}
                 </option>
               ))}
             </Select>
           </Field>
 
-          <Field label="Phương thức" required error={fieldErrors.method}>
+          <Field label={t("payments.form.method")} required error={fieldErrors.method}>
             <Select name="method" defaultValue="bank_transfer">
               {PAYMENT_METHODS.map((m) => (
                 <option key={m} value={m}>
-                  {METHOD_LABEL[m]}
+                  {t(`enums.paymentMethod.${m}`)}
                 </option>
               ))}
             </Select>
           </Field>
 
-          <Field label="Số tiền" required error={fieldErrors.amountVnd}>
+          <Field label={t("payments.form.amount")} required error={fieldErrors.amountVnd}>
             <MoneyInput name="amountVnd" placeholder="0" onValueChange={setAmount} />
           </Field>
 
-          <Field label="Thời điểm nhận" required error={fieldErrors.paidAt}>
+          <Field label={t("payments.form.paidAt")} required error={fieldErrors.paidAt}>
             <Input type="datetime-local" name="paidAt" defaultValue={paidAt} />
           </Field>
 
-          <Field label="Mã tham chiếu" hint="Mã giao dịch ngân hàng / MoMo (nếu có)." error={fieldErrors.reference}>
+          <Field label={t("payments.form.reference")} hint={t("payments.form.referenceHint")} error={fieldErrors.reference}>
             <Input name="reference" maxLength={200} autoComplete="off" />
           </Field>
 
-          <Field label="Ghi chú" error={fieldErrors.note}>
+          <Field label={t("common.note")} error={fieldErrors.note}>
             <Textarea name="note" rows={2} maxLength={1000} className="min-h-11" />
           </Field>
         </CardContent>
@@ -162,19 +163,16 @@ export function PaymentForm({
 
       <Card>
         <CardHeader>
-          <CardTitle>Phân bổ vào đơn hàng</CardTitle>
-          <CardDescription>
-            Chỉ hiện các đơn đang mở của khách. Tổng phân bổ không được vượt số tiền; phần chưa phân bổ vẫn được ghi
-            nhận cho khách.
-          </CardDescription>
+          <CardTitle>{t("payments.form.allocTitle")}</CardTitle>
+          <CardDescription>{t("payments.form.allocDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!customerId ? (
-            <p className="text-sm text-ink-muted">Chọn khách hàng để xem các đơn đang mở.</p>
+            <p className="text-sm text-ink-muted">{t("payments.form.pickCustomerHint")}</p>
           ) : customerOrders.length === 0 ? (
-            <p className="text-sm text-ink-muted">Khách này chưa có đơn đang mở. Khoản tiền sẽ ghi nhận không phân bổ.</p>
+            <p className="text-sm text-ink-muted">{t("payments.form.noOpenOrders")}</p>
           ) : (
-            <ul className="space-y-3" aria-label="Đơn đang mở của khách">
+            <ul className="space-y-3" aria-label={t("payments.form.openOrders")}>
               {customerOrders.map((o) => {
                 const awaiting = depositShortfall(o);
                 const isPreferred = preferredOrderId === o.id;
@@ -195,22 +193,22 @@ export function PaymentForm({
                           <span className="ml-2 text-xs font-normal text-ink-muted">{formatDate(o.orderDate)}</span>
                         </p>
                         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-ink-muted tabular-nums">
-                          <dt>Đã báo giá</dt>
+                          <dt>{t("payments.form.quoted")}</dt>
                           <dd className="text-right text-ink">{formatVND(o.quotedTotalVnd)}</dd>
-                          <dt>Cọc yêu cầu</dt>
+                          <dt>{t("payments.form.depositRequired")}</dt>
                           <dd className="text-right text-ink">{formatVND(o.depositRequiredVnd)}</dd>
-                          <dt>Đã nhận</dt>
+                          <dt>{t("payments.form.received")}</dt>
                           <dd className="text-right text-ink">{formatVND(o.depositReceivedVnd)}</dd>
                         </dl>
                         {awaiting > 0 ? (
                           <p className="mt-1 text-xs font-medium text-yamabuki-ink">
-                            Chờ cọc: còn thiếu {formatVND(awaiting)}
+                            {t("payments.form.awaitingDeposit", { amount: formatVND(awaiting) })}
                           </p>
                         ) : null}
                       </div>
                       <div className="w-full sm:w-52">
                         <label htmlFor={`alloc-${o.id}`} className="sr-only">
-                          Số tiền phân bổ cho {o.soNumber}
+                          {t("payments.form.allocFor", { so: o.soNumber })}
                         </label>
                         <MoneyInput
                           key={`${o.id}:${allocVersion}:${autoSig}`}
@@ -238,9 +236,9 @@ export function PaymentForm({
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-sm">
             <p className="tabular-nums">
-              Đã phân bổ <strong>{formatVND(allocated)}</strong> / {formatVND(amount ?? 0)}
+              {t("payments.form.allocated")} <strong>{formatVND(allocated)}</strong> / {formatVND(amount ?? 0)}
               {unallocated > 0 ? (
-                <span className="ml-2 text-ink-muted">(chưa phân bổ {formatVND(unallocated)})</span>
+                <span className="ml-2 text-ink-muted">({t("payments.form.unallocated", { amount: formatVND(unallocated) })})</span>
               ) : null}
             </p>
             {manual ? (
@@ -249,7 +247,7 @@ export function PaymentForm({
                 onClick={resetAuto}
                 className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-2 hover:underline"
               >
-                Tự phân bổ lại
+                {t("payments.form.reallocate")}
               </button>
             ) : null}
           </div>
@@ -259,14 +257,14 @@ export function PaymentForm({
         </CardContent>
       </Card>
 
-      <FormMessage result={state} successFallback="Đã ghi nhận thanh toán." />
+      <FormMessage result={state} successFallback={t("payments.action.recorded")} />
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Link href="/payments" className={buttonVariants({ variant: "outline" })}>
-          Huỷ
+          {t("common.cancel")}
         </Link>
-        <SubmitButton pendingLabel="Đang ghi nhận…" disabled={Boolean(allocError) || state?.ok === true}>
-          Ghi nhận thanh toán
+        <SubmitButton pendingLabel={t("payments.form.pending")} disabled={Boolean(allocError) || state?.ok === true}>
+          {t("payments.action.record")}
         </SubmitButton>
       </div>
     </form>

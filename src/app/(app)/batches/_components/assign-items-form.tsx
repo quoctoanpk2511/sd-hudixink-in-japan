@@ -2,6 +2,7 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { useT } from "@/i18n/client";
 import { assignItemsAction } from "../actions";
 import { ActionForm } from "./action-form";
 
@@ -14,13 +15,14 @@ export type AssignRow = {
 };
 
 export function AssignItemsForm({ batchId, rows }: { batchId: string; rows: AssignRow[] }) {
+  const t = useT();
   // Form luôn mount (kể cả khi hết dòng) để không mất thông báo "Đã thêm … vào đợt".
   return (
     <ActionForm action={assignItemsAction} resetOnSuccess>
       <input type="hidden" name="batchId" value={batchId} />
       {rows.length === 0 ? (
         <p className="py-6 text-center text-sm text-ink-muted">
-          Chưa có dòng nào ở trạng thái Đã mua mà chưa thuộc đợt nào.
+          {t("batches.assign.none")}
         </p>
       ) : (
         <>
@@ -35,7 +37,7 @@ export function AssignItemsForm({ batchId, rows }: { batchId: string; rows: Assi
                     <span className="block min-w-0">
                       <span className="block truncate font-medium">{r.product}</span>
                       <span className="block text-xs text-ink-muted">
-                        {r.soNumber} · {r.customer} · SL {r.qty}
+                        {t("batches.assign.rowMeta", { so: r.soNumber, customer: r.customer, qty: r.qty })}
                       </span>
                     </span>
                   }
@@ -43,8 +45,8 @@ export function AssignItemsForm({ batchId, rows }: { batchId: string; rows: Assi
               </li>
             ))}
           </ul>
-          <SubmitButton pendingLabel="Đang thêm…" className="w-full sm:w-auto">
-            Thêm dòng đã chọn vào đợt
+          <SubmitButton pendingLabel={t("batches.assign.adding")} className="w-full sm:w-auto">
+            {t("batches.assign.submit")}
           </SubmitButton>
         </>
       )}

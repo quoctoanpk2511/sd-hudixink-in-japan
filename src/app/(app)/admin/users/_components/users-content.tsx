@@ -4,14 +4,16 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TCell, THead, THeadCell, TRow } from "@/components/ui/table";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTimeVN } from "../../../settings/settings-meta";
+import { roleLabel } from "../../labels";
 import { CreateUserForm } from "./create-user-form";
 import { UserActions, type UserRowData } from "./user-actions";
 
 export async function UsersContent() {
-  const me = await getSessionUser();
+  const [me, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(me, "user.manage")) return <AccessDenied />;
 
   const supabase = await createClient();
@@ -19,7 +21,10 @@ export async function UsersContent() {
     supabase.rpc("admin_list_users"),
     supabase.from("roles").select("code, name").order("name"),
   ]);
-  const roles = (rolesRes.data ?? []) as { code: string; name: string }[];
+  const roles = ((rolesRes.data ?? []) as { code: string; name: string }[]).map((r) => ({
+    code: r.code,
+    name: roleLabel(r, t),
+  }));
   const roleName = new Map(roles.map((r) => [r.code, r.name]));
   const users: UserRowData[] = (usersRes.data ?? []).map((u) => ({
     id: u.id,
@@ -36,25 +41,25 @@ export async function UsersContent() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Tài khoản · アカウント</CardTitle>
-          <CardDescription>{users.length} tài khoản. Khoá tài khoản sẽ chặn đăng nhập ngay lập tức.</CardDescription>
+          <CardTitle>{t("admin.users.accountsTitle")}</CardTitle>
+          <CardDescription>{t("admin.users.accountsDescription", { n: users.length })}</CardDescription>
         </CardHeader>
         <CardContent>
           {usersRes.error ? (
             <p role="alert" className="text-sm text-shu-ink">
-              Không tải được danh sách người dùng.
+              {t("admin.users.loadError")}
             </p>
           ) : (
-            <Table caption="Danh sách tài khoản" wrapperClassName="shadow-none">
+            <Table caption={t("admin.users.caption")} wrapperClassName="shadow-none">
               <THead>
                 <tr>
-                  <THeadCell>Người dùng</THeadCell>
-                  <THeadCell>Khu vực</THeadCell>
-                  <THeadCell>Vai trò</THeadCell>
-                  <THeadCell>Trạng thái</THeadCell>
-                  <THeadCell>Đăng nhập gần nhất</THeadCell>
+                  <THeadCell>{t("admin.users.colUser")}</THeadCell>
+                  <THeadCell>{t("admin.users.colRegion")}</THeadCell>
+                  <THeadCell>{t("admin.users.colRoles")}</THeadCell>
+                  <THeadCell>{t("admin.users.colStatus")}</THeadCell>
+                  <THeadCell>{t("admin.users.colLastSignIn")}</THeadCell>
                   <THeadCell align="right">
-                    <span className="sr-only">Thao tác</span>
+                    <span className="sr-only">{t("admin.users.colActions")}</span>
                   </THeadCell>
                 </tr>
               </THead>
@@ -62,7 +67,7 @@ export async function UsersContent() {
                 {users.map((u) => (
                   <TRow key={u.id}>
                     <TCell>
-                      <p className="font-medium">{u.fullName || "(chưa đặt tên)"}</p>
+                      <p className="font-medium">{u.fullName || t("admin.users.unnamed")}</p>
                       <p className="text-xs text-ink-muted">{u.email}</p>
                     </TCell>
                     <TCell>{u.region ?? "—"}</TCell>
@@ -77,7 +82,7 @@ export async function UsersContent() {
                       </div>
                     </TCell>
                     <TCell>
-                      <Badge variant={u.isActive ? "matcha" : "neutral"}>{u.isActive ? "Đang hoạt động" : "Đã khoá"}</Badge>
+                      <Badge variant={u.isActive ? "matcha" : "neutral"}>{u.isActive ? t("admin.users.active") : t("admin.users.locked")}</Badge>
                     </TCell>
                     <TCell className="whitespace-nowrap tabular-nums">{formatDateTimeVN(lastSignIn.get(u.id))}</TCell>
                     <TCell align="right">
@@ -93,8 +98,8 @@ export async function UsersContent() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Tạo tài khoản mới · 新規</CardTitle>
-          <CardDescription>Đăng ký công khai đã tắt: tài khoản chỉ được tạo tại đây.</CardDescription>
+          <CardTitle>{t("admin.users.newTitle")}</CardTitle>
+          <CardDescription>{t("admin.users.newDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
           <CreateUserForm roles={roles} />

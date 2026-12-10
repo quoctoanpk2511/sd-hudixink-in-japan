@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import { useT } from "@/i18n/client";
 import type { ActionResult } from "@/lib/action-result";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -27,6 +28,7 @@ function FormBody<T>({
   danger?: boolean;
   children: (result: ActionResult<T> | null) => ReactNode;
 }) {
+  const t = useT();
   const { pending, result, onSubmit } = useServerForm(action, (d) => {
     onSuccess?.(d);
     onClose();
@@ -40,7 +42,7 @@ function FormBody<T>({
       {/* Nút nằm ngoài <form> (footer của Dialog) nên gắn bằng thuộc tính form. */}
       <FooterPortal>
         <Button variant="outline" onClick={onClose}>
-          Đóng
+          {t("common.close")}
         </Button>
         <PendingButton form={formId} pending={pending} pendingLabel={pendingLabel} variant={danger ? "danger" : "primary"}>
           {submitLabel}

@@ -1,4 +1,6 @@
 import type ExcelJS from "exceljs";
+import { MESSAGES, type Messages } from "@/i18n/messages";
+import { createTranslator, type Translator } from "@/i18n/translate";
 import { cellNumber, cellText, loadWorkbook } from "./util";
 
 export type LegacyReportLine = {
@@ -18,23 +20,27 @@ export type LegacyReportResult = {
   errors: string[];
 };
 
+const defaultT = createTranslator(MESSAGES.vi);
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
  * Đọc sheet "Báo Cáo Đợt N". Chỉ lấy khách, lời khách đặt, SL, sản phẩm đối chiếu, ghi chú
  * (không lấy giá vốn / giá bán, xem hợp đồng phase1 mục 0.3).
  */
-export async function parseLegacyBatchReport(buf: ArrayBuffer): Promise<LegacyReportResult> {
+export async function parseLegacyBatchReport(
+  buf: ArrayBuffer,
+  t: Translator<Messages> = defaultT,
+): Promise<LegacyReportResult> {
   const empty: LegacyReportResult = { batchLabel: "", lines: [], errors: [] };
   let wb: ExcelJS.Workbook;
   try {
     wb = await loadWorkbook(buf);
   } catch {
-    return { ...empty, errors: ["Không đọc được file Excel."] };
+    return { ...empty, errors: [t("settings.import.parse.legacyUnreadable")] };
   }
   const ws =
     wb.worksheets.find((w) => norm(w.name).startsWith("báo cáo")) ?? wb.worksheets[0];
-  if (!ws) return { ...empty, errors: ["File không có sheet nào."] };
+  if (!ws) return { ...empty, errors: [t("settings.import.parse.legacyNoSheet")] };
 
   // Tìm hàng tiêu đề: chứa "STT" và "Khách hàng".
   let headerRow = 0;
@@ -53,17 +59,17 @@ export async function parseLegacyBatchReport(buf: ArrayBuffer): Promise<LegacyRe
     const vals = [...texts.values()];
     if (vals.includes("stt") && vals.includes("khách hàng")) {
       headerRow = r;
-      for (const [col, t] of texts) {
-        if (t === "khách hàng") cols.customer = col;
-        else if (t === "sản phẩm khách đặt") cols.requested = col;
-        else if (t === "sl") cols.qty = col;
-        else if (t.startsWith("sản phẩm đối chiếu")) cols.matched = col;
-        else if (t.includes("ghi chú")) cols.note = col;
+      for (const [col, text] of texts) {
+        if (text === "khách hàng") cols.customer = col;
+        else if (text === "sản phẩm khách đặt") cols.requested = col;
+        else if (text === "sl") cols.qty = col;
+        else if (text.startsWith("sản phẩm đối chiếu")) cols.matched = col;
+        else if (text.includes("ghi chú")) cols.note = col;
       }
     }
   }
   if (!headerRow || !cols.customer || !cols.requested || !cols.qty) {
-    return { ...empty, errors: ["Không tìm thấy hàng tiêu đề (STT, Khách hàng, Sản phẩm khách đặt, SL)."] };
+    return { ...empty, errors: [t("settings.import.parse.legacyNoHeader")] };
   }
 
   let batchLabel = "";

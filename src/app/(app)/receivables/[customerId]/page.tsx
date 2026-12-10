@@ -15,6 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatCard } from "@/components/ui/stat-card";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { BALANCE_RULE } from "@/lib/permissions";
 import { formatDate, formatVND } from "@/lib/format";
@@ -25,13 +26,16 @@ import { isUuid } from "../../products/_lib/form-data";
 import { agingOf } from "../_components/aging";
 import { PaymentQrButton } from "../_components/payment-qr-button";
 
-export const metadata: Metadata = { title: "Sổ công nợ" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("receivables.detail.title") };
+}
 
-const KIND: Record<LedgerKind, { label: string; variant: "indigo" | "matcha" | "yamabuki" | "neutral" }> = {
-  delivery: { label: "Giao hàng", variant: "indigo" },
-  deposit: { label: "Cọc", variant: "yamabuki" },
-  payment: { label: "Thanh toán", variant: "matcha" },
-  refund: { label: "Hoàn tiền", variant: "neutral" },
+const KIND: Record<LedgerKind, { variant: "indigo" | "matcha" | "yamabuki" | "neutral" }> = {
+  delivery: { variant: "indigo" },
+  deposit: { variant: "yamabuki" },
+  payment: { variant: "matcha" },
+  refund: { variant: "neutral" },
 };
 
 type LedgerRow = {
@@ -56,7 +60,8 @@ export default function Page({ params }: { params: Promise<{ customerId: string 
 }
 
 async function Detail({ params }: { params: Promise<{ customerId: string }> }) {
-  const [{ customerId }, user] = await Promise.all([params, getSessionUser()]);
+  const [{ customerId }, user, t] = await Promise.all([params, getSessionUser(), getT()]);
+  const kindLabel = (k: LedgerKind) => (k === "delivery" ? t("receivables.ledger.delivery") : t(`enums.paymentKind.${k}`));
   if (!can(user, BALANCE_RULE)) return <AccessDenied />;
   if (!isUuid(customerId)) notFound();
 
@@ -109,14 +114,14 @@ async function Detail({ params }: { params: Promise<{ customerId: string }> }) {
     : null;
 
   const columns: DataColumn<Row>[] = [
-    { key: "date", header: "Ngày", cell: (r) => <span className="tabular-nums">{formatDate(r.entry_at)}</span> },
+    { key: "date", header: t("receivables.ledger.colDate"), cell: (r) => <span className="tabular-nums">{formatDate(r.entry_at)}</span> },
     {
       key: "desc",
-      header: "Diễn giải",
+      header: t("receivables.ledger.colDescription"),
       primary: true,
       cell: (r) => (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Badge variant={KIND[r.kind]?.variant ?? "neutral"}>{KIND[r.kind]?.label ?? r.kind}</Badge>
+          <Badge variant={KIND[r.kind]?.variant ?? "neutral"}>{kindLabel(r.kind)}</Badge>
           {r.so_number && r.sales_order_id && can(user, "order.read") ? (
             <Link
               href={`/orders/${r.sales_order_id}`}
@@ -136,19 +141,19 @@ async function Detail({ params }: { params: Promise<{ customerId: string }> }) {
     },
     {
       key: "debit",
-      header: "Tăng nợ",
+      header: t("receivables.ledger.colDebit"),
       align: "right",
       cell: (r) => (r.debit_vnd > 0 ? formatVND(r.debit_vnd) : <span className="text-ink-muted">—</span>),
     },
     {
       key: "credit",
-      header: "Giảm nợ",
+      header: t("receivables.ledger.colCredit"),
       align: "right",
       cell: (r) => (r.credit_vnd > 0 ? <span className="text-matcha-ink">{formatVND(r.credit_vnd)}</span> : <span className="text-ink-muted">—</span>),
     },
     {
       key: "balance",
-      header: "Số dư",
+      header: t("receivables.ledger.colBalance"),
       align: "right",
       cell: (r) => <span className="font-medium">{formatVND(r.balanceVnd)}</span>,
     },
@@ -162,26 +167,26 @@ async function Detail({ params }: { params: Promise<{ customerId: string }> }) {
         description={
           <span className="flex flex-wrap items-center gap-2">
             <span className="tabular-nums">{c.code}</span>
-            <span>· Sổ công nợ</span>
-            {aging ? <Badge variant={aging.variant}>Nợ lâu nhất {aging.days} ngày</Badge> : null}
+            <span>· {t("receivables.detail.title")}</span>
+            {aging ? <Badge variant={aging.variant}>{t("receivables.oldestDebt", { n: aging.days })}</Badge> : null}
           </span>
         }
         actions={
           <Link href="/receivables" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Công nợ
+            {t("nav.receivables")}
           </Link>
         }
       />
       <div className="space-y-6">
-        <section aria-label="Tóm tắt công nợ" className="grid gap-3 sm:grid-cols-3">
-          <StatCard label="Đã giao" value={formatVND(delivered)} tone="ai" />
-          <StatCard label="Đã thanh toán" value={formatVND(paid)} tone="matcha" />
+        <section aria-label={t("receivables.detail.summary")} className="grid gap-3 sm:grid-cols-3">
+          <StatCard label={t("receivables.list.colDelivered")} value={formatVND(delivered)} tone="ai" />
+          <StatCard label={t("receivables.detail.paid")} value={formatVND(paid)} tone="matcha" />
           <StatCard
-            label={balance < 0 ? "Trả trước" : "Còn nợ"}
+            label={balance < 0 ? t("receivables.list.filterPrepaid") : t("receivables.list.colOwed")}
             value={formatVND(Math.abs(balance))}
             tone={owing ? "shu" : balance < 0 ? "matcha" : "neutral"}
-            hint="Đã giao trừ đã thanh toán"
+            hint={t("receivables.detail.balanceHint")}
           />
         </section>
 
@@ -192,7 +197,7 @@ async function Detail({ params }: { params: Promise<{ customerId: string }> }) {
               className={buttonVariants({ variant: owing ? "outline" : "primary" })}
             >
               <Plus aria-hidden="true" />
-              Ghi nhận thanh toán
+              {t("payments.action.record")}
             </Link>
           ) : null}
           {owing ? (
@@ -204,42 +209,42 @@ async function Detail({ params }: { params: Promise<{ customerId: string }> }) {
                 bankConfigured={bank.configured}
                 canConfigure={can(user, "settings.write")}
               />
-              {reminder ? <CopyButton text={reminder} label="Sao chép tin nhắn nhắc nợ" /> : null}
+              {reminder ? <CopyButton text={reminder} label={t("receivables.detail.copyReminder")} /> : null}
             </>
           ) : null}
         </div>
 
         {owing && !bank.configured ? (
-          <Alert variant="warning" title="Chưa cấu hình tài khoản nhận tiền">
+          <Alert variant="warning" title={t("receivables.noBankTitle")}>
             {can(user, "settings.write") ? (
               <>
-                Thêm ngân hàng và số tài khoản tại{" "}
+                {t("receivables.detail.noBankBefore")}{" "}
                 <Link href="/settings" className="font-medium underline underline-offset-2">
-                  Cài đặt
+                  {t("nav.settings")}
                 </Link>{" "}
-                để tạo mã QR và đưa thông tin chuyển khoản vào tin nhắn nhắc nợ.
+                {t("receivables.detail.noBankAfter")}
               </>
             ) : (
-              "Super Admin cần nhập tài khoản nhận tiền trong Cài đặt để tạo mã QR và đưa thông tin chuyển khoản vào tin nhắn nhắc nợ."
+              t("receivables.detail.noBankNoPermission")
             )}
           </Alert>
         ) : null}
 
         <section aria-labelledby="ledger-title" className="space-y-3">
           <h2 id="ledger-title" className="font-serif text-base font-semibold">
-            Sổ chi tiết
+            {t("receivables.detail.ledgerTitle")}
           </h2>
           <DataList
             columns={columns}
             rows={ledger}
             rowKey={(r) => `${r.kind}:${r.ref_id}`}
-            caption="Sổ chi tiết công nợ của khách, mới nhất ở trên"
+            caption={t("receivables.detail.ledgerCaption")}
             empty={
               <Card>
                 <EmptyState
                   icon={ScrollText}
-                  title="Chưa có phát sinh"
-                  description="Hàng đã giao và các khoản thanh toán của khách sẽ hiện ở đây."
+                  title={t("receivables.detail.emptyTitle")}
+                  description={t("receivables.detail.emptyDescription")}
                 />
               </Card>
             }

@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { BulkActionBar } from "@/components/data/bulk-action-bar";
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/form-message";
+import { useT } from "@/i18n/client";
 import { bulkItemsAction } from "../actions";
 
 export const ITEMS_FORM_ID = "batch-items-form";
@@ -23,6 +24,7 @@ export function ItemsBulkControls({
   canJp: boolean;
   canVn: boolean;
 }) {
+  const t = useT();
   const [state, formAction, pending] = useActionState(bulkItemsAction, null);
   const btn = (intent: string, label: string, variant: "outline" | "danger" = "outline") => (
     <Button
@@ -45,11 +47,11 @@ export function ItemsBulkControls({
       </form>
       {state ? <FormMessage result={state} className="mb-3" /> : null}
       <BulkActionBar name="ids" formId={ITEMS_FORM_ID}>
-        {canJp ? btn("PACKED", "Đã đóng gói") : null}
-        {canJp ? btn("SHIPPED", "Đã chuyển") : null}
-        {canVn ? btn("ARRIVED_VN", "Đã về VN") : null}
-        {canVn ? btn("DELIVERED", "Đã giao") : null}
-        {canWrite ? btn("remove", "Gỡ khỏi đợt", "danger") : null}
+        {canJp ? btn("PACKED", t("itemStatus.PACKED")) : null}
+        {canJp ? btn("SHIPPED", t("itemStatus.SHIPPED")) : null}
+        {canVn ? btn("ARRIVED_VN", t("itemStatus.ARRIVED_VN")) : null}
+        {canVn ? btn("DELIVERED", t("itemStatus.DELIVERED")) : null}
+        {canWrite ? btn("remove", t("batches.items.remove"), "danger") : null}
       </BulkActionBar>
     </>
   );

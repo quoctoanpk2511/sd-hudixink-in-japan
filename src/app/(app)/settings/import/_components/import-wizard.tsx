@@ -6,20 +6,22 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useT } from "@/i18n/client";
 import { Table, TBody, TCell, THead, THeadCell, TRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { commitImportAction, previewImportAction } from "../actions";
-import { MAX_UPLOAD_BYTES, type ProductStatus } from "../import-plan";
+import { validateUpload, type ProductStatus } from "../import-plan";
 import type { ImportMode, ImportOutcome, ImportPreview } from "../import-types";
 
-const STATUS_LABEL: Record<ProductStatus, { label: string; variant: "matcha" | "indigo" | "neutral" | "yamabuki" }> = {
-  new_product: { label: "Sản phẩm mới", variant: "matcha" },
-  new_variant: { label: "Biến thể mới", variant: "indigo" },
-  duplicate: { label: "Đã có, bỏ qua", variant: "neutral" },
-  duplicate_in_file: { label: "Trùng trong file", variant: "yamabuki" },
+const STATUS_VARIANT: Record<ProductStatus, "matcha" | "indigo" | "neutral" | "yamabuki"> = {
+  new_product: "matcha",
+  new_variant: "indigo",
+  duplicate: "neutral",
+  duplicate_in_file: "yamabuki",
 };
 
 export function ImportWizard({ canProduct, canOrder }: { canProduct: boolean; canOrder: boolean }) {
+  const t = useT();
   const formRef = useRef<HTMLFormElement>(null);
   const [mode, setMode] = useState<ImportMode>(canProduct ? "template" : "legacy");
   const [fileName, setFileName] = useState<string | null>(null);
@@ -39,16 +41,9 @@ export function ImportWizard({ canProduct, canOrder }: { canProduct: boolean; ca
     if (!form) return null;
     const fd = new FormData(form);
     const file = fd.get("file");
-    if (!(file instanceof File) || file.size === 0) {
-      setError("Vui lòng chọn file Excel (.xlsx).");
-      return null;
-    }
-    if (!file.name.toLowerCase().endsWith(".xlsx")) {
-      setError("Chỉ nhận file .xlsx.");
-      return null;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError("File quá lớn (tối đa 5 MB).");
+    const check = validateUpload(file instanceof File ? file : null, t);
+    if (!check.ok) {
+      setError(check.error);
       return null;
     }
     return fd;
@@ -86,17 +81,17 @@ export function ImportWizard({ canProduct, canOrder }: { canProduct: boolean; ca
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>1. Chọn cách nhập · 方法</CardTitle>
-          <CardDescription>Tải file mẫu, điền dữ liệu rồi tải lên; hoặc nhập từ báo cáo đợt cũ.</CardDescription>
+          <CardTitle>{t("settings.import.wizard.step1")}</CardTitle>
+          <CardDescription>{t("settings.import.wizard.step1Desc")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <form ref={formRef} onSubmit={(e) => e.preventDefault()} className="space-y-5" noValidate>
             <fieldset className="grid gap-3 sm:grid-cols-2">
-              <legend className="sr-only">Chế độ nhập</legend>
+              <legend className="sr-only">{t("settings.import.wizard.modeLegend")}</legend>
               {(
                 [
-                  { value: "template", title: "Theo file mẫu", desc: "Sheet San_pham và Don_hang.", ok: canProduct || canOrder },
-                  { value: "legacy", title: "Báo cáo đợt cũ", desc: "Sheet \"Báo Cáo Đợt N\": khách, sản phẩm, dòng đơn.", ok: canOrder },
+                  { value: "template", title: t("settings.import.wizard.modeTemplate"), desc: t("settings.import.wizard.modeTemplateDesc"), ok: canProduct || canOrder },
+                  { value: "legacy", title: t("settings.import.wizard.modeLegacy"), desc: t("settings.import.wizard.modeLegacyDesc"), ok: canOrder },
                 ] as const
               ).map((o) => (
                 <label
@@ -130,7 +125,7 @@ export function ImportWizard({ canProduct, canOrder }: { canProduct: boolean; ca
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 rounded-md border border-dashed border-line-strong bg-surface/50 px-4 py-2 text-sm hover:bg-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
                 <Upload aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
-                <span className="min-w-0 flex-1 truncate">{fileName ?? "Chọn file .xlsx (tối đa 5 MB)"}</span>
+                <span className="min-w-0 flex-1 truncate">{fileName ?? t("settings.import.wizard.chooseFile")}</span>
                 <input
                   type="file"
                   name="file"
@@ -145,12 +140,12 @@ export function ImportWizard({ canProduct, canOrder }: { canProduct: boolean; ca
               {mode === "template" ? (
                 <a href="/settings/import/template" download className={buttonVariants({ variant: "outline" })}>
                   <Download aria-hidden="true" />
-                  Tải file mẫu
+                  {t("settings.import.wizard.downloadTemplate")}
                 </a>
               ) : null}
               <Button onClick={onPreview} disabled={pending || !fileName} aria-busy={pending}>
                 {pending && !preview ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-                Xem trước
+                {t("settings.import.wizard.preview")}
               </Button>
             </div>
           </form>
@@ -186,28 +181,29 @@ function PreviewCard({
   pending: boolean;
   onCommit: () => void;
 }) {
+  const t = useT();
   const legacy = preview.mode === "legacy";
   return (
     <Card>
       <CardHeader>
-        <CardTitle>2. Xem trước · 確認{preview.batchLabel ? ` (${preview.batchLabel})` : ""}</CardTitle>
-        <CardDescription>Chưa có gì được ghi vào hệ thống. Kiểm tra rồi bấm xác nhận.</CardDescription>
+        <CardTitle>{t("settings.import.wizard.step2")}{preview.batchLabel ? ` (${preview.batchLabel})` : ""}</CardTitle>
+        <CardDescription>{t("settings.import.wizard.step2Desc")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {!legacy ? (
             <>
-              <Count label="Sản phẩm mới" value={preview.newProducts} />
-              <Count label="Biến thể mới" value={preview.newVariants} />
-              <Count label="Trùng / bỏ qua" value={preview.duplicateProducts} />
+              <Count label={t("settings.import.wizard.newProducts")} value={preview.newProducts} />
+              <Count label={t("settings.import.wizard.newVariants")} value={preview.newVariants} />
+              <Count label={t("settings.import.wizard.duplicates")} value={preview.duplicateProducts} />
             </>
           ) : (
-            <Count label="Sản phẩm sẽ tạo" value={preview.legacyProducts.filter((p) => !p.matchedName).length} />
+            <Count label={t("settings.import.wizard.productsToCreate")} value={preview.legacyProducts.filter((p) => !p.matchedName).length} />
           )}
-          <Count label="Khách sẽ tạo" value={preview.customersToCreate.length} />
-          <Count label="Đơn sẽ tạo" value={preview.orders.length} />
-          <Count label="Dòng đơn" value={preview.orderLineCount} />
-          <Count label="Dòng lỗi" value={preview.errors.length} />
+          <Count label={t("settings.import.wizard.customersToCreate")} value={preview.customersToCreate.length} />
+          <Count label={t("settings.import.wizard.ordersToCreate")} value={preview.orders.length} />
+          <Count label={t("settings.import.wizard.orderItems")} value={preview.orderLineCount} />
+          <Count label={t("settings.import.wizard.errorRows")} value={preview.errors.length} />
         </div>
 
         {preview.notes.map((n) => (
@@ -219,14 +215,14 @@ function PreviewCard({
         {preview.errors.length > 0 ? (
           <section aria-labelledby="imp-errors" className="space-y-2">
             <h3 id="imp-errors" className="text-sm font-semibold text-shu-ink">
-              Dòng lỗi (sẽ bị bỏ qua)
+              {t("settings.import.wizard.errorsHeading")}
             </h3>
-            <Table caption="Dòng lỗi trong file">
+            <Table caption={t("settings.import.wizard.errorsCaption")}>
               <THead>
                 <tr>
-                  <THeadCell>Sheet</THeadCell>
-                  <THeadCell>Dòng</THeadCell>
-                  <THeadCell>Lỗi</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colSheet")}</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colRow")}</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colError")}</THeadCell>
                 </tr>
               </THead>
               <TBody>
@@ -245,15 +241,15 @@ function PreviewCard({
         {preview.products.length > 0 ? (
           <section aria-labelledby="imp-products" className="space-y-2">
             <h3 id="imp-products" className="text-sm font-semibold">
-              Sản phẩm
+              {t("settings.import.wizard.productsHeading")}
             </h3>
-            <Table caption="Sản phẩm trong file">
+            <Table caption={t("settings.import.wizard.productsCaption")}>
               <THead>
                 <tr>
-                  <THeadCell>Dòng</THeadCell>
-                  <THeadCell>Tên</THeadCell>
-                  <THeadCell>Biến thể</THeadCell>
-                  <THeadCell>Kết quả</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colRow")}</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colName")}</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colVariant")}</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colResult")}</THeadCell>
                 </tr>
               </THead>
               <TBody>
@@ -263,7 +259,7 @@ function PreviewCard({
                     <TCell>{p.name}</TCell>
                     <TCell>{p.variant}</TCell>
                     <TCell>
-                      <Badge variant={STATUS_LABEL[p.status].variant}>{STATUS_LABEL[p.status].label}</Badge>
+                      <Badge variant={STATUS_VARIANT[p.status]}>{t(`settings.import.status.${p.status}`)}</Badge>
                       {p.reason ? <span className="ml-2 text-xs text-ink-muted">{p.reason}</span> : null}
                     </TCell>
                   </TRow>
@@ -276,13 +272,13 @@ function PreviewCard({
         {legacy && preview.legacyProducts.length > 0 ? (
           <section aria-labelledby="imp-legacy-products" className="space-y-2">
             <h3 id="imp-legacy-products" className="text-sm font-semibold">
-              Sản phẩm đối chiếu
+              {t("settings.import.wizard.legacyHeading")}
             </h3>
-            <Table caption="Sản phẩm đối chiếu trong báo cáo">
+            <Table caption={t("settings.import.wizard.legacyCaption")}>
               <THead>
                 <tr>
-                  <THeadCell>Tên trong báo cáo</THeadCell>
-                  <THeadCell>Kết quả</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colReportName")}</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colResult")}</THeadCell>
                 </tr>
               </THead>
               <TBody>
@@ -291,9 +287,9 @@ function PreviewCard({
                     <TCell>{p.name}</TCell>
                     <TCell>
                       {p.matchedName ? (
-                        <Badge variant="indigo">Khớp: {p.matchedName}</Badge>
+                        <Badge variant="indigo">{t("settings.import.wizard.matched", { name: p.matchedName })}</Badge>
                       ) : (
-                        <Badge variant="matcha">Tạo sản phẩm mới</Badge>
+                        <Badge variant="matcha">{t("settings.import.wizard.createNew")}</Badge>
                       )}
                     </TCell>
                   </TRow>
@@ -306,26 +302,26 @@ function PreviewCard({
         {preview.orders.length > 0 ? (
           <section aria-labelledby="imp-orders" className="space-y-2">
             <h3 id="imp-orders" className="text-sm font-semibold">
-              Đơn hàng
+              {t("settings.import.wizard.ordersHeading")}
             </h3>
-            <Table caption="Đơn hàng sẽ tạo">
+            <Table caption={t("settings.import.wizard.ordersCaption")}>
               <THead>
                 <tr>
-                  <THeadCell>Khách</THeadCell>
-                  <THeadCell>Ngày</THeadCell>
-                  <THeadCell align="right">Số dòng</THeadCell>
-                  <THeadCell>Ghi chú</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colCustomer")}</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colDate")}</THeadCell>
+                  <THeadCell align="right">{t("settings.import.wizard.colItems")}</THeadCell>
+                  <THeadCell>{t("settings.import.wizard.colNote")}</THeadCell>
                 </tr>
               </THead>
               <TBody>
                 {preview.orders.slice(0, 200).map((o, i) => (
                   <TRow key={i}>
                     <TCell>{o.customer}</TCell>
-                    <TCell>{o.date ?? "Hôm nay"}</TCell>
+                    <TCell>{o.date ?? t("settings.import.wizard.today")}</TCell>
                     <TCell align="right">{o.lineCount}</TCell>
                     <TCell className="space-x-2">
-                      {o.isNewCustomer ? <Badge variant="matcha">Khách mới</Badge> : null}
-                      {o.reviewCount > 0 ? <Badge variant="yamabuki">{o.reviewCount} dòng cần xác nhận</Badge> : null}
+                      {o.isNewCustomer ? <Badge variant="matcha">{t("settings.import.wizard.newCustomer")}</Badge> : null}
+                      {o.reviewCount > 0 ? <Badge variant="yamabuki">{t("settings.import.wizard.needsReview", { n: o.reviewCount })}</Badge> : null}
                     </TCell>
                   </TRow>
                 ))}
@@ -336,11 +332,11 @@ function PreviewCard({
 
         <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-ink-muted">
-            {hasWork ? "Việc nhập không thể hoàn tác hàng loạt." : "Không có gì để nhập."}
+            {hasWork ? t("settings.import.wizard.irreversible") : t("settings.import.wizard.nothing")}
           </p>
           <Button onClick={onCommit} disabled={pending || !hasWork} aria-busy={pending}>
             {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <CheckCircle2 aria-hidden="true" />}
-            {pending ? "Đang nhập…" : "Xác nhận nhập"}
+            {pending ? t("settings.import.wizard.committing") : t("settings.import.wizard.commit")}
           </Button>
         </div>
       </CardContent>
@@ -349,23 +345,24 @@ function PreviewCard({
 }
 
 function OutcomeCard({ outcome }: { outcome: ImportOutcome }) {
+  const t = useT();
   const failed = outcome.errors.length > 0;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>3. Kết quả · 結果</CardTitle>
+        <CardTitle>{t("settings.import.wizard.step3")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <Alert variant={failed ? "warning" : "success"}>
-          {failed ? "Đã nhập xong nhưng có lỗi ở một số mục (xem bên dưới)." : "Đã nhập xong."}
+          {failed ? t("settings.import.wizard.doneWithErrors") : t("settings.import.wizard.done")}
         </Alert>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Count label="Khách đã tạo" value={outcome.customersCreated} />
-          <Count label="Sản phẩm đã tạo" value={outcome.productsCreated} />
-          <Count label="Biến thể đã tạo" value={outcome.variantsCreated} />
-          <Count label="Đơn đã tạo" value={outcome.ordersCreated} />
-          <Count label="Dòng đơn đã tạo" value={outcome.linesCreated} />
-          <Count label="Bỏ qua" value={outcome.skipped} />
+          <Count label={t("settings.import.wizard.customersCreated")} value={outcome.customersCreated} />
+          <Count label={t("settings.import.wizard.productsCreated")} value={outcome.productsCreated} />
+          <Count label={t("settings.import.wizard.variantsCreated")} value={outcome.variantsCreated} />
+          <Count label={t("settings.import.wizard.ordersCreated")} value={outcome.ordersCreated} />
+          <Count label={t("settings.import.wizard.itemsCreated")} value={outcome.linesCreated} />
+          <Count label={t("settings.import.wizard.skipped")} value={outcome.skipped} />
         </div>
         {outcome.notes.length > 0 ? (
           <ul className="list-disc space-y-1 pl-5 text-sm text-ink-muted">

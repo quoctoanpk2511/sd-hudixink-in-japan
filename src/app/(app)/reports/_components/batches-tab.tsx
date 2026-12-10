@@ -5,10 +5,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TBody, TCell, THead, THeadCell, TRow } from "@/components/ui/table";
 import { formatPercent, formatVND } from "@/lib/format";
+import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
-import { batchStatusLabel, batchStatusTone } from "../../batches/_lib/meta";
+import { batchStatusTone } from "../../batches/_lib/meta";
 
 export async function BatchesTab({ canViewCost, canViewProfit }: { canViewCost: boolean; canViewProfit: boolean }) {
+  const t = await getT();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("v_batch_summary")
@@ -21,28 +23,28 @@ export async function BatchesTab({ canViewCost, canViewProfit }: { canViewCost: 
   if (rows.length === 0) {
     return (
       <Card>
-        <EmptyState icon={Package} title="Chưa có đợt hàng" description="Báo cáo theo đợt sẽ hiện khi đã có đợt." />
+        <EmptyState icon={Package} title={t("reports.batches.emptyTitle")} description={t("reports.batches.emptyBody")} />
       </Card>
     );
   }
 
   return (
-    <Table caption="Báo cáo theo đợt">
+    <Table caption={t("reports.batches.caption")}>
       <THead>
         <tr>
-          <THeadCell>Đợt</THeadCell>
-          <THeadCell>Trạng thái</THeadCell>
-          <THeadCell align="right">Số dòng</THeadCell>
-          <THeadCell align="right">Doanh thu</THeadCell>
-          <THeadCell align="right">Dự kiến</THeadCell>
-          {canViewCost ? <THeadCell align="right">Chi phí</THeadCell> : null}
+          <THeadCell>{t("reports.batches.colBatch")}</THeadCell>
+          <THeadCell>{t("reports.batches.colStatus")}</THeadCell>
+          <THeadCell align="right">{t("reports.batches.colItems")}</THeadCell>
+          <THeadCell align="right">{t("reports.batches.colRevenue")}</THeadCell>
+          <THeadCell align="right">{t("reports.batches.colExpected")}</THeadCell>
+          {canViewCost ? <THeadCell align="right">{t("reports.batches.colCost")}</THeadCell> : null}
           {canViewProfit ? (
             <>
-              <THeadCell align="right">LN gộp</THeadCell>
-              <THeadCell align="right">Biên LN</THeadCell>
+              <THeadCell align="right">{t("reports.batches.colProfit")}</THeadCell>
+              <THeadCell align="right">{t("reports.batches.colMargin")}</THeadCell>
             </>
           ) : null}
-          <THeadCell align="right">Cần xác nhận</THeadCell>
+          <THeadCell align="right">{t("reports.batches.colNeedsReview")}</THeadCell>
         </tr>
       </THead>
       <TBody>
@@ -52,14 +54,14 @@ export async function BatchesTab({ canViewCost, canViewProfit }: { canViewCost: 
               <Link
                 href={`/batches/${r.batch_id}?tab=report`}
                 className="inline-flex min-h-11 flex-col justify-center text-primary underline-offset-4 hover:underline"
-                aria-label={`Xem báo cáo đợt ${r.code}`}
+                aria-label={t("reports.batches.viewReport", { code: r.code })}
               >
                 <span className="font-medium">{r.code}</span>
                 {r.name ? <span className="text-xs text-ink-muted">{r.name}</span> : null}
               </Link>
             </TCell>
             <TCell>
-              <StatusBadge tone={batchStatusTone(r.status)} label={batchStatusLabel(r.status)} />
+              <StatusBadge tone={batchStatusTone(r.status)} label={t(`enums.batchStatus.${r.status}` as "enums.batchStatus.CLOSED")} />
             </TCell>
             <TCell align="right">{r.line_count ?? 0}</TCell>
             <TCell align="right">{formatVND(r.revenue_vnd)}</TCell>

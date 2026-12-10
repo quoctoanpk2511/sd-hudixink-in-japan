@@ -1,17 +1,18 @@
 "use server";
 
 import { z } from "zod";
+import { getT } from "@/i18n/server";
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import { requirePermission } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { buildReminderText, paymentTransferContent } from "@/lib/receivables";
 import { getBankSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
+import { UserError } from "@/lib/user-error";
 import { buildVietQrPayload, vietQrSvg } from "@/lib/vietqr";
 
-/** Lỗi nghiệp vụ: code P0001 để toActionError giữ nguyên thông báo tiếng Việt. */
-const userError = (message: string) => Object.assign(new Error(message), { code: "P0001" });
-
-const NO_BANK = "Chưa cấu hình tài khoản nhận tiền. Super Admin vào Cài đặt để thêm.";
+type T = Translator<Messages>;
 
 const qrInput = z.object({
   customerId: z.uuid({ error: "Khách hàng không hợp lệ" }),
@@ -32,7 +33,7 @@ export type PaymentQr = {
   bank: { shortName: string; accountNo: string; accountName: string };
 };
 
-async function readBalance(customerId: string) {
+async function readBalance(customerId: string, t: T) {
   const supabase = await createClient();
   const [cust, bal] = await Promise.all([
     supabase.from("customers").select("code, name").eq("id", customerId).maybeSingle(),
@@ -40,7 +41,7 @@ async function readBalance(customerId: string) {
   ]);
   if (cust.error) throw cust.error;
   if (bal.error) throw bal.error;
-  if (!cust.data) throw userError("Không tìm thấy khách hàng.");
+  if (!cust.data) throw new UserError(t("receivables.error.customerNotFound"));
   const c = cust.data as { code: string; name: string };
   const b = bal.data as { balance_vnd: number | string | null } | null;
   return { supabase, customer: c, balanceVnd: Number(b?.balance_vnd ?? 0) };
@@ -55,15 +56,16 @@ export async function getPaymentQrAction(input: {
   const parsed = qrInput.safeParse(input);
   if (!parsed.success) return zodFail(parsed.error);
   const { customerId, salesOrderId, amountVnd } = parsed.data;
+  const t = await getT();
 
   return runAction(async () => {
     await requirePermission("payment.read");
     await requirePermission("finance.view_price");
     const settings = await getBankSettings();
     if (!settings.configured || !settings.bin || !settings.accountNo || !settings.accountName) {
-      throw userError(NO_BANK);
+      throw new UserError(t("receivables.error.noBank"));
     }
-    const { supabase, customer, balanceVnd } = await readBalance(customerId);
+    const { supabase, customer, balanceVnd } = await readBalance(customerId, t);
 
     let ref = customer.code;
     if (salesOrderId) {
@@ -74,13 +76,13 @@ export async function getPaymentQrAction(input: {
         .maybeSingle();
       if (so.error) throw so.error;
       const row = so.data as { so_number: string; customer_id: string } | null;
-      if (!row || row.customer_id !== customerId) throw userError("Không tìm thấy đơn hàng của khách này.");
+      if (!row || row.customer_id !== customerId) throw new UserError(t("receivables.error.orderNotFound"));
       ref = row.so_number;
     }
 
-    if (salesOrderId && amountVnd == null) throw userError("Mã QR theo đơn cần nhập số tiền.");
+    if (salesOrderId && amountVnd == null) throw new UserError(t("receivables.error.amountRequired"));
     const amount = amountVnd ?? balanceVnd;
-    if (!(amount > 0)) throw userError("Khách không còn công nợ cần thu.");
+    if (!(amount > 0)) throw new UserError(t("receivables.error.nothingToCollect"));
 
     const content = paymentTransferContent(settings.prefix, ref);
     const payload = buildVietQrPayload({ bin: settings.bin, accountNo: settings.accountNo, amountVnd: amount, content });
@@ -102,13 +104,14 @@ export async function getPaymentQrAction(input: {
 /** Tin nhắc nợ Zalo cho khách (công nợ lấy từ DB). */
 export async function getReminderTextAction(customerId: string): Promise<ActionResult<string>> {
   const parsed = z.uuid({ error: "Khách hàng không hợp lệ" }).safeParse(customerId);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Khách hàng không hợp lệ" };
+  if (!parsed.success) return zodFail(parsed.error);
+  const t = await getT();
 
   return runAction(async () => {
     await requirePermission("payment.read");
     await requirePermission("finance.view_price");
-    const [settings, { customer, balanceVnd }] = await Promise.all([getBankSettings(), readBalance(parsed.data)]);
-    if (!(balanceVnd > 0)) throw userError("Khách không còn công nợ cần nhắc.");
+    const [settings, { customer, balanceVnd }] = await Promise.all([getBankSettings(), readBalance(parsed.data, t)]);
+    if (!(balanceVnd > 0)) throw new UserError(t("receivables.error.nothingToRemind"));
     const bank =
       settings.configured && settings.accountNo && settings.accountName
         ? {

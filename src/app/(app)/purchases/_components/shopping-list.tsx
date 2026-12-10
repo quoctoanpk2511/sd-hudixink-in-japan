@@ -6,6 +6,7 @@ import { ShoppingCart, Store } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useT } from "@/i18n/client";
 import { formatDate, formatJPY } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { shoppingToPurchaseHref, type ShoppingVendor } from "../_lib/purchase-logic";
@@ -42,6 +43,9 @@ const tickKey = (vendorId: string | null, itemKey: string) => `${vendorId ?? "un
 const signature = (lines: readonly { id: string }[]) => lines.map((l) => l.id).sort().join(",");
 
 export function ShoppingList({ vendors }: { vendors: ShoppingVendor<ShoppingLine>[] }) {
+  const t = useT();
+  const vendorLabel = (v: ShoppingVendor<ShoppingLine>) =>
+    v.vendorId === null ? t("purchases.shopping.unknownVendor") : v.vendorName;
   // Tick theo (cửa hàng, món): tick ở cửa hàng A không kéo món vào phiếu của cửa hàng B.
   const [ticked, setTicked] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
@@ -67,8 +71,8 @@ export function ShoppingList({ vendors }: { vendors: ShoppingVendor<ShoppingLine
   const isTicked = (vendorId: string | null, item: { key: string; lines: { id: string }[] }) =>
     ticked[tickKey(vendorId, item.key)] === signature(item.lines);
   const toggle = (vendorId: string | null, item: { key: string; lines: { id: string }[] }, on: boolean) =>
-    setTicked((t) => {
-      const next = { ...t };
+    setTicked((prev) => {
+      const next = { ...prev };
       const k = tickKey(vendorId, item.key);
       if (on) next[k] = signature(item.lines);
       else delete next[k];
@@ -78,17 +82,16 @@ export function ShoppingList({ vendors }: { vendors: ShoppingVendor<ShoppingLine
   return (
     <div className="space-y-6">
       <p className="text-sm text-ink-muted">
-        Món từng mua ở nhiều nơi sẽ hiện ở mọi nơi đó, kèm giá ¥ lần gần nhất để so. Tick món đã lấy, rồi tạo phiếu mua
-        cho cửa hàng.
+        {t("purchases.shopping.intro")}
       </p>
-      <nav aria-label="Các cửa hàng" className="flex flex-wrap gap-2">
+      <nav aria-label={t("purchases.shopping.navLabel")} className="flex flex-wrap gap-2">
         {vendors.map((v) => (
           <a
             key={v.vendorId ?? "unknown"}
             href={`#vendor-${v.vendorId ?? "unknown"}`}
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm hover:border-primary"
           >
-            {v.vendorName}
+            {vendorLabel(v)}
             <span className="text-ink-muted tabular-nums">{v.items.length}</span>
           </a>
         ))}
@@ -108,9 +111,9 @@ export function ShoppingList({ vendors }: { vendors: ShoppingVendor<ShoppingLine
             <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface/60 px-4 py-3">
               <h2 id={`${anchor}-title`} className="flex items-center gap-2 font-serif text-lg font-semibold text-ink">
                 <Store aria-hidden="true" className="size-5 text-primary" />
-                {v.vendorName}
+                {vendorLabel(v)}
                 <span className="text-sm font-normal text-ink-muted">
-                  {chosen.length}/{v.items.length} món
+                  {t("purchases.shopping.itemCount", { done: chosen.length, total: v.items.length })}
                 </span>
               </h2>
               <Link
@@ -121,7 +124,7 @@ export function ShoppingList({ vendors }: { vendors: ShoppingVendor<ShoppingLine
                 )}
               >
                 <ShoppingCart aria-hidden="true" />
-                {ids.length > 0 ? `Tạo phiếu mua (${chosen.length} món)` : "Mở form đi mua"}
+                {ids.length > 0 ? t("purchases.shopping.create", { n: chosen.length }) : t("purchases.shopping.openForm")}
               </Link>
             </header>
             <ul className="divide-y divide-line">
@@ -130,7 +133,7 @@ export function ShoppingList({ vendors }: { vendors: ShoppingVendor<ShoppingLine
                   <Checkbox
                     checked={isTicked(v.vendorId, i)}
                     onChange={(e) => toggle(v.vendorId, i, e.currentTarget.checked)}
-                    aria-label={`Đã lấy ${i.name}`}
+                    aria-label={t("purchases.shopping.picked", { name: i.name })}
                     className="-ml-1 shrink-0"
                   />
                   <div className="min-w-0 flex-1 pt-2.5">
@@ -143,12 +146,12 @@ export function ShoppingList({ vendors }: { vendors: ShoppingVendor<ShoppingLine
                     {i.lastDate ? (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                         <span className="text-ink-muted">
-                          Lần trước {i.lastCostJpy != null ? <strong className="text-ink tabular-nums">{formatJPY(i.lastCostJpy)}</strong> : null}{" "}
-                          · {formatDate(i.lastDate)} · đã mua {i.timesBought} lần
+                          {t("purchases.shopping.last")} {i.lastCostJpy != null ? <strong className="text-ink tabular-nums">{formatJPY(i.lastCostJpy)}</strong> : null}{" "}
+                          {t("purchases.shopping.lastMeta", { date: formatDate(i.lastDate), n: i.timesBought })}
                         </span>
                         {i.cheaperAt ? (
                           <Badge variant="yamabuki">
-                            Rẻ hơn ở {i.cheaperAt.vendorName}: {formatJPY(i.cheaperAt.costJpy)}
+                            {t("purchases.shopping.cheaper", { vendor: i.cheaperAt.vendorName, price: formatJPY(i.cheaperAt.costJpy) })}
                           </Badge>
                         ) : null}
                       </div>

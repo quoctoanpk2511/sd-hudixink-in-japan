@@ -4,8 +4,9 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Package } from "lucide-react";
+import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
-import { ITEM_STATUS_LABEL, ITEM_STATUS_TONE, isItemStatus } from "@/lib/order-status";
+import { ITEM_STATUS_TONE, isItemStatus } from "@/lib/order-status";
 import { formatKg, isBatchLocked } from "../_lib/meta";
 import type { BatchRow } from "../_lib/queries";
 import { AssignItemsForm, type AssignRow } from "./assign-items-form";
@@ -37,7 +38,7 @@ export async function ItemsTab({
   batch: BatchRow;
   permissions: { canWrite: boolean; canJp: boolean; canVn: boolean };
 }) {
-  const supabase = await createClient();
+  const [supabase, t] = await Promise.all([createClient(), getT()]);
   const locked = isBatchLocked(batch.status);
   const editable = permissions.canWrite && !locked;
 
@@ -76,33 +77,33 @@ export async function ItemsTab({
   const columns: DataColumn<Item>[] = [
     {
       key: "product",
-      header: "Sản phẩm",
+      header: t("term.material"),
       primary: true,
       cell: (i) => (
         <span className="block min-w-0">
           <span className="block">{productLabel(i)}</span>
           {i.product_name && i.requested_text !== i.product_name ? (
-            <span className="block text-xs text-ink-muted">Khách đặt: {i.requested_text}</span>
+            <span className="block text-xs text-ink-muted">{t("batches.items.requestedBy", { text: i.requested_text })}</span>
           ) : null}
         </span>
       ),
     },
-    { key: "so", header: "Đơn", cell: (i) => `${i.so_number} · dòng ${i.line_no}` },
-    { key: "customer", header: "Khách", cell: (i) => i.customer_name ?? "—" },
-    { key: "qty", header: "SL", align: "right", cell: (i) => i.qty },
+    { key: "so", header: t("batches.items.colOrder"), cell: (i) => t("batches.items.orderLine", { so: i.so_number, n: i.line_no }) },
+    { key: "customer", header: t("term.customer"), cell: (i) => i.customer_name ?? "—" },
+    { key: "qty", header: t("batches.items.colQty"), align: "right", cell: (i) => i.qty },
     {
       key: "weight",
-      header: "Cân",
+      header: t("batches.items.colWeight"),
       align: "right",
       hideOnMobile: true,
       cell: (i) => (i.weight_g != null ? formatKg((i.weight_g * i.qty) / 1000) : <span className="text-ink-muted">—</span>),
     },
     {
       key: "status",
-      header: "Trạng thái",
+      header: t("batches.list.colStatus"),
       cell: (i) =>
         isItemStatus(i.status) ? (
-          <StatusBadge tone={ITEM_STATUS_TONE[i.status]} label={ITEM_STATUS_LABEL[i.status]} />
+          <StatusBadge tone={ITEM_STATUS_TONE[i.status]} label={t(`itemStatus.${i.status}`)} />
         ) : (
           i.status
         ),
@@ -116,9 +117,9 @@ export async function ItemsTab({
       {editable ? (
         <div className="flex justify-end">
           <DialogButton
-            label="Thêm dòng vào đợt"
-            title="Thêm dòng đã mua"
-            description="Chọn các dòng ở trạng thái Đã mua và chưa thuộc đợt nào."
+            label={t("batches.items.add")}
+            title={t("batches.items.addTitle")}
+            description={t("batches.items.addDesc")}
             variant="primary"
             icon={<Plus aria-hidden="true" />}
           >
@@ -138,14 +139,14 @@ export async function ItemsTab({
         columns={columns}
         rows={items}
         rowKey={(i) => i.id}
-        caption={`Hàng trong đợt ${batch.code}`}
+        caption={t("batches.items.caption", { code: batch.code })}
         selectable={canBulk ? { name: "ids", formId: ITEMS_FORM_ID } : undefined}
         empty={
           <Card>
             <EmptyState
               icon={Package}
-              title="Đợt chưa có dòng hàng"
-              description={editable ? "Dùng nút “Thêm dòng vào đợt” để gom các dòng đã mua." : undefined}
+              title={t("batches.items.emptyTitle")}
+              description={editable ? t("batches.items.emptyBody") : undefined}
             />
           </Card>
         }

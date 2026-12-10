@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { MESSAGES } from "@/i18n/messages";
+import { createTranslator } from "@/i18n/translate";
 import {
   AUTO_MATCH_SCORE,
   MAX_PASTE_LINES,
@@ -115,10 +117,12 @@ describe("pickAutoMatch", () => {
 });
 
 describe("pasteSummary", () => {
+  const t = createTranslator(MESSAGES.vi);
   it("tất cả khớp", () => {
-    expect(pasteSummary(3, 3, false)).toBe("Đã tách 3 dòng: tất cả đã khớp sản phẩm.");
+    expect(pasteSummary(t, 3, 3, false)).toBe("Đã tách 3 mục: tất cả đã khớp sản phẩm.");
   });
   it("một phần khớp, bị cắt bớt", () => {
-    expect(pasteSummary(5, 2, true)).toBe(`Đã tách 5 dòng: 2 tự khớp, 3 cần chọn sản phẩm. Chỉ lấy ${MAX_PASTE_LINES} dòng đầu.`);
+    expect(pasteSummary(t, 5, 2, true)).toBe(`Đã tách 5 mục: 2 tự khớp, 3 cần chọn sản phẩm. Chỉ lấy ${MAX_PASTE_LINES} mục đầu.`);
+    expect(pasteSummary(createTranslator(MESSAGES.en), 3, 3, false)).toBe("Split into 3 items: all matched to products.");
   });
 });

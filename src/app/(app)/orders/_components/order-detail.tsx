@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowRightLeft, FileText, History } from "lucide-react";
+import { getT } from "@/i18n/server";
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import { can, type CurrentUser } from "@/lib/auth";
 import { formatDate, formatPercent, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -11,11 +14,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { BulkActionBar } from "@/components/data/bulk-action-bar";
 import { DataList, type DataColumn } from "@/components/data/data-list";
-import { ITEM_STATUS_LABEL, isGoneStatus, isStockItem } from "@/lib/order-status";
+import { isGoneStatus, isStockItem } from "@/lib/order-status";
 import { describeHistory, formatDateTime, type HistoryRow } from "../_lib/history";
 import {
-  CHANNEL_LABEL,
+  ORDER_CHANNEL_CODES,
   depositRemaining,
+  displayReviewReason,
   formatQty,
   groupByStatus,
   isAwaitingDeposit,
@@ -56,12 +60,14 @@ async function loadTransferLinks(
   supabase: Awaited<ReturnType<typeof createClient>>,
   orderId: string,
   items: { id: string; status: string }[],
+  t: Translator<Messages>,
 ): Promise<{ from: Map<string, TransferLink>; to: Map<string, TransferLink> }> {
   const from = new Map<string, TransferLink>();
   const to = new Map<string, TransferLink>();
   const transferredIds = items.filter((i) => i.status === "TRANSFERRED").map((i) => i.id);
   type Linked = { id: string; line_no: number; sales_order_id: string; transferred_from_item_id: string | null; sales_orders: { so_number: string } | null };
-  const label = (l: Linked) => `${l.sales_orders?.so_number ?? "đơn khác"} · dòng ${l.line_no}`;
+  const label = (l: Linked) =>
+    t("orders.detail.itemRef", { so: l.sales_orders?.so_number ?? t("orders.detail.otherOrder"), n: l.line_no });
   const cols = "id, line_no, sales_order_id, transferred_from_item_id, sales_orders(so_number)";
 
   const [incomingRes, outgoingRes] = await Promise.all([
@@ -91,6 +97,7 @@ async function loadTransferLinks(
 }
 
 export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderId: string }) {
+  const t = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) notFound();
   const supabase = await createClient();
 
@@ -109,7 +116,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
 
   const canBatch = can(user, "batch.write");
   const [links, customerRes, addressRes, ownerRes, historyRes, batches] = await Promise.all([
-    loadTransferLinks(supabase, orderId, items),
+    loadTransferLinks(supabase, orderId, items, t),
     supabase.from("customers").select("id, code, name, phone").eq("id", order.customer_id).maybeSingle(),
     supabase
       .from("customer_addresses")
@@ -154,7 +161,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   const userNames = new Map((usersRes.data ?? []).map((u) => [u.id, u.full_name]));
   const batchCodes = new Map((batchRes.data ?? []).map((b) => [b.id, b.code]));
   const lineById = new Map(items.map((i) => [i.id, i]));
-  const entries = history.map((h) => describeHistory(h, { batchCodes }, userNames));
+  const entries = history.map((h) => describeHistory(h, { batchCodes }, userNames, t));
 
   const isOpen = order.status === "OPEN";
   const showCost = can(user, "finance.view_cost");
@@ -171,7 +178,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
     { key: "no", header: "#", className: "w-10", hideOnMobile: true, cell: (r) => <span className="text-ink-muted tabular-nums">{r.line_no}</span> },
     {
       key: "text",
-      header: "Lời khách / sản phẩm",
+      header: t("orders.customerText"),
       primary: true,
       cell: (r) => (
         <div className="min-w-0">
@@ -186,12 +193,12 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
               {r.variant_sku ? ` · ${r.variant_sku}` : ""}
             </p>
           ) : (
-            <p className="text-xs text-yamabuki-ink">Chưa khớp SKU</p>
+            <p className="text-xs text-yamabuki-ink">{t("orders.unmatchedSku")}</p>
           )}
-          {r.note ? <p className="mt-0.5 text-xs text-ink-muted">Ghi chú: {r.note}</p> : null}
+          {r.note ? <p className="mt-0.5 text-xs text-ink-muted">{t("orders.noteLine", { note: r.note })}</p> : null}
           {links.from.get(r.id) ? (
             <p className="mt-0.5 text-xs text-ink-muted">
-              Hàng tồn chuyển từ{" "}
+              {t("orders.detail.stockFrom")}{" "}
               <Link href={`/orders/${links.from.get(r.id)!.orderId}`} className="text-primary underline-offset-4 hover:underline">
                 {links.from.get(r.id)!.label}
               </Link>
@@ -199,7 +206,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
           ) : null}
           {links.to.get(r.id) ? (
             <p className="mt-0.5 text-xs text-ink-muted">
-              Đã chuyển sang{" "}
+              {t("orders.detail.movedTo")}{" "}
               <Link href={`/orders/${links.to.get(r.id)!.orderId}`} className="text-primary underline-offset-4 hover:underline">
                 {links.to.get(r.id)!.label}
               </Link>
@@ -211,23 +218,26 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
               className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-primary underline-offset-4 hover:underline lg:min-h-0"
             >
               <ArrowRightLeft aria-hidden="true" className="size-3.5" />
-              Hàng tồn: chuyển cho khách khác
+              {t("orders.detail.stockTransfer")}
             </Link>
           ) : null}
           {r.needs_review ? (
             <p className="mt-1 inline-flex items-start gap-1.5 text-xs text-yamabuki-ink">
               <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-              <span>Cần xác nhận{r.review_reason ? `: ${r.review_reason}` : ""}</span>
+              <span>
+                {t("term.incomplete")}
+                {r.review_reason ? `: ${displayReviewReason(r.review_reason, t)}` : ""}
+              </span>
             </p>
           ) : null}
         </div>
       ),
     },
-    { key: "qty", header: "SL", align: "right", cell: (r) => formatQty(r.qty) },
-    { key: "status", header: "Trạng thái hàng", cell: (r) => <ItemStatusBadge status={r.status} /> },
+    { key: "qty", header: t("orders.qtyShort"), align: "right", cell: (r) => formatQty(r.qty) },
+    { key: "status", header: t("orders.items.col.status"), cell: (r) => <ItemStatusBadge status={r.status} /> },
     {
       key: "price",
-      header: "Giá bán",
+      header: t("orders.detail.col.price"),
       align: "right",
       cell: (r) => (
         <div className="flex flex-col items-end gap-0.5">
@@ -244,18 +254,18 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
       ? [
           {
             key: "cost",
-            header: "Giá vốn/đv",
+            header: t("orders.detail.col.cost"),
             align: "right" as const,
             cell: (r: Detail) => (r.unit_cost_vnd != null ? formatVND(r.unit_cost_vnd) : <span className="text-ink-muted">—</span>),
           },
         ]
       : []),
-    { key: "batch", header: "Đợt", cell: (r) => r.batch_code ?? <span className="text-ink-muted">—</span> },
+    { key: "batch", header: t("orders.items.col.batch"), cell: (r) => r.batch_code ?? <span className="text-ink-muted">—</span> },
     ...(canEditOrder
       ? [
           {
             key: "edit",
-            header: "Sửa",
+            header: t("orders.detail.col.edit"),
             align: "right" as const,
             className: "w-14",
             cell: (r: Detail) =>
@@ -283,6 +293,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   ];
 
   const statusSummary = groupByStatus(items);
+  const channelLabel = (c: string) => ((ORDER_CHANNEL_CODES as readonly string[]).includes(c) ? t(`enums.channel.${c as (typeof ORDER_CHANNEL_CODES)[number]}`) : c);
 
   return (
     <div className="space-y-6">
@@ -293,15 +304,15 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
               <h2 className="font-serif text-xl font-semibold text-ink">{order.so_number}</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <OrderStatusBadge status={order.status} />
-                {awaiting ? <StatusBadge tone="shu" label="Chờ cọc" /> : null}
-                {reviewCount > 0 ? <StatusBadge tone="yamabuki" label={`${reviewCount} dòng cần xác nhận`} /> : null}
+                {awaiting ? <StatusBadge tone="shu" label={t("orders.detail.awaitingDeposit")} /> : null}
+                {reviewCount > 0 ? <StatusBadge tone="yamabuki" label={t("orders.detail.incompleteCount", { n: reviewCount })} /> : null}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {quoteWaiting > 0 && canQuote ? (
                 <Link href={`/quotes?order=${order.id}`} className={buttonVariants({ variant: "secondary" })}>
                   <FileText aria-hidden="true" />
-                  Báo giá ({quoteWaiting} dòng chờ)
+                  {t("orders.detail.quoteButton", { n: quoteWaiting })}
                 </Link>
               ) : null}
               {canEditOrder ? (
@@ -321,38 +332,40 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
         </CardHeader>
         <CardContent>
           <dl className="grid gap-x-6 gap-y-4 border-t border-line pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Fact label="Khách hàng">
+            <Fact label={t("term.customer")}>
               {customer?.name ?? summary?.customer_name ?? "—"}
               {customer?.code ? <span className="block text-xs font-normal text-ink-muted">{[customer.code, customer.phone].filter(Boolean).join(" · ")}</span> : null}
             </Fact>
-            <Fact label="Địa chỉ nhận hàng">
+            <Fact label={t("orders.detail.shipTo")}>
               {address ? (
                 <>
                   {address.address}
                   {address.recipient ? <span className="block text-xs font-normal text-ink-muted">{address.recipient}</span> : null}
                 </>
               ) : (
-                <span className="font-normal text-ink-muted">Chưa chọn</span>
+                <span className="font-normal text-ink-muted">{t("orders.detail.notSelected")}</span>
               )}
             </Fact>
-            <Fact label="Ngày đặt · Kênh">
-              {formatDate(order.order_date)} · {CHANNEL_LABEL[order.channel] ?? order.channel}
+            <Fact label={t("orders.detail.dateChannel")}>
+              {formatDate(order.order_date)} · {channelLabel(order.channel)}
             </Fact>
-            <Fact label="Người phụ trách">{ownerRes.data?.full_name ?? "—"}</Fact>
-            <Fact label="% cọc">{formatPercent(order.deposit_pct / 100, 0)}</Fact>
-            <Fact label="Cọc yêu cầu">{formatVND(summary?.deposit_required_vnd)}</Fact>
-            <Fact label="Cọc đã nhận">
+            <Fact label={t("orders.detail.owner")}>{ownerRes.data?.full_name ?? "—"}</Fact>
+            <Fact label={t("orders.detail.depositPct")}>{formatPercent(order.deposit_pct / 100, 0)}</Fact>
+            <Fact label={t("orders.detail.depositRequired")}>{formatVND(summary?.deposit_required_vnd)}</Fact>
+            <Fact label={t("orders.detail.depositReceived")}>
               {formatVND(summary?.deposit_received_vnd ?? 0)}
               {awaiting ? (
                 <span className="block text-xs font-normal text-shu-ink">
-                  Còn thiếu {formatVND(depositRemaining(summary?.deposit_required_vnd, summary?.deposit_received_vnd))}
+                  {t("orders.detail.depositMissing", {
+                    amount: formatVND(depositRemaining(summary?.deposit_required_vnd, summary?.deposit_received_vnd)),
+                  })}
                 </span>
               ) : null}
             </Fact>
-            <Fact label="Tổng giá đã báo">{formatVND(summary?.quoted_total_vnd)}</Fact>
+            <Fact label={t("orders.detail.quotedTotal")}>{formatVND(summary?.quoted_total_vnd)}</Fact>
             {order.note ? (
               <div className="sm:col-span-2 lg:col-span-4">
-                <Fact label="Ghi chú">{order.note}</Fact>
+                <Fact label={t("common.note")}>{order.note}</Fact>
               </div>
             ) : null}
           </dl>
@@ -363,13 +376,13 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 id="items-title" className="font-serif text-lg font-semibold">
-              Dòng hàng <span className="text-ink-muted tabular-nums">({items.length})</span>
+              {t("orders.detail.itemsTitle")} <span className="text-ink-muted tabular-nums">({items.length})</span>
             </h2>
             {statusSummary.length > 0 ? (
               <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
                 {statusSummary.map((s) => (
                   <span key={s.status}>
-                    {ITEM_STATUS_LABEL[s.status]}: <span className="font-medium text-ink tabular-nums">{s.count}</span>
+                    {t(`itemStatus.${s.status}`)}: <span className="font-medium text-ink tabular-nums">{s.count}</span>
                   </span>
                 ))}
               </p>
@@ -381,11 +394,11 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
           columns={columns}
           rows={items}
           rowKey={(r) => r.id}
-          caption={`Dòng hàng của đơn ${order.so_number}`}
+          caption={t("orders.detail.caption", { so: order.so_number })}
           selectable={canBulk ? { name: BULK_NAME, formId: FORM_ID, isSelectable: (r) => r.status !== "TRANSFERRED" } : undefined}
           empty={
             <Card>
-              <EmptyState title="Đơn chưa có dòng hàng" icon={FileText} description="Dùng nút “Thêm dòng” để bổ sung." />
+              <EmptyState title={t("orders.detail.emptyTitle")} icon={FileText} description={t("orders.detail.emptyBody")} />
             </Card>
           }
         />
@@ -407,12 +420,12 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
           <CardHeader>
             <CardTitle id="history-title" className="flex items-center gap-2">
               <History aria-hidden="true" className="size-4 text-ink-muted" />
-              Lịch sử dòng hàng
+              {t("orders.history.title")}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {entries.length === 0 ? (
-              <p className="text-sm text-ink-muted">Chưa có thay đổi nào được ghi lại.</p>
+              <p className="text-sm text-ink-muted">{t("orders.history.empty")}</p>
             ) : (
               <ol className="relative space-y-4 border-l border-line-strong pl-5">
                 {entries.map((e) => {
@@ -424,15 +437,15 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
                         <span className="font-medium text-ink">{e.title}</span>
                         <span className="text-ink-muted">
                           {" "}
-                          · dòng {line?.line_no ?? "?"}
+                          · {t("orders.history.itemRef", { n: line?.line_no ?? "?" })}
                           {line ? ` (${line.requested_text})` : ""}
                         </span>
                       </p>
                       <p className="text-sm text-ink">
                         {e.from ?? "—"} <span aria-hidden="true">→</span>
-                        <span className="sr-only"> chuyển thành </span> <span className="font-medium">{e.to ?? "—"}</span>
+                        <span className="sr-only">{t("orders.history.becomes")}</span> <span className="font-medium">{e.to ?? "—"}</span>
                       </p>
-                      {e.note ? <p className="text-sm text-ink-muted">Lý do / ghi chú: {e.note}</p> : null}
+                      {e.note ? <p className="text-sm text-ink-muted">{t("orders.history.reasonNote", { note: e.note })}</p> : null}
                       <p className="text-xs text-ink-muted">
                         {formatDateTime(e.at)}
                         {e.by ? ` · ${e.by}` : ""}
@@ -443,7 +456,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
               </ol>
             )}
             {entries.length >= HISTORY_LIMIT ? (
-              <p className="mt-3 text-xs text-ink-muted">Chỉ hiển thị {HISTORY_LIMIT} thay đổi gần nhất.</p>
+              <p className="mt-3 text-xs text-ink-muted">{t("orders.history.limit", { n: HISTORY_LIMIT })}</p>
             ) : null}
           </CardContent>
         </Card>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/components/layout/session";
@@ -10,7 +11,10 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaymentForm } from "../_components/payment-form";
 
-export const metadata: Metadata = { title: "Ghi nhận thanh toán" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("payments.new.title") };
+}
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -34,7 +38,7 @@ function FormSkeleton() {
 }
 
 async function Body({ searchParams }: { searchParams: SearchParams }) {
-  const [user, sp] = await Promise.all([getSessionUser(), searchParams]);
+  const [user, sp, t] = await Promise.all([getSessionUser(), searchParams, getT()]);
   if (!can(user, "payment.write")) return <AccessDenied />;
   const first = (k: string) => {
     const v = sp[k];
@@ -52,7 +56,7 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
       .limit(1000),
   ]);
   if (customersRes.error || ordersRes.error) {
-    return <Alert variant="error">Không tải được dữ liệu khách hàng / đơn hàng. Vui lòng thử lại.</Alert>;
+    return <Alert variant="error">{t("payments.error.loadFormData")}</Alert>;
   }
 
   const customers = (customersRes.data ?? []).map((c) => ({ id: c.customer_id, code: c.code, name: c.name }));
@@ -86,13 +90,14 @@ async function Body({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-export default function Page({ searchParams }: { searchParams: SearchParams }) {
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  const t = await getT();
   return (
     <>
       <PageHeader
-        title="Ghi nhận thanh toán"
+        title={t("payments.new.title")}
         titleJa="入金"
-        description="Nhập khoản tiền nhận từ khách và phân bổ vào đơn hàng đang mở."
+        description={t("payments.new.description")}
       />
       <Suspense fallback={<FormSkeleton />}>
         <Body searchParams={searchParams} />

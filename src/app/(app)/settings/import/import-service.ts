@@ -1,4 +1,9 @@
 import "server-only";
+import { getLocale, getT } from "@/i18n/server";
+import { translateError } from "@/i18n/error-catalog";
+import type { Locale } from "@/i18n/config";
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import { parseImportWorkbook } from "@/lib/excel/parse-import";
 import { parseLegacyBatchReport } from "@/lib/excel/parse-legacy-report";
 import { createClient } from "@/lib/supabase/server";
@@ -23,6 +28,14 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 export type ImportCaps = { product: boolean; order: boolean };
 
 const MAX_ROWS = 2000;
+
+/** Ngôn ngữ + hàm dịch của request, dùng để dịch câu thông báo và lỗi. */
+type Ctx = { t: Translator<Messages>; locale: Locale };
+
+async function makeCtx(): Promise<Ctx> {
+  const [t, locale] = await Promise.all([getT(), getLocale()]);
+  return { t, locale };
+}
 
 type RawVariant = {
   id: string;
@@ -95,6 +108,7 @@ async function resolveNames(
 /* --------------------------------- Xem trước -------------------------------- */
 
 export async function buildPreview(buf: ArrayBuffer, mode: ImportMode, caps: ImportCaps): Promise<ImportPreview> {
+  const { t } = await makeCtx();
   const supabase = await createClient();
   const { customers, variants } = await loadCatalog(supabase);
   const base: ImportPreview = {
@@ -113,11 +127,11 @@ export async function buildPreview(buf: ArrayBuffer, mode: ImportMode, caps: Imp
   };
 
   if (mode === "legacy") {
-    const parsed = await parseLegacyBatchReport(buf);
+    const parsed = await parseLegacyBatchReport(buf, t);
     base.batchLabel = parsed.batchLabel || null;
     base.errors = parsed.errors.map((message) => ({ sheet: "", row: 0, message }));
     if (parsed.lines.length > MAX_ROWS) {
-      base.errors.push({ sheet: "", row: 0, message: `File có quá ${MAX_ROWS} dòng, hãy chia nhỏ.` });
+      base.errors.push({ sheet: "", row: 0, message: t("settings.import.service.tooManyRows", { max: MAX_ROWS }) });
       return base;
     }
     const plan = planLegacy(parsed.lines, customers);
@@ -130,23 +144,23 @@ export async function buildPreview(buf: ArrayBuffer, mode: ImportMode, caps: Imp
     base.orders = describeGroups(plan.groups, customers);
     base.orderLineCount = parsed.lines.length;
     if (!caps.product && base.legacyProducts.some((p) => !p.matchedName)) {
-      base.notes.push("Bạn không có quyền thêm sản phẩm: các dòng chưa khớp sẽ vào đơn ở trạng thái cần xác nhận.");
+      base.notes.push(t("settings.import.service.noProductPermLegacy"));
     }
-    base.notes.push("Chỉ nhập khách hàng, sản phẩm và dòng đơn. Không nhập giá vốn hay giá bán.");
+    base.notes.push(t("settings.import.service.legacyScope"));
     return base;
   }
 
-  const parsed = await parseImportWorkbook(buf);
+  const parsed = await parseImportWorkbook(buf, t);
   base.errors = parsed.errors;
   if (parsed.products.length > MAX_ROWS || parsed.orders.length > MAX_ROWS) {
-    base.errors.push({ sheet: "", row: 0, message: `Mỗi sheet tối đa ${MAX_ROWS} dòng, hãy chia nhỏ file.` });
+    base.errors.push({ sheet: "", row: 0, message: t("settings.import.service.tooManyRowsPerSheet", { max: MAX_ROWS }) });
     return base;
   }
   if (parsed.products.length > 0) {
     if (!caps.product) {
-      base.notes.push("Bạn không có quyền nhập sản phẩm (product.write): sheet San_pham sẽ bị bỏ qua.");
+      base.notes.push(t("settings.import.service.noProductPerm"));
     } else {
-      const planned = classifyProducts(parsed.products, variants);
+      const planned = classifyProducts(parsed.products, variants, t);
       base.products = planned.map((p) => ({
         row: p.row.row,
         name: p.row.nameVi,
@@ -161,7 +175,7 @@ export async function buildPreview(buf: ArrayBuffer, mode: ImportMode, caps: Imp
   }
   if (parsed.orders.length > 0) {
     if (!caps.order) {
-      base.notes.push("Bạn không đủ quyền nhập đơn (order.create và customer.write): sheet Don_hang sẽ bị bỏ qua.");
+      base.notes.push(t("settings.import.service.noOrderPerm"));
     } else {
       const groups = groupTemplateOrders(parsed.orders);
       base.orders = describeGroups(groups, customers);
@@ -199,8 +213,11 @@ function emptyOutcome(): ImportOutcome {
   };
 }
 
-const errMsg = (e: unknown) =>
-  e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Lỗi không xác định";
+/** Thông điệp lỗi của DB / RPC, dịch theo ngôn ngữ của request (câu lạ giữ nguyên). */
+const errMsg = (e: unknown, ctx: Ctx) =>
+  e && typeof e === "object" && "message" in e
+    ? translateError(String((e as { message: unknown }).message), ctx.locale)
+    : ctx.t("settings.import.service.unknownError");
 
 async function createCustomer(supabase: Supabase, name: string): Promise<ExistingCustomer> {
   // code = '' được trigger thay bằng số chứng từ.
@@ -211,6 +228,7 @@ async function createCustomer(supabase: Supabase, name: string): Promise<Existin
 
 async function createOrders(
   supabase: Supabase,
+  ctx: Ctx,
   groups: readonly OrderGroup[],
   customers: ExistingCustomer[],
   variantFor: (text: string | null) => string | null,
@@ -245,28 +263,34 @@ async function createOrders(
           .update({ needs_review: true, review_reason: r.reason })
           .eq("sales_order_id", orderId as string)
           .eq("line_no", r.lineNo);
-        if (upErr) out.notes.push(`Đơn của "${g.customerText}": không đánh dấu được dòng ${r.lineNo} cần xác nhận (${errMsg(upErr)}).`);
+        if (upErr) out.notes.push(
+            ctx.t("settings.import.service.reviewMarkFailed", { customer: g.customerText, n: r.lineNo, error: errMsg(upErr, ctx) }),
+          );
       }
     } catch (e) {
       out.skipped += g.lines.length;
-      out.errors.push(`Đơn của "${g.customerText}" (${g.lines.length} dòng): ${errMsg(e)}`);
+      out.errors.push(
+        ctx.t("settings.import.service.orderFailed", { customer: g.customerText, n: g.lines.length, error: errMsg(e, ctx) }),
+      );
     }
   }
 }
 
 export async function runImport(buf: ArrayBuffer, mode: ImportMode, caps: ImportCaps): Promise<ImportOutcome> {
+  const ctx = await makeCtx();
+  const { t } = ctx;
   const supabase = await createClient();
   const out = emptyOutcome();
   const catalog = await loadCatalog(supabase);
 
   if (mode === "legacy") {
-    const parsed = await parseLegacyBatchReport(buf);
+    const parsed = await parseLegacyBatchReport(buf, t);
     if (parsed.errors.length) {
       out.errors.push(...parsed.errors);
       return out;
     }
     if (parsed.lines.length > MAX_ROWS) {
-      out.errors.push(`File có quá ${MAX_ROWS} dòng, hãy chia nhỏ.`);
+      out.errors.push(t("settings.import.service.tooManyRows", { max: MAX_ROWS }));
       return out;
     }
     const plan = planLegacy(parsed.lines, catalog.customers);
@@ -281,41 +305,43 @@ export async function runImport(buf: ArrayBuffer, mode: ImportMode, caps: Import
         out.productsCreated++;
         out.variantsCreated++;
       } catch (e) {
-        out.errors.push(`Sản phẩm "${name}": ${errMsg(e)}`);
+        out.errors.push(t("settings.import.service.productFailed", { name, error: errMsg(e, ctx) }));
       }
     }
     await createOrders(
       supabase,
+      ctx,
       plan.groups,
       catalog.customers,
-      (t) => (t ? (resolved.get(normKey(t))?.variantId ?? null) : null),
+      (text) => (text ? (resolved.get(normKey(text))?.variantId ?? null) : null),
       out,
       parsed.batchLabel ? `Nhập từ báo cáo ${parsed.batchLabel}` : "Nhập từ báo cáo đợt cũ",
     );
     return out;
   }
 
-  const parsed = await parseImportWorkbook(buf);
+  const parsed = await parseImportWorkbook(buf, t);
   if (parsed.products.length > MAX_ROWS || parsed.orders.length > MAX_ROWS) {
-    out.errors.push(`Mỗi sheet tối đa ${MAX_ROWS} dòng, hãy chia nhỏ file.`);
+    out.errors.push(t("settings.import.service.tooManyRowsPerSheet", { max: MAX_ROWS }));
     return out;
   }
-  if (parsed.errors.length) out.notes.push(`${parsed.errors.length} dòng lỗi trong file đã bị bỏ qua.`);
+  if (parsed.errors.length) out.notes.push(t("settings.import.service.rowsSkipped", { n: parsed.errors.length }));
   out.skipped += parsed.errors.length;
 
   if (caps.product && parsed.products.length) {
-    await importProducts(supabase, parsed.products, catalog.variants, out);
+    await importProducts(supabase, ctx, parsed.products, catalog.variants, out);
   }
   if (caps.order && parsed.orders.length) {
     const fresh = out.productsCreated + out.variantsCreated > 0 ? await loadCatalog(supabase) : catalog;
     const groups = groupTemplateOrders(parsed.orders);
-    const texts = [...new Set(groups.flatMap((g) => g.lines.map((l) => l.matchText).filter((t): t is string => !!t)))];
+    const texts = [...new Set(groups.flatMap((g) => g.lines.map((l) => l.matchText).filter((m): m is string => !!m)))];
     const resolved = await resolveNames(supabase, texts, fresh.variants);
     await createOrders(
       supabase,
+      ctx,
       groups,
       fresh.customers,
-      (t) => (t ? (resolved.get(normKey(t))?.variantId ?? null) : null),
+      (text) => (text ? (resolved.get(normKey(text))?.variantId ?? null) : null),
       out,
       "Nhập từ file Excel",
     );
@@ -403,11 +429,12 @@ async function createProductWithVariant(supabase: Supabase, p: NewProduct, brand
 
 async function importProducts(
   supabase: Supabase,
+  ctx: Ctx,
   rows: Parameters<typeof classifyProducts>[0],
   variants: readonly ExistingVariant[],
   out: ImportOutcome,
 ) {
-  const planned = classifyProducts(rows, variants);
+  const planned = classifyProducts(rows, variants, ctx.t);
   const productIds = new Map<string, string>();
   for (const v of variants) {
     const k = normKey(v.productName);
@@ -462,7 +489,7 @@ async function importProducts(
       }
     } catch (e) {
       out.skipped++;
-      out.errors.push(`Sản phẩm dòng ${r.row} ("${r.nameVi}"): ${errMsg(e)}`);
+      out.errors.push(ctx.t("settings.import.service.productRowFailed", { row: r.row, name: r.nameVi, error: errMsg(e, ctx) }));
     }
   }
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requirePermission } from "@/lib/auth";
+import { getT } from "@/i18n/server";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { createClient } from "@/lib/supabase/server";
 import { sanitizeSearch } from "../orders/_lib/order-logic";
@@ -57,6 +58,7 @@ export async function transferStockAction(fd: FormData): Promise<ActionResult<Tr
   const parsed = transferStockSchema.safeParse(transferFormToInput(fd));
   if (!parsed.success) return zodFail(parsed.error);
   const v = parsed.data;
+  const t = await getT();
   return runAction(async () => {
     for (const p of transferPermissions(v)) await requirePermission(p);
     const supabase = await createClient();
@@ -77,5 +79,5 @@ export async function transferStockAction(fd: FormData): Promise<ActionResult<Tr
     const soNumber = (line.sales_orders as unknown as { so_number: string } | null)?.so_number ?? "";
 
     return { orderId: line.sales_order_id, soNumber };
-  }, "Đã chuyển hàng sang khách mới");
+  }, t("stock.transfer.success"));
 }

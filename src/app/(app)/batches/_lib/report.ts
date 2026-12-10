@@ -1,5 +1,9 @@
 import type { BatchReportInput, BatchReportLine } from "@/lib/excel/export-batch-report";
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import { isGoneStatus } from "@/lib/order-status";
+
+type T = Translator<Messages>;
 
 /** Các cột của v_order_item_details dùng cho báo cáo đợt. */
 export type ReportItemRow = {
@@ -56,30 +60,30 @@ export function matchedProductName(row: Pick<ReportItemRow, "product_name" | "va
 }
 
 /**
- * Lý do dòng chưa đủ dữ liệu để tính lợi nhuận (tiếng Việt).
+ * Lý do dòng chưa đủ dữ liệu để tính lợi nhuận (theo ngôn ngữ của `t`).
  * Chi phí chỉ được báo thiếu khi người xem có quyền xem giá vốn (nếu không, RLS làm chúng NULL giả).
  */
-export function missingReasons(row: ReportItemRow, viewer: Pick<ReportViewer, "canViewCost">): string[] {
+export function missingReasons(row: ReportItemRow, viewer: Pick<ReportViewer, "canViewCost">, t: T): string[] {
   const out: string[] = [];
-  if (row.variant_id == null) out.push("Chưa khớp sản phẩm");
-  if (row.price_status === "REJECTED") out.push("Khách từ chối giá");
+  if (row.variant_id == null) out.push(t("batches.reason.noVariant"));
+  if (row.price_status === "REJECTED") out.push(t("batches.reason.rejected"));
   // Theo price_status, không theo unit_price_vnd: giá là NULL cả khi người xem thiếu finance.view_price.
-  else if (row.price_status === "NOT_PRICED") out.push("Chưa báo giá");
-  else if (row.price_status === "QUOTED") out.push("Chờ khách xác nhận giá");
-  else if (row.price_status !== "ACCEPTED") out.push("Giá chưa được khách chấp nhận");
+  else if (row.price_status === "NOT_PRICED") out.push(t("batches.reason.notPriced"));
+  else if (row.price_status === "QUOTED") out.push(t("batches.reason.quoted"));
+  else if (row.price_status !== "ACCEPTED") out.push(t("batches.reason.notAccepted"));
   if (viewer.canViewCost) {
-    if (row.unit_cost_jpy == null) out.push("Thiếu giá vốn");
-    if (row.unit_shipping_vnd == null) out.push("Thiếu cước thực tế");
-    if (row.unit_packing_vnd == null) out.push("Thiếu phí đóng gói");
+    if (row.unit_cost_jpy == null) out.push(t("batches.reason.noCost"));
+    if (row.unit_shipping_vnd == null) out.push(t("batches.reason.noFreight"));
+    if (row.unit_packing_vnd == null) out.push(t("batches.reason.noPacking"));
   }
   return out;
 }
 
-/** Cột ghi chú: dòng cần xác nhận (giữ chữ "XÁC NHẬN" để Excel tô nền), lý do thiếu, ghi chú gốc. */
-export function lineNote(row: ReportItemRow, viewer: Pick<ReportViewer, "canViewCost">): string | null {
+/** Cột ghi chú: dòng cần xác nhận (tiền tố "XÁC NHẬN" ở bản VI), lý do thiếu, ghi chú gốc. */
+export function lineNote(row: ReportItemRow, viewer: Pick<ReportViewer, "canViewCost">, t: T): string | null {
   const parts: string[] = [];
-  if (row.needs_review) parts.push(`XÁC NHẬN: ${row.review_reason?.trim() || "cần kiểm tra"}`);
-  if (!row.is_complete) parts.push(...missingReasons(row, viewer));
+  if (row.needs_review) parts.push(`${t("batches.reason.reviewPrefix")}: ${row.review_reason?.trim() || t("batches.reason.reviewFallback")}`);
+  if (!row.is_complete) parts.push(...missingReasons(row, viewer, t));
   if (row.note?.trim()) parts.push(row.note.trim());
   return parts.length ? parts.join("; ") : null;
 }
@@ -89,7 +93,7 @@ export function isReportLine(row: Pick<ReportItemRow, "status">): boolean {
   return !isGoneStatus(row.status);
 }
 
-export function toReportLine(row: ReportItemRow, viewer: ReportViewer): BatchReportLine {
+export function toReportLine(row: ReportItemRow, viewer: ReportViewer, t: T): BatchReportLine {
   const cost = viewer.canViewCost;
   // Hệ thống gộp "chi phí khác" (hải quan...) vào cột đóng gói/đv để tổng chi phí vẫn khớp.
   const packing = cost && row.unit_packing_vnd != null ? row.unit_packing_vnd + (row.unit_other_vnd ?? 0) : null;
@@ -106,7 +110,8 @@ export function toReportLine(row: ReportItemRow, viewer: ReportViewer): BatchRep
     totalCostVnd: cost ? row.total_cost_vnd : null,
     grossProfitVnd: viewer.canViewProfit ? row.gross_profit_vnd : null,
     margin: viewer.canViewProfit ? row.margin : null,
-    note: lineNote(row, viewer),
+    note: lineNote(row, viewer, t),
+    needsReview: row.needs_review,
   };
 }
 
@@ -116,9 +121,10 @@ export function toBatchReportInput(args: {
   items: ReportItemRow[];
   viewer: ReportViewer;
   generatedAt?: Date;
+  t: T;
 }): BatchReportInput {
-  const { batch, summary, items, viewer } = args;
-  const lines = items.filter(isReportLine).map((r) => toReportLine(r, viewer));
+  const { batch, summary, items, viewer, t } = args;
+  const lines = items.filter(isReportLine).map((r) => toReportLine(r, viewer, t));
   return {
     batch: {
       label: batch.name?.trim() || batch.code,

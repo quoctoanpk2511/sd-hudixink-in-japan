@@ -1,4 +1,6 @@
 import "server-only";
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 import type { createClient } from "@/lib/supabase/server";
 import { toBatchReportInput, type ReportItemRow, type ReportSummaryRow, type ReportViewer } from "./report";
 
@@ -50,11 +52,12 @@ export async function loadBatchReport(supabase: Supabase, batchId: string): Prom
   };
 }
 
-export function buildReportInput(report: LoadedBatchReport, viewer: ReportViewer) {
+export function buildReportInput(report: LoadedBatchReport, viewer: ReportViewer, t: Translator<Messages>) {
   return toBatchReportInput({
     batch: report.batch,
     summary: report.summary,
     items: report.items,
     viewer,
+    t,
   });
 }

@@ -1,11 +1,14 @@
 import { Card, CardContent } from "@/components/ui/card";
+import { LoadingText } from "@/components/layout/loading-text";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Khung chờ cho trang danh sách: thanh tìm + vài dòng. */
 export function ListSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <div role="status" aria-live="polite" className="space-y-5">
-      <span className="sr-only">Đang tải danh sách…</span>
+      <span className="sr-only">
+        <LoadingText k="list" />
+      </span>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Skeleton className="h-11 w-full sm:max-w-sm" />
         <Skeleton className="h-11 w-36" />
@@ -24,7 +27,9 @@ export function ListSkeleton({ rows = 6 }: { rows?: number }) {
 export function DetailSkeleton({ cards = 2 }: { cards?: number }) {
   return (
     <div role="status" aria-live="polite" className="space-y-6">
-      <span className="sr-only">Đang tải…</span>
+      <span className="sr-only">
+        <LoadingText k="detail" />
+      </span>
       <div>
         <Skeleton className="h-8 w-64" />
         <Skeleton className="mt-3 h-4 w-80 max-w-full" />

@@ -6,6 +6,7 @@ import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Select } from "@/components/ui/select";
+import { useT } from "@/i18n/client";
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { ActionResult } from "@/lib/action-result";
 import { updateDefaultsAction } from "../actions";
@@ -28,27 +29,28 @@ export function DefaultsForm({
   values: DefaultsValues;
   carriers: { id: string; name: string }[];
 }) {
+  const t = useT();
   const [state, action] = useActionState<ActionResult | null, FormData>(updateDefaultsAction, null);
   const err = (k: string) => (state && !state.ok ? state.fieldErrors?.[k] : undefined);
 
   return (
     <form action={action} className="space-y-6" noValidate>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="% lãi mặc định" hint="Dùng khi gợi ý giá; khách hoặc sản phẩm có % riêng sẽ ưu tiên." error={err("defaultMarkupPct")}>
+        <Field label={t("settings.defaults.markup")} hint={t("settings.defaults.markupHint")} error={err("defaultMarkupPct")}>
           <Input name="defaultMarkupPct" inputMode="decimal" defaultValue={String(values.defaultMarkupPct)} />
         </Field>
-        <Field label="Bước làm tròn giá" hint="Giá gợi ý làm tròn lên theo bước này." error={err("priceRoundingVnd")}>
+        <Field label={t("settings.defaults.rounding")} hint={t("settings.defaults.roundingHint")} error={err("priceRoundingVnd")}>
           <MoneyInput name="priceRoundingVnd" defaultValue={values.priceRoundingVnd} />
         </Field>
-        <Field label="Đóng gói ước tính mỗi sản phẩm" error={err("defaultPackingPerUnitVnd")}>
+        <Field label={t("settings.defaults.packing")} error={err("defaultPackingPerUnitVnd")}>
           <MoneyInput name="defaultPackingPerUnitVnd" defaultValue={values.defaultPackingPerUnitVnd} />
         </Field>
-        <Field label="% cọc mặc định" hint="Điền sẵn khi tạo đơn mới (0 – 100)." error={err("defaultDepositPct")}>
+        <Field label={t("settings.defaults.deposit")} hint={t("settings.defaults.depositHint")} error={err("defaultDepositPct")}>
           <Input name="defaultDepositPct" inputMode="decimal" defaultValue={String(values.defaultDepositPct)} />
         </Field>
-        <Field label="Đơn vị vận chuyển mặc định" hint="Dùng để ước tính cước khi mua hàng." error={err("defaultCarrierId")}>
+        <Field label={t("settings.defaults.carrier")} hint={t("settings.defaults.carrierHint")} error={err("defaultCarrierId")}>
           <Select name="defaultCarrierId" defaultValue={values.defaultCarrierId ?? ""}>
-            <option value="">Chưa chọn</option>
+            <option value="">{t("settings.value.notSelected")}</option>
             {carriers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -56,26 +58,26 @@ export function DefaultsForm({
             ))}
           </Select>
         </Field>
-        <Field label="Cách tính cân" error={err("defaultWeightBasis")}>
+        <Field label={t("settings.defaults.weightBasis")} error={err("defaultWeightBasis")}>
           <Select name="defaultWeightBasis" defaultValue={values.defaultWeightBasis}>
-            <option value="actual">Cân thực tế</option>
-            <option value="volumetric">Cân quy đổi thể tích</option>
-            <option value="max">Lớn hơn của hai loại</option>
+            <option value="actual">{t("settings.defaults.weightActual")}</option>
+            <option value="volumetric">{t("settings.defaults.weightVolumetric")}</option>
+            <option value="max">{t("settings.defaults.weightMax")}</option>
           </Select>
         </Field>
-        <Field label="Hệ số quy đổi thể tích" hint="Thường là 6000 (cm³ / kg)." error={err("defaultVolumetricDivisor")}>
+        <Field label={t("settings.defaults.divisor")} hint={t("settings.defaults.divisorHint")} error={err("defaultVolumetricDivisor")}>
           <Input name="defaultVolumetricDivisor" inputMode="numeric" defaultValue={String(values.defaultVolumetricDivisor)} />
         </Field>
-        <Field label="Cách phân bổ chi phí đợt" error={err("defaultAllocationMethod")}>
+        <Field label={t("settings.defaults.allocation")} error={err("defaultAllocationMethod")}>
           <Select name="defaultAllocationMethod" defaultValue={values.defaultAllocationMethod}>
-            <option value="by_weight">Theo cân nặng</option>
-            <option value="by_qty">Theo số lượng</option>
-            <option value="manual">Nhập tay</option>
+            <option value="by_weight">{t("settings.defaults.allocByWeight")}</option>
+            <option value="by_qty">{t("settings.defaults.allocByQty")}</option>
+            <option value="manual">{t("settings.defaults.allocManual")}</option>
           </Select>
         </Field>
       </div>
       <FormMessage result={state} />
-      <SubmitButton pendingLabel="Đang lưu…">Lưu cài đặt</SubmitButton>
+      <SubmitButton pendingLabel={t("common.saving")}>{t("settings.defaults.submit")}</SubmitButton>
     </form>
   );
 }

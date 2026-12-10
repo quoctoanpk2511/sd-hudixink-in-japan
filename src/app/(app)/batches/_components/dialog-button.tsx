@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { useT } from "@/i18n/client";
 
 /** Nút mở hộp thoại; nội dung (form render từ server) truyền qua children. */
 export function DialogButton({
@@ -12,7 +13,7 @@ export function DialogButton({
   icon,
   variant = "outline",
   size,
-  closeText = "Đóng",
+  closeText,
   children,
 }: {
   label: string;
@@ -24,6 +25,7 @@ export function DialogButton({
   closeText?: string;
   children: ReactNode;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -39,7 +41,7 @@ export function DialogButton({
         description={description}
         footer={
           <Button variant="outline" onClick={close}>
-            {closeText}
+            {closeText ?? t("common.close")}
           </Button>
         }
       >

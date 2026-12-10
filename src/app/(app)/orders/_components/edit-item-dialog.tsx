@@ -2,6 +2,7 @@
 
 import { Pencil } from "lucide-react";
 import { useState } from "react";
+import { useT } from "@/i18n/client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ export type EditableItem = {
 };
 
 function ItemFields({ item, result }: { item: EditableItem; result: Parameters<typeof fieldError>[0] }) {
+  const t = useT();
   const [query, setQuery] = useState(item.variantId ? "" : item.requestedText);
   const [picked, setPicked] = useState<VariantHit | null>(null);
   const [review, setReview] = useState(item.needsReview);
@@ -42,12 +44,12 @@ function ItemFields({ item, result }: { item: EditableItem; result: Parameters<t
       <input type="hidden" name="itemId" value={item.id} />
       <input type="hidden" name="variantId" value={picked?.variantId ?? ""} />
       <p className="rounded-md bg-surface px-3 py-2 text-sm">
-        <span className="text-ink-muted">Lời khách: </span>
+        <span className="text-ink-muted">{t("orders.dialog.customerText")}</span>
         <span className="font-medium">{item.requestedText}</span>
       </p>
 
       <div className="space-y-2">
-        <span className="text-sm font-medium text-ink">Sản phẩm (SKU)</span>
+        <span className="text-sm font-medium text-ink">{t("orders.dialog.sku")}</span>
         {picked ? (
           <PickedVariant
             title={variantTitle(picked)}
@@ -56,7 +58,7 @@ function ItemFields({ item, result }: { item: EditableItem; result: Parameters<t
           />
         ) : hasCurrent ? (
           <PickedVariant
-            title={item.variantTitle ?? "Đã khớp sản phẩm"}
+            title={item.variantTitle ?? t("orders.dialog.matchedProduct")}
             onClear={isWishlist ? () => setClearedVariant(true) : undefined}
           />
         ) : null}
@@ -64,8 +66,8 @@ function ItemFields({ item, result }: { item: EditableItem; result: Parameters<t
           <VariantSearch
             value={query}
             onValueChange={setQuery}
-            ariaLabel="Tìm sản phẩm để khớp"
-            placeholder="Gõ tên sản phẩm để khớp SKU"
+            ariaLabel={t("orders.dialog.matchAria")}
+            placeholder={t("orders.dialog.matchPlaceholder")}
             onPick={(h) => {
               setPicked(h);
               if (item.reviewReason === REVIEW_REASON_UNMATCHED) setReview(false);
@@ -77,17 +79,17 @@ function ItemFields({ item, result }: { item: EditableItem; result: Parameters<t
             {fieldError(result, "variantId")}
           </p>
         ) : null}
-        {hasCurrent ? <p className="text-xs text-ink-muted">Đổi sang sản phẩm khác: bỏ khớp rồi tìm lại (chỉ dòng Wishlist).</p> : null}
+        {hasCurrent ? <p className="text-xs text-ink-muted">{t("orders.dialog.changeHint")}</p> : null}
       </div>
 
       {isWishlist && effectiveVariant ? (
-        <Checkbox name="confirm" defaultChecked label="Chuyển sang “Đã chốt” sau khi lưu" />
+        <Checkbox name="confirm" defaultChecked label={t("orders.dialog.confirmAfterSave")} />
       ) : null}
 
       <Field
-        label="Số lượng"
+        label={t("orders.dialog.qty")}
         required
-        hint={qtyLocked ? "Dòng đã mua: không đổi được số lượng." : undefined}
+        hint={qtyLocked ? t("orders.dialog.qtyLocked") : undefined}
         error={fieldError(result, "qty")}
       >
         <Input
@@ -101,17 +103,17 @@ function ItemFields({ item, result }: { item: EditableItem; result: Parameters<t
           className="text-right tabular-nums"
         />
       </Field>
-      <Field label="Ghi chú" error={fieldError(result, "note")}>
+      <Field label={t("common.note")} error={fieldError(result, "note")}>
         <Textarea name="note" rows={2} defaultValue={item.note ?? ""} />
       </Field>
       <Checkbox
         name="needsReview"
         checked={review}
         onChange={(e) => setReview(e.target.checked)}
-        label="Cần xác nhận với khách"
+        label={t("orders.dialog.needsReview")}
       />
       {review ? (
-        <Field label="Lý do cần xác nhận" error={fieldError(result, "reviewReason")}>
+        <Field label={t("orders.dialog.reviewReason")} error={fieldError(result, "reviewReason")}>
           <Input name="reviewReason" defaultValue={item.reviewReason ?? ""} maxLength={300} />
         </Field>
       ) : null}
@@ -120,13 +122,14 @@ function ItemFields({ item, result }: { item: EditableItem; result: Parameters<t
 }
 
 export function EditItemDialog({ item }: { item: EditableItem }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`Sửa dòng ${item.lineNo}`}
+        aria-label={t("orders.dialog.editItemAria", { n: item.lineNo })}
         className="inline-flex size-11 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface hover:text-ink lg:size-9"
       >
         <Pencil aria-hidden="true" className="size-4" />
@@ -134,10 +137,10 @@ export function EditItemDialog({ item }: { item: EditableItem }) {
       <ActionDialog
         open={open}
         onClose={() => setOpen(false)}
-        title={`Sửa dòng ${item.lineNo}`}
+        title={t("orders.dialog.editItemTitle", { n: item.lineNo })}
         action={updateItemAction}
-        submitLabel="Lưu dòng"
-        pendingLabel="Đang lưu…"
+        submitLabel={t("orders.dialog.saveItem")}
+        pendingLabel={t("common.saving")}
       >
         {(result) => <ItemFields item={item} result={result} />}
       </ActionDialog>

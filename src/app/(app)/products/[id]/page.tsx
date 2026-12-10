@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getSessionUser } from "@/components/layout/session";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addAliasAction, deleteAliasAction, saveProductAction, saveVariantAction } from "../actions";
@@ -15,10 +16,13 @@ import { DetailSkeleton } from "../_components/skeletons";
 import { ProductForm } from "../_components/product-form";
 import { VariantCard, type VariantView } from "../_components/variant-card";
 import { isUuid } from "../_lib/form-data";
-import { RESTRICTION_LABEL } from "../_lib/labels";
+import { isRestriction } from "../_lib/labels";
 import { getNavItem } from "../_lib/nav-item";
 
-export const metadata: Metadata = { title: "Chi tiết sản phẩm" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("masterData.product.detail.title") };
+}
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -39,7 +43,7 @@ type VariantRow = {
 };
 
 async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, user] = await Promise.all([params, getSessionUser()]);
+  const [{ id }, user, t] = await Promise.all([params, getSessionUser(), getT()]);
   if (!can(user, "product.read")) return <AccessDenied />;
   if (!isUuid(id)) notFound();
 
@@ -97,20 +101,22 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
             <span className="tabular-nums">{product.sku}</span>
             {product.brands?.name ? <span>· {product.brands.name}</span> : null}
             {product.categories?.name ? <span>· {product.categories.name}</span> : null}
-            <Badge variant={product.is_active ? "matcha" : "neutral"}>{product.is_active ? "Đang bán" : "Ngừng bán"}</Badge>
+            <Badge variant={product.is_active ? "matcha" : "neutral"}>
+              {product.is_active ? t("masterData.product.onSale") : t("masterData.product.discontinued")}
+            </Badge>
           </span>
         }
         actions={
           <Link href="/products" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Danh sách
+            {t("masterData.shared.backToList")}
           </Link>
         }
       />
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>Thông tin sản phẩm</CardTitle>
+            <CardTitle>{t("masterData.product.detail.infoTitle")}</CardTitle>
           </CardHeader>
           <CardContent>
             {canWrite ? (
@@ -134,15 +140,19 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
               />
             ) : (
               <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                <Item label="Tên gốc" value={product.name_origin} lang="ja" />
-                <Item label="Đơn vị tính" value={product.uom} />
-                <Item label="% lãi riêng" value={product.markup_pct != null ? `${product.markup_pct}%` : null} />
+                <Item label={t("masterData.product.form.nameOrigin")} value={product.name_origin} lang="ja" />
+                <Item label={t("masterData.product.form.uom")} value={product.uom} />
+                <Item label={t("masterData.shared.ownMarkup")} value={product.markup_pct != null ? `${product.markup_pct}%` : null} />
                 <Item
-                  label="Hạn chế vận chuyển"
-                  value={product.shipping_restrictions.map((r) => RESTRICTION_LABEL[r] ?? r).join(", ") || null}
+                  label={t("masterData.product.form.restrictions")}
+                  value={
+                    product.shipping_restrictions
+                      .map((r) => (isRestriction(r) ? t(`masterData.product.restriction.${r}`) : r))
+                      .join(", ") || null
+                  }
                 />
-                <Item label="Link nguồn" value={product.source_url} />
-                <Item label="Ghi chú" value={product.note} />
+                <Item label={t("masterData.product.form.sourceUrl")} value={product.source_url} />
+                <Item label={t("common.note")} value={product.note} />
               </dl>
             )}
           </CardContent>
@@ -150,10 +160,8 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Biến thể & bí danh</CardTitle>
-            <CardDescription>
-              Mỗi biến thể (màu, dung tích, số viên…) là một mặt hàng có thể đặt mua; bí danh giúp khớp lời khách đặt.
-            </CardDescription>
+            <CardTitle>{t("masterData.product.detail.variantsTitle")}</CardTitle>
+            <CardDescription>{t("masterData.product.detail.variantsDescription")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {variants.map((v) => (
@@ -168,11 +176,11 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
                 deleteAliasAction={deleteAliasAction}
               />
             ))}
-            {variants.length === 0 ? <p className="text-sm text-ink-muted">Sản phẩm chưa có biến thể.</p> : null}
+            {variants.length === 0 ? <p className="text-sm text-ink-muted">{t("masterData.product.detail.noVariants")}</p> : null}
             {canWrite ? (
               <details className="rounded-lg border border-dashed border-line-strong">
                 <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium text-primary">
-                  Thêm biến thể mới
+                  {t("masterData.product.detail.addVariant")}
                 </summary>
                 <div className="p-4 pt-0">
                   <VariantCard

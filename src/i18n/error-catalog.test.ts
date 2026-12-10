@@ -33,16 +33,16 @@ describe("error-catalog phủ đủ", () => {
   });
 
   it("mọi thông báo zod tiếng Việt đều có bản dịch, mọi nhãn trường đều có thuật ngữ", () => {
-    const inScope = /[\\/]schemas[\\/].*\.ts$|_lib[\\/]schemas\.ts$|-input\.ts$|transfer\.ts$|receivables[\\/]actions\.ts$/;
+    const inScope = /[\\/]schemas[\\/].*\.ts$|_lib[\\/]schemas\.ts$|-input\.ts$|transfer\.ts$|[\\/]actions\.ts$/;
     const missing: string[] = [];
-    for (const f of files(path.join(root, "src"), (p) => inScope.test(p) && !p.endsWith(".test.ts"))) {
+    for (const f of files(path.join(root, "src"), (p) => inScope.test(p) && !p.includes("(auth)") && !p.endsWith(".test.ts"))) {
       const code = fs.readFileSync(f, "utf8");
-      for (const m of code.matchAll(/(?:error|message): (["`])(.+?)\1|bad\("\w+", "(.+?)"\)/g)) {
-        const msg = (m[2] ?? m[3]).replace(/\$\{[^}]+\}/g, "X1");
+      for (const m of code.matchAll(/z\S*\(\{ error: (["`])(.+?)\1|(?:error|message): (["`])(?=[^"`]*[À-ỹ])(.+?)\3|bad\("\w+", "(.+?)"\)/g)) {
+        const msg = (m[2] ?? m[4] ?? m[5]).replace(/\$\{[^}]+\}/g, "X1");
         if (!hasErrorTranslation(msg)) missing.push(msg);
       }
       for (const m of code.matchAll(
-        /\b(?:requiredText|money|optionalMoney|optionalPercent|optionalPositive|id|dateStr|isoDateTime|optionalDate)\("([^"]+)"/g,
+        /\b(?:requiredText|money|optionalMoney|optionalPercent|optionalPositive|id|idSchema|dateStr|isoDateTime|optionalDate)\("([^"]+)"/g,
       )) {
         if (!knownFieldTerm(m[1])) missing.push(`nhãn: ${m[1]}`);
       }

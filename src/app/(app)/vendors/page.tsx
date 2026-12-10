@@ -14,14 +14,18 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ListSkeleton } from "../products/_components/skeletons";
 import { firstParam, sanitizeSearch } from "../products/_lib/form-data";
 import { getNavItem } from "../products/_lib/nav-item";
-import { VENDOR_TYPE_LABEL } from "./_lib/labels";
+import { isVendorType } from "./_lib/labels";
 
-export const metadata: Metadata = { title: "Người bán" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("nav.vendors") };
+}
 
 const PAGE_SIZE = 20;
 
@@ -37,11 +41,16 @@ type Row = {
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default function Page({ searchParams }: { searchParams: SearchParams }) {
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  const t = await getT();
   const nav = getNavItem("/vendors");
   return (
     <>
-      <PageHeader title={nav.label} titleJa={nav.labelJa} description="Cửa hàng và trang web ở Nhật nơi mua hàng." />
+      <PageHeader
+        title={t(`nav.${nav.labelKey}`)}
+        titleJa={nav.labelJa}
+        description={t("masterData.vendor.list.description")}
+      />
       <Suspense fallback={<ListSkeleton />}>
         <VendorList searchParams={searchParams} />
       </Suspense>
@@ -50,7 +59,7 @@ export default function Page({ searchParams }: { searchParams: SearchParams }) {
 }
 
 async function VendorList({ searchParams }: { searchParams: SearchParams }) {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "vendor.write")) return <AccessDenied />;
 
   const sp = await searchParams;
@@ -75,7 +84,7 @@ async function VendorList({ searchParams }: { searchParams: SearchParams }) {
   const columns: DataColumn<Row>[] = [
     {
       key: "name",
-      header: "Người bán",
+      header: t("term.vendor"),
       primary: true,
       cell: (r) => (
         <Link href={`/vendors/${r.id}`} className="font-medium text-primary hover:underline focus-visible:underline">
@@ -83,11 +92,11 @@ async function VendorList({ searchParams }: { searchParams: SearchParams }) {
         </Link>
       ),
     },
-    { key: "code", header: "Mã", cell: (r) => <span className="tabular-nums text-ink-muted">{r.code}</span> },
-    { key: "type", header: "Loại", cell: (r) => VENDOR_TYPE_LABEL[r.type] ?? r.type },
+    { key: "code", header: t("masterData.shared.colCode"), cell: (r) => <span className="tabular-nums text-ink-muted">{r.code}</span> },
+    { key: "type", header: t("masterData.vendor.form.type"), cell: (r) => (isVendorType(r.type) ? t(`enums.vendorType.${r.type}`) : r.type) },
     {
       key: "url",
-      header: "Website",
+      header: t("masterData.vendor.list.colWebsite"),
       cell: (r) =>
         r.url ? (
           <a
@@ -95,9 +104,9 @@ async function VendorList({ searchParams }: { searchParams: SearchParams }) {
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center gap-1 text-primary hover:underline lg:min-h-0"
-            aria-label={`Mở website ${r.name} (tab mới)`}
+            aria-label={t("masterData.vendor.list.openSiteAria", { name: r.name })}
           >
-            Mở trang
+            {t("masterData.vendor.list.openSite")}
             <ExternalLink aria-hidden="true" className="size-3.5" />
           </a>
         ) : (
@@ -106,40 +115,44 @@ async function VendorList({ searchParams }: { searchParams: SearchParams }) {
     },
     {
       key: "tax",
-      header: "Tax-free",
-      cell: (r) => (r.tax_free ? <Badge variant="indigo">Có</Badge> : <span className="text-ink-muted">Không</span>),
+      header: t("masterData.vendor.list.colTaxFree"),
+      cell: (r) => (r.tax_free ? <Badge variant="indigo">{t("common.yes")}</Badge> : <span className="text-ink-muted">{t("common.no")}</span>),
     },
     {
       key: "status",
-      header: "Trạng thái",
-      cell: (r) => <Badge variant={r.is_active ? "matcha" : "neutral"}>{r.is_active ? "Đang dùng" : "Ngừng dùng"}</Badge>,
+      header: t("masterData.shared.colStatus"),
+      cell: (r) => (
+        <Badge variant={r.is_active ? "matcha" : "neutral"}>
+          {r.is_active ? t("masterData.shared.inUse") : t("masterData.shared.notInUse")}
+        </Badge>
+      ),
     },
   ];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchBox defaultValue={q} placeholder="Tìm theo tên, mã, website…" label="Tìm người bán" />
+        <SearchBox defaultValue={q} placeholder={t("masterData.vendor.list.searchPlaceholder")} label={t("masterData.vendor.list.searchLabel")} />
         <Link href="/vendors/new" className={buttonVariants({})}>
           <Plus aria-hidden="true" />
-          Thêm người bán
+          {t("masterData.vendor.list.add")}
         </Link>
       </div>
       <FilterChips
-        label="Lọc theo trạng thái"
+        label={t("masterData.shared.filterStatus")}
         basePath="/vendors"
         params={params}
         paramName="status"
         active={status}
-        allLabel="Mọi trạng thái"
+        allLabel={t("masterData.shared.allStatuses")}
         options={[
-          { value: "active", label: "Đang dùng" },
-          { value: "inactive", label: "Ngừng dùng" },
+          { value: "active", label: t("masterData.shared.inUse") },
+          { value: "inactive", label: t("masterData.shared.notInUse") },
         ]}
       />
       {error ? (
         <Card>
-          <EmptyState icon={Store} title="Không tải được danh sách" description="Vui lòng thử lại sau ít phút." />
+          <EmptyState icon={Store} title={t("masterData.shared.loadErrorTitle")} description={t("masterData.shared.loadErrorDescription")} />
         </Card>
       ) : (
         <>
@@ -147,13 +160,13 @@ async function VendorList({ searchParams }: { searchParams: SearchParams }) {
             columns={columns}
             rows={rows}
             rowKey={(r) => r.id}
-            caption="Danh sách người bán"
+            caption={t("masterData.vendor.list.caption")}
             empty={
               <Card>
                 <EmptyState
                   icon={Store}
-                  title={q || status ? "Không tìm thấy người bán phù hợp" : "Chưa có người bán nào"}
-                  description={q || status ? "Thử đổi từ khoá hoặc bỏ bộ lọc." : "Thêm cửa hàng hoặc trang web bạn hay mua hàng."}
+                  title={q || status ? t("masterData.vendor.list.emptyFilteredTitle") : t("masterData.vendor.list.emptyTitle")}
+                  description={q || status ? t("masterData.shared.emptyFilterHint") : t("masterData.vendor.list.emptyDescription")}
                 />
               </Card>
             }

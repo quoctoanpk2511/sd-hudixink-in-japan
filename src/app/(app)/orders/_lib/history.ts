@@ -1,5 +1,7 @@
 import { formatVND } from "@/lib/format";
-import { ITEM_STATUS_LABEL, PRICE_STATUS_LABEL, isItemStatus, type PriceStatusCode } from "@/lib/order-status";
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
+import { PRICE_STATUSES, isItemStatus } from "@/lib/order-status";
 
 export type HistoryRow = {
   id: number;
@@ -28,43 +30,43 @@ export type HistoryEntry = {
   note: string | null;
 };
 
-const FIELD_TITLE: Record<string, string> = {
-  status: "Trạng thái hàng",
-  price_status: "Trạng thái giá",
-  unit_price_vnd: "Giá bán/đv",
-  batch_id: "Đợt",
-};
+const FIELDS = ["status", "price_status", "unit_price_vnd", "batch_id"] as const;
 
-function statusLabel(v: string | null): string | null {
+function statusLabel(v: string | null, t: Translator<Messages>): string | null {
   if (v == null) return null;
-  return isItemStatus(v) ? ITEM_STATUS_LABEL[v] : v;
+  return isItemStatus(v) ? t(`itemStatus.${v}`) : v;
 }
 
-function priceStatusLabel(v: string | null): string | null {
+function priceStatusLabel(v: string | null, t: Translator<Messages>): string | null {
   if (v == null) return null;
-  return v in PRICE_STATUS_LABEL ? PRICE_STATUS_LABEL[v as PriceStatusCode] : v;
+  return (PRICE_STATUSES as readonly string[]).includes(v) ? t(`priceStatus.${v as (typeof PRICE_STATUSES)[number]}`) : v;
 }
 
-/** Chuyển một dòng order_item_history thành nội dung hiển thị tiếng Việt. */
-export function describeHistory(row: HistoryRow, ctx: HistoryContext, userNames: ReadonlyMap<string, string>): HistoryEntry {
+/** Chuyển một dòng order_item_history thành nội dung hiển thị theo ngôn ngữ của `t`. */
+export function describeHistory(
+  row: HistoryRow,
+  ctx: HistoryContext,
+  userNames: ReadonlyMap<string, string>,
+  t: Translator<Messages>,
+): HistoryEntry {
   let from = row.old_value;
   let to = row.new_value;
   switch (row.field) {
     case "status":
-      from = statusLabel(from);
-      to = statusLabel(to);
+      from = statusLabel(from, t);
+      to = statusLabel(to, t);
       break;
     case "price_status":
-      from = priceStatusLabel(from);
-      to = priceStatusLabel(to);
+      from = priceStatusLabel(from, t);
+      to = priceStatusLabel(to, t);
       break;
     case "unit_price_vnd":
       from = from == null ? null : formatVND(Number(from));
       to = to == null ? null : formatVND(Number(to));
       break;
     case "batch_id":
-      from = from == null ? null : (ctx.batchCodes.get(from) ?? "đợt khác");
-      to = to == null ? null : (ctx.batchCodes.get(to) ?? "đợt khác");
+      from = from == null ? null : (ctx.batchCodes.get(from) ?? t("orders.history.otherBatch"));
+      to = to == null ? null : (ctx.batchCodes.get(to) ?? t("orders.history.otherBatch"));
       break;
     default:
       break;
@@ -74,7 +76,7 @@ export function describeHistory(row: HistoryRow, ctx: HistoryContext, userNames:
     itemId: row.order_item_id,
     at: row.changed_at,
     by: row.changed_by ? (userNames.get(row.changed_by) ?? null) : null,
-    title: FIELD_TITLE[row.field] ?? row.field,
+    title: (FIELDS as readonly string[]).includes(row.field) ? t(`orders.history.field.${row.field as (typeof FIELDS)[number]}`) : row.field,
     from,
     to,
     note: row.note,

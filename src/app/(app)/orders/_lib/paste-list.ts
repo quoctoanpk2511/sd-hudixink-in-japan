@@ -6,6 +6,8 @@
  * ("x2", "2x", "×2", "sl 2", "2 hộp", "- 2", "(2)", "2 Curel...") ra khỏi lời khách.
  * Số đứng cuối không có dấu hiệu số lượng ("màu 99", "SPF 50", "Curel 150") được giữ nguyên.
  */
+import type { Messages } from "@/i18n/messages";
+import type { Translator } from "@/i18n/translate";
 
 export type PastedLine = {
   /** Lời khách sau khi bỏ ký hiệu đầu dòng và phần số lượng. */
@@ -130,13 +132,12 @@ export function pickAutoMatch(hits: readonly { variantId: string; score: number 
   return top.variantId;
 }
 
-/** Thông báo tóm tắt sau khi tách dòng. */
-export function pasteSummary(total: number, matched: number, truncated: boolean): string {
-  const parts = [`Đã tách ${total} dòng`];
-  if (total > 0) {
-    parts.push(matched === total ? "tất cả đã khớp sản phẩm" : `${matched} tự khớp, ${total - matched} cần chọn sản phẩm`);
-  }
-  let s = parts.join(": ") + ".";
-  if (truncated) s += ` Chỉ lấy ${MAX_PASTE_LINES} dòng đầu.`;
+/** Thông báo tóm tắt sau khi tách dòng (theo ngôn ngữ của `t`). */
+export function pasteSummary(t: Translator<Messages>, total: number, matched: number, truncated: boolean): string {
+  let s =
+    matched === total
+      ? t("orders.editor.pasteSummaryAll", { total })
+      : t("orders.editor.pasteSummaryPartial", { total, matched, rest: total - matched });
+  if (truncated) s += ` ${t("orders.editor.pasteTruncated", { max: MAX_PASTE_LINES })}`;
   return s;
 }

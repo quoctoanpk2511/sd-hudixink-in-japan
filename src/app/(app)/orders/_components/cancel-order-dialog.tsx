@@ -2,6 +2,7 @@
 
 import { Ban } from "lucide-react";
 import { useState } from "react";
+import { useT } from "@/i18n/client";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -11,30 +12,31 @@ import { ActionDialog } from "./action-dialog";
 import { fieldError } from "./use-server-form";
 
 export function CancelOrderDialog({ orderId, soNumber }: { orderId: string; soNumber: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant="outline" className="text-shu-ink" onClick={() => setOpen(true)}>
         <Ban aria-hidden="true" />
-        Huỷ đơn
+        {t("orders.dialog.cancelOrder")}
       </Button>
       <ActionDialog
         open={open}
         onClose={() => setOpen(false)}
-        title={`Huỷ đơn ${soNumber}`}
+        title={t("orders.dialog.cancelTitle", { so: soNumber })}
         action={cancelOrderAction}
-        submitLabel="Xác nhận huỷ đơn"
-        pendingLabel="Đang huỷ…"
+        submitLabel={t("orders.dialog.cancelSubmit")}
+        pendingLabel={t("orders.dialog.cancelling")}
         danger
       >
         {(result) => (
           <>
             <input type="hidden" name="orderId" value={orderId} />
             <Alert variant="warning">
-              Mọi dòng chưa gửi đi sẽ chuyển sang &quot;Đã huỷ&quot;. Chứng từ không bị xoá, vẫn xem lại được.
+              {t("orders.dialog.cancelWarning")}
             </Alert>
-            <Field label="Lý do huỷ" required error={fieldError(result, "note")}>
-              <Textarea name="note" rows={3} placeholder="Ví dụ: khách không lấy nữa" />
+            <Field label={t("orders.dialog.cancelReason")} required error={fieldError(result, "note")}>
+              <Textarea name="note" rows={3} placeholder={t("orders.dialog.cancelPlaceholder")} />
             </Field>
           </>
         )}

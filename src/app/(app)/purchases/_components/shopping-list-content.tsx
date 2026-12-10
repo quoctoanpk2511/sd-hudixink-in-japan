@@ -4,6 +4,7 @@ import { getSessionUser } from "@/components/layout/session";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { lineDisplayName } from "../../quotes/_lib/quote-logic";
@@ -12,7 +13,7 @@ import { ShoppingList, type ShoppingLine } from "./shopping-list";
 
 /** Danh sách đi mua: dòng Đã chốt, gom theo nơi từng mua (lịch sử phiếu mua). */
 export async function ShoppingListContent() {
-  const user = await getSessionUser();
+  const [user, t] = await Promise.all([getSessionUser(), getT()]);
   if (!can(user, "purchase.write")) return <AccessDenied />;
   const canCost = can(user, "finance.view_cost");
 
@@ -23,7 +24,7 @@ export async function ShoppingListContent() {
     .eq("status", "CONFIRMED")
     .order("so_number")
     .order("line_no");
-  if (itemsRes.error) return <Alert variant="error">Không tải được danh sách cần mua.</Alert>;
+  if (itemsRes.error) return <Alert variant="error">{t("purchases.new.errLoad")}</Alert>;
 
   const rows = itemsRes.data ?? [];
   if (rows.length === 0) {
@@ -31,8 +32,8 @@ export async function ShoppingListContent() {
       <Card>
         <EmptyState
           icon={ShoppingBag}
-          title="Không có món nào cần mua"
-          description="Dòng hàng ở trạng thái Đã chốt sẽ hiện ở đây, gom theo cửa hàng từng mua."
+          title={t("purchases.shopping.emptyTitle")}
+          description={t("purchases.shopping.emptyBody")}
         />
       </Card>
     );
@@ -47,13 +48,13 @@ export async function ShoppingListContent() {
       .from("v_variant_vendor_history")
       .select("variant_id, vendor_id, vendor_name, last_unit_cost_jpy, last_purchase_date, times_bought")
       .in("variant_id", variantIds);
-    if (error) return <Alert variant="error">Không tải được lịch sử mua.</Alert>;
+    if (error) return <Alert variant="error">{t("purchases.shopping.errHistory")}</Alert>;
     for (const r of data ?? []) {
       if (!r.variant_id || !r.vendor_id || !r.last_purchase_date) continue;
       history.push({
         variantId: r.variant_id,
         vendorId: r.vendor_id,
-        vendorName: r.vendor_name ?? "Người bán",
+        vendorName: r.vendor_name ?? t("term.vendor"),
         unitCostJpy: canCost ? r.last_unit_cost_jpy : null,
         purchaseDate: r.last_purchase_date,
         timesBought: r.times_bought ?? 1,
@@ -66,7 +67,7 @@ export async function ShoppingListContent() {
     return {
       id: r.id,
       soNumber: r.so_number,
-      customerName: r.customer_name ?? "Khách chưa rõ",
+      customerName: r.customer_name ?? t("purchases.new.unknownCustomer"),
       variantId: r.variant_id,
       groupKey: r.variant_id ?? `text:${name}`,
       name,

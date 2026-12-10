@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { Loader2, Lock } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
+import { moduleLabel, permissionLabel } from "../../labels";
 import { setRolePermissionAction } from "../actions";
 import type { ModuleGroup } from "../role-input";
 
@@ -19,6 +21,7 @@ export function PermissionMatrix({
   /** Danh sách "roleId|permissionCode" đang được cấp. */
   granted: string[];
 }) {
+  const t = useT();
   const [state, setState] = useState(() => new Set(granted));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,15 +58,15 @@ export function PermissionMatrix({
       <div
         className="w-full overflow-x-auto rounded-lg border border-line bg-card shadow-card"
         role="region"
-        aria-label="Ma trận vai trò và quyền"
+        aria-label={t("admin.roles.matrixRegion")}
         tabIndex={0}
       >
         <table className="w-full min-w-max border-collapse text-left text-sm">
-          <caption className="sr-only">Ma trận vai trò theo quyền. Tick để cấp quyền cho vai trò.</caption>
+          <caption className="sr-only">{t("admin.roles.matrixCaption")}</caption>
           <thead className="border-b border-line-strong bg-surface/60">
             <tr>
               <th scope="col" className="sticky left-0 z-10 min-w-56 bg-surface px-4 py-3 text-xs font-semibold text-ink-muted">
-                Quyền
+                {t("admin.roles.colPermission")}
               </th>
               {roles.map((r) => (
                 <th key={r.id} scope="col" className="px-4 py-3 text-center text-xs font-semibold whitespace-nowrap text-ink-muted">
@@ -81,13 +84,13 @@ export function PermissionMatrix({
                   colSpan={roles.length + 1}
                   className="sticky left-0 px-4 py-2 font-serif text-sm font-semibold text-ink"
                 >
-                  {g.label}
+                  {moduleLabel(g.module, t)}
                 </th>
               </tr>
               {g.permissions.map((p) => (
                 <tr key={p.code} className="hover:bg-surface/50">
                   <th scope="row" className="sticky left-0 z-10 bg-card px-4 py-2 text-left font-normal">
-                    <span className="block text-ink">{p.description}</span>
+                    <span className="block text-ink">{permissionLabel(p.code, p.description, t)}</span>
                     <span className="block font-mono text-[0.7rem] text-ink-muted">{p.code}</span>
                   </th>
                   {roles.map((r) => {
@@ -115,7 +118,7 @@ export function PermissionMatrix({
                             />
                           )}
                           <span className="sr-only">
-                            {`${r.name}: ${p.description}${locked ? " (luôn có, không thể đổi)" : ""}${checked ? ", đã cấp" : ", chưa cấp"}`}
+                            {`${r.name}: ${permissionLabel(p.code, p.description, t)}${locked ? ` (${t("admin.roles.cellLocked")})` : ""}, ${checked ? t("admin.roles.cellGranted") : t("admin.roles.cellNotGranted")}`}
                           </span>
                         </label>
                       </td>
