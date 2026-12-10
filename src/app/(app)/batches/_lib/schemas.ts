@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { batchCostSchema, parcelSchema } from "@/lib/schemas/batch";
 import { dateStr, id, optionalId, optionalMoney, optionalPositive, optionalText, requiredText } from "@/lib/schemas/common";
-import { ALLOCATION_METHODS, BATCH_COST_KINDS, RATE_CURRENCIES, WEIGHT_BASES } from "./meta";
+import { ALLOCATION_METHODS, BATCH_COST_KINDS, RATE_CURRENCIES, TRANSPORT_MODES, WEIGHT_BASES } from "./meta";
 
 const optionalDate = (label: string) =>
   z.preprocess(
@@ -9,12 +9,18 @@ const optionalDate = (label: string) =>
     dateStr(label).nullable(),
   );
 
+const transportMode = z.enum(TRANSPORT_MODES, { error: "Hình thức vận chuyển không hợp lệ" }).default("CARRIER");
+
 /** Thông tin đợt (bảng batches). Mở rộng cục bộ vì schema dùng chung chưa có đủ trường. */
 export const batchSettingsSchema = z.object({
   batchId: id("đợt"),
   name: optionalText(200),
+  transportMode,
   carrierId: optionalId,
   trackingNo: optionalText(100),
+  courierName: optionalText(200),
+  courierPhone: optionalText(50),
+  flightNo: optionalText(50),
   shipDate: optionalDate("Ngày gửi"),
   eta: optionalDate("Ngày dự kiến về"),
   arrivedDate: optionalDate("Ngày về"),
@@ -36,7 +42,9 @@ export const batchSettingsSchema = z.object({
 
 export const createBatchFormSchema = z.object({
   name: requiredText("tên đợt", 200),
+  transportMode,
   carrierId: optionalId,
+  courierName: optionalText(200),
   note: optionalText(),
 });
 

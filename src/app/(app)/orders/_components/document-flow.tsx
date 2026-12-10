@@ -18,7 +18,7 @@ type Props = {
   items: { id: string; status: string; price_status: string; batch_id: string | null; batch_code: string | null }[];
 };
 
-/** Luồng chứng từ của đơn (SAP Document Flow): đơn → mua → báo giá → chuyến hàng → giao → thu tiền. */
+/** Luồng chứng từ của đơn (SAP Document Flow): báo giá → đơn bán → đơn mua → chuyến hàng → giao hàng → thu tiền. */
 export async function DocumentFlow({ user, order, items }: Props) {
   const t = await getT();
   const supabase = await createClient();
@@ -27,7 +27,8 @@ export async function DocumentFlow({ user, order, items }: Props) {
   const canPurchase = can(user, { anyOf: ["purchase.write", "finance.view_cost"] });
   const canPay = can(user, "payment.read");
 
-  const [poRes, payRes] = await Promise.all([
+  const [qtRes, poRes, payRes] = await Promise.all([
+    supabase.from("v_quotation_summary").select("id, qt_number, quote_date").eq("sales_order_id", order.id).limit(1).maybeSingle(),
     canPurchase && ids.length
       ? supabase.from("purchase_items").select("purchases!inner(id, po_number, purchase_date, status)").in("order_item_id", ids)
       : null,
@@ -39,6 +40,7 @@ export async function DocumentFlow({ user, order, items }: Props) {
           .eq("payments.status", "POSTED")
       : null,
   ]);
+  if (qtRes.error) throw qtRes.error;
   if (poRes?.error) throw poRes.error;
   if (payRes?.error) throw payRes.error;
 
@@ -56,7 +58,24 @@ export async function DocumentFlow({ user, order, items }: Props) {
   };
 
   const progress = (n: number) => t("orders.flow.progress", { n, total: f.total });
+  const qt = qtRes.data;
   const steps: { key: string; title: string; state: FlowState; badge: string; body?: ReactNode }[] = [
+    {
+      key: "quote",
+      title: t("term.quotation"),
+      // Đơn tạo từ báo giá thì xong; đơn tạo thẳng thì tính theo số mục đã chốt giá.
+      state: qt ? "done" : flowState(f.accepted, f.total),
+      badge: qt ? formatDate(qt.quote_date) : progress(f.quoted),
+      body: qt ? (
+        <Link href={`/quotes/${qt.id}`} className={LINK}>
+          {qt.qt_number}
+        </Link>
+      ) : (
+        <span className="text-xs text-ink-muted">
+          {f.quoted > 0 ? t("orders.flow.accepted", { n: f.accepted }) : t("orders.flow.noQuotation")}
+        </span>
+      ),
+    },
     {
       key: "so",
       title: t("term.salesOrder"),
@@ -81,13 +100,6 @@ export async function DocumentFlow({ user, order, items }: Props) {
           <span className="text-xs text-ink-muted">{formatDate(p.purchase_date)}</span>
         </li>
       )),
-    },
-    {
-      key: "quote",
-      title: t("term.quotation"),
-      state: flowState(f.accepted, f.total),
-      badge: progress(f.quoted),
-      body: f.quoted > 0 ? <span className="text-xs text-ink-muted">{t("orders.flow.accepted", { n: f.accepted })}</span> : null,
     },
     {
       key: "shipment",

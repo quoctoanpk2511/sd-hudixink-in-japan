@@ -15,6 +15,7 @@ export type OrderItemInput = z.infer<typeof orderItemInputSchema>;
 export const createOrderSchema = z.object({
   customerId: id("khách hàng"),
   addressId: optionalId,
+  ownerId: optionalId,
   orderDate: dateStr("Ngày đặt"),
   channel: z.enum(ORDER_CHANNELS, { error: "Kênh đặt hàng không hợp lệ" }).default("zalo"),
   depositPct: optionalPercent("% cọc"),

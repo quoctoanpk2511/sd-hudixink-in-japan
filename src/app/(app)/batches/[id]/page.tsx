@@ -84,7 +84,10 @@ async function BatchDetail({ params, searchParams }: Props) {
         title={batch.code}
         titleJa="出荷便"
         description={
-          [batch.name, batch.carriers?.name, batch.tracking_no ? t("batches.detail.tracking", { no: batch.tracking_no }) : null]
+          (batch.transport_mode === "HAND_CARRY"
+            ? [batch.name, t("enums.transportMode.HAND_CARRY"), batch.courier_name, batch.courier_phone, batch.flight_no]
+            : [batch.name, batch.carriers?.name, batch.tracking_no ? t("batches.detail.tracking", { no: batch.tracking_no }) : null]
+          )
             .filter(Boolean)
             .join(" · ") || t("batches.detail.fallbackDescription")
         }

@@ -139,5 +139,8 @@ export async function resetPasswordAction(_prev: ActionResult | null, formData: 
     const admin = createAdminClient();
     const { error } = await admin.auth.admin.updateUserById(parsed.data.userId, { password: parsed.data.password });
     if (error) throw new UserError(t("admin.users.error.resetFailed"));
+    // Mật khẩu do quản trị đặt: lần đăng nhập tới phải xác minh lại email (nếu đang bật).
+    const { error: verifyErr } = await admin.from("profiles").update({ email_verified_at: null }).eq("id", parsed.data.userId);
+    if (verifyErr) throw verifyErr;
   }, t("admin.users.success.passwordReset"));
 }

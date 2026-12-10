@@ -62,7 +62,7 @@ export async function Dashboard() {
     tasks.push({ href: "/orders", label: t("dashboard.task.needsReview"), count: d.needsReview, tone: "shu", icon: <FileQuestion /> });
   }
   if (d.quoteQueue) {
-    tasks.push({ href: "/quotes", label: t("dashboard.task.quoteQueue"), count: d.quoteQueue, tone: "ai", icon: <TrendingUp /> });
+    tasks.push({ href: "/quotes?tab=queue", label: t("dashboard.task.quoteQueue"), count: d.quoteQueue, tone: "ai", icon: <TrendingUp /> });
   }
   if (d.expiring) {
     tasks.push({ href: "/orders?tab=items&expiry=1", label: t("dashboard.task.expiring"), count: d.expiring, tone: "yamabuki", icon: <CalendarClock /> });
@@ -106,7 +106,7 @@ export async function Dashboard() {
           ) : null}
           {d.quoteQueue !== null ? (
             <KpiLink
-              href="/quotes"
+              href="/quotes?tab=queue"
               label={t("dashboard.kpi.quoteQueue")}
               detailLabel={detail(t("dashboard.kpi.quoteQueue"))}
               value={d.quoteQueue}

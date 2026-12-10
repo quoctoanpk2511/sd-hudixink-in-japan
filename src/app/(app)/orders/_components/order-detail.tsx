@@ -6,6 +6,7 @@ import type { Messages } from "@/i18n/messages";
 import type { Translator } from "@/i18n/translate";
 import { can, type CurrentUser } from "@/lib/auth";
 import { formatDate, formatPercent, formatVND } from "@/lib/format";
+import { loadOwners, loadProfileNames } from "@/lib/owners";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/database.types";
 import { buttonVariants } from "@/components/ui/button";
@@ -32,12 +33,14 @@ import { AddItemsDialog } from "./add-items-dialog";
 import { ItemStatusBadge, OrderStatusBadge, PriceStatusBadge } from "./badges";
 import { BULK_NAME, BulkItemActions } from "./bulk-item-actions";
 import { CancelOrderDialog } from "./cancel-order-dialog";
+import { DeleteOrderDialog } from "./delete-order-dialog";
 import { DocumentFlow } from "./document-flow";
 import { EditHeaderDialog } from "./edit-header-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
 import { ExpiryBadge } from "./expiry-badge";
 import { ExpiryDialog } from "./expiry-dialog";
 import { loadCollectingBatches } from "./items-view";
+import { ReopenPriceDialog } from "./reopen-price-dialog";
 
 type Detail = Tables<"v_order_item_details">;
 const FORM_ID = "bulk-order-items";
@@ -120,7 +123,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   const itemIds = items.map((i) => i.id);
 
   const canBatch = can(user, "batch.write");
-  const [links, customerRes, addressRes, ownerRes, historyRes, batches, expiries] = await Promise.all([
+  const [links, customerRes, addressRes, people, owners, historyRes, batches, expiries] = await Promise.all([
     loadTransferLinks(supabase, orderId, items, t),
     supabase.from("customers").select("id, code, name, phone").eq("id", order.customer_id).maybeSingle(),
     supabase
@@ -128,9 +131,8 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
       .select("id, label, address, recipient, is_default")
       .eq("customer_id", order.customer_id)
       .order("is_default", { ascending: false }),
-    order.owner_id
-      ? supabase.from("profiles").select("full_name").eq("id", order.owner_id).maybeSingle()
-      : Promise.resolve({ data: null }),
+    loadProfileNames([order.owner_id, order.created_by]),
+    can(user, "order.update") ? loadOwners() : Promise.resolve([]),
     itemIds.length > 0
       ? supabase
           .from("order_item_history")
@@ -178,6 +180,14 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   const reviewCount = items.filter((i) => i.needs_review && !isGoneStatus(i.status)).length;
   const quoteWaiting = items.filter((i) => QUOTE_STATUSES.includes(i.status) && ["NOT_PRICED", "REJECTED"].includes(i.price_status)).length;
   const canQuote = can(user, "quote.write");
+  // Giá khách đã đồng ý thấp hơn giá đề xuất tính từ giá vốn thực tế: cảnh báo, admin có thể báo giá lại.
+  const isThin = (r: Detail) =>
+    r.price_status === "ACCEPTED" &&
+    QUOTE_STATUSES.includes(r.status) &&
+    r.unit_price_vnd != null &&
+    r.suggested_unit_price_vnd != null &&
+    r.unit_price_vnd < r.suggested_unit_price_vnd;
+  const thinCount = items.filter(isThin).length;
   const canTransfer = can(user, "order.update");
   const canExpiry = can(user, { anyOf: EXPIRY_PERMISSIONS });
 
@@ -262,6 +272,15 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
               {formatVND(r.unit_price_vnd)} × {formatQty(r.qty)} = <span className="font-medium text-ink">{formatVND(r.line_amount_vnd)}</span>
             </span>
           ) : null}
+          {isThin(r) ? (
+            <>
+              <span className="inline-flex items-center gap-1 text-xs text-yamabuki-ink">
+                <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
+                {t("orders.reopen.below", { price: formatVND(r.suggested_unit_price_vnd) })}
+              </span>
+              {canQuote && isOpen ? <ReopenPriceDialog itemId={r.id} orderId={order.id} title={r.requested_text} /> : null}
+            </>
+          ) : null}
         </div>
       ),
     },
@@ -321,11 +340,12 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
                 <OrderStatusBadge status={order.status} />
                 {awaiting ? <StatusBadge tone="shu" label={t("orders.detail.awaitingDeposit")} /> : null}
                 {reviewCount > 0 ? <StatusBadge tone="yamabuki" label={t("orders.detail.incompleteCount", { n: reviewCount })} /> : null}
+                {thinCount > 0 ? <StatusBadge tone="yamabuki" label={t("orders.reopen.count", { n: thinCount })} /> : null}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {quoteWaiting > 0 && canQuote ? (
-                <Link href={`/quotes?order=${order.id}`} className={buttonVariants({ variant: "secondary" })}>
+                <Link href={`/quotes?tab=queue&order=${order.id}`} className={buttonVariants({ variant: "secondary" })}>
                   <FileText aria-hidden="true" />
                   {t("orders.detail.quoteButton", { n: quoteWaiting })}
                 </Link>
@@ -339,9 +359,15 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
                   depositPct={order.deposit_pct}
                   note={order.note}
                   customerName={customer?.name ?? summary?.customer_name ?? ""}
+                  owners={owners}
+                  ownerId={order.owner_id}
+                  ownerName={(order.owner_id && people.get(order.owner_id)) || null}
                 />
               ) : null}
               {can(user, "order.cancel") && isOpen ? <CancelOrderDialog orderId={order.id} soNumber={order.so_number} /> : null}
+              {can(user, "order.delete") && order.status === "CANCELLED" ? (
+                <DeleteOrderDialog orderId={order.id} soNumber={order.so_number} />
+              ) : null}
             </div>
           </div>
         </CardHeader>
@@ -364,7 +390,8 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
             <Fact label={t("orders.detail.dateChannel")}>
               {formatDate(order.order_date)} · {channelLabel(order.channel)}
             </Fact>
-            <Fact label={t("orders.detail.owner")}>{ownerRes.data?.full_name ?? "—"}</Fact>
+            <Fact label={t("orders.detail.owner")}>{(order.owner_id && people.get(order.owner_id)) || "—"}</Fact>
+            <Fact label={t("orders.detail.creator")}>{(order.created_by && people.get(order.created_by)) || "—"}</Fact>
             <Fact label={t("orders.detail.depositPct")}>{formatPercent(order.deposit_pct / 100, 0)}</Fact>
             <Fact label={t("orders.detail.depositRequired")}>{formatVND(summary?.deposit_required_vnd)}</Fact>
             <Fact label={t("orders.detail.depositReceived")}>

@@ -26,7 +26,7 @@ Chạy thử thì gói miễn phí là đủ. Bán hàng thật thì theo điề
 2. Bấm **New project** và điền:
    - **Project name**: `hudixink`
    - **Database password**: bấm **Generate a password** rồi **lưu lại ngay** vào trình quản lý mật khẩu.
-   - **Region**: **Northeast Asia (Tokyo)**.
+   - **Region**: **Northeast Asia (Tokyo)**. Nếu chỉ thấy **Asia-Pacific** thì chọn mục đó.
    - Các mục khác để mặc định.
 3. Bấm **Create new project**, đợi vài phút.
 4. Ghi lại **mã project**: 20 chữ cái trong địa chỉ trang, `supabase.com/dashboard/project/`**`abcdefghijklmnopqrst`**.
@@ -132,7 +132,7 @@ Supabase → **Authentication → URL Configuration** → **Site URL**: dán đ�
 - [ ] **Cài đặt**: tỷ giá, % lợi nhuận, làm tròn, phí đóng gói.
 - [ ] **Đơn vị vận chuyển**: đã tạo, và đã chọn làm mặc định ở Cài đặt (thiếu thì giá đề xuất không có cước).
 - [ ] Nhập dữ liệu cũ ở **Cài đặt → Nhập dữ liệu từ Excel**.
-- [ ] Làm thử một đơn: tạo đơn → mua → báo giá → khách đồng ý → gửi → về VN → đã giao → thu tiền.
+- [ ] Làm thử một đơn: báo giá → khách đồng ý, tạo đơn bán → đơn mua → chuyến hàng → về VN → giao hàng → thu tiền.
 - [ ] **Trên điện thoại thật:** quét mã vạch, kéo thẻ trên bảng trạng thái, cài app ra màn hình chính.
 - [ ] **Cài đặt → Sao lưu dữ liệu**: tải thử và mở được file.
 - [ ] VietQR: nhập tài khoản nhận tiền, quét thử bằng app ngân hàng (có thể làm sau).
@@ -151,6 +151,29 @@ Supabase → **Authentication → URL Configuration** → **Site URL**: dán đ�
 | App không vào được sau một thời gian không dùng | Supabase miễn phí đã tạm dừng project. Vào dashboard bấm khôi phục |
 
 ---
+
+## Phần D — Gửi email (không bắt buộc)
+
+Cần khi muốn dùng "Quên mật khẩu" và xác minh email lần đăng nhập đầu. Bỏ qua phần này thì app vẫn chạy bình thường.
+
+### D1. Lấy SMTP miễn phí
+
+Cách đơn giản nhất là dùng Gmail, không cần tên miền:
+
+1. Vào tài khoản Google → **Bảo mật** → bật **Xác minh 2 bước**.
+2. Tìm **Mật khẩu ứng dụng** (App passwords), tạo một mật khẩu mới. Google cho 16 ký tự.
+
+Nếu có tên miền riêng, dùng Brevo hoặc Resend (đều có gói miễn phí).
+
+### D2. Khai báo trong Supabase
+
+1. **Authentication → Emails → SMTP Settings** → bật **Enable Custom SMTP**.
+2. Điền: Sender email = địa chỉ Gmail, Sender name = tên shop, Host = `smtp.gmail.com`, Port = `465`, Username = địa chỉ Gmail, Password = mật khẩu ứng dụng 16 ký tự → **Save**.
+3. Sang thẻ **Templates**, sửa hai mẫu thư **Magic Link** và **Reset Password**: dán nội dung file `supabase/templates/magic_link.html` và `supabase/templates/recovery.html`. Mỗi mẫu phải có `{{ .Token }}`, nếu không thư sẽ không có mã.
+
+### D3. Bật trong app
+
+Đăng nhập Super Admin → **Cài đặt → Xác minh email** → gửi thử mã cho chính mình và nhập mã. Nhận được mã rồi mới bật.
 
 ## Vận hành
 

@@ -11,7 +11,7 @@ export function skeletonKindFor(pathname: string): RouteSkeletonKind {
   const [head] = parts;
   const last = parts[parts.length - 1];
   if (head === "reports") return "report";
-  if (last === "new" || head === "settings" || (head === "payments" && last === "new")) return "form";
+  if (last === "new" || last === "edit" || head === "settings" || (head === "payments" && last === "new")) return "form";
   // Trang con tĩnh dạng danh sách (không phải /[id]).
   if (last === "shopping" || head === "admin") return "list";
   if (parts.length >= 2) return "detail";

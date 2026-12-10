@@ -3,6 +3,8 @@
 import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { useT } from "@/i18n/client";
+import { OwnerSelect } from "@/components/data/owner-select";
+import type { OwnerOption } from "@/lib/owners";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -22,6 +24,9 @@ export function EditHeaderDialog({
   depositPct,
   note,
   customerName,
+  owners,
+  ownerId,
+  ownerName,
 }: {
   orderId: string;
   addressId: string | null;
@@ -30,6 +35,9 @@ export function EditHeaderDialog({
   depositPct: number;
   note: string | null;
   customerName: string;
+  owners: OwnerOption[];
+  ownerId: string | null;
+  ownerName: string | null;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -61,6 +69,7 @@ export function EditHeaderDialog({
                 ))}
               </Select>
             </Field>
+            <OwnerSelect owners={owners} defaultValue={ownerId} currentName={ownerName} error={fieldError(result, "ownerId")} />
             <Field label={t("orders.create.channel")} error={fieldError(result, "channel")}>
               <Select name="channel" defaultValue={channel}>
                 {ORDER_CHANNEL_CODES.map((c) => (

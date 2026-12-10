@@ -22,7 +22,7 @@ export async function QuotesTab() {
         ))}
       </div>
       <Link
-        href="/quotes"
+        href="/quotes?tab=queue"
         className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline"
       >
         {t("reports.quotes.open")}

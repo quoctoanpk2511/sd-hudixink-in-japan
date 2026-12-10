@@ -4,6 +4,8 @@ import { Search, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/i18n/client";
+import { OwnerSelect } from "@/components/data/owner-select";
+import type { OwnerOption } from "@/lib/owners";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
@@ -17,21 +19,24 @@ import { OrderItemsEditor } from "./items-editor";
 import { PendingButton } from "./pending-button";
 import { fieldError, useServerForm } from "./use-server-form";
 
-function CustomerPicker({
+/** Tìm và chọn khách (gửi field `customerId`). Truyền `addresses` thì có thêm ô chọn địa chỉ giao hàng. */
+export function CustomerPicker({
   error,
   onChange,
+  initial = null,
   addresses,
   addressesLoading,
 }: {
   error?: string;
   onChange: (c: CustomerHit | null) => void;
-  addresses: AddressOption[];
-  addressesLoading: boolean;
+  initial?: CustomerHit | null;
+  addresses?: AddressOption[];
+  addressesLoading?: boolean;
 }) {
   const t = useT();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<CustomerHit[]>([]);
-  const [picked, setPicked] = useState<CustomerHit | null>(null);
+  const [picked, setPicked] = useState<CustomerHit | null>(initial);
   const [searched, setSearched] = useState(false);
   const seq = useRef(0);
   const q = query.trim();
@@ -139,7 +144,7 @@ function CustomerPicker({
           ) : null}
         </div>
       )}
-      {picked ? (
+      {picked && addresses ? (
         <Field
           label={t("orders.customer.shipTo")}
           hint={addressesLoading ? t("orders.customer.loadingAddresses") : addresses.length === 0 ? t("orders.customer.noAddresses") : undefined}
@@ -158,7 +163,17 @@ function CustomerPicker({
   );
 }
 
-export function CreateOrderForm({ today, defaultDepositPct }: { today: string; defaultDepositPct: number }) {
+export function CreateOrderForm({
+  today,
+  defaultDepositPct,
+  owners,
+  currentUserId,
+}: {
+  today: string;
+  defaultDepositPct: number;
+  owners: OwnerOption[];
+  currentUserId: string;
+}) {
   const t = useT();
   const router = useRouter();
   const [addresses, setAddresses] = useState<AddressOption[]>([]);
@@ -186,6 +201,12 @@ export function CreateOrderForm({ today, defaultDepositPct }: { today: string; d
             onChange={onCustomer}
             addresses={addresses}
             addressesLoading={addrLoading}
+          />
+          <OwnerSelect
+            owners={owners}
+            defaultValue={currentUserId}
+            hint={t("orders.create.ownerHint")}
+            error={fieldError(result, "ownerId")}
           />
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <Field label={t("orders.create.orderDate")} required error={fieldError(result, "orderDate")}>

@@ -2,6 +2,21 @@ import type { MessageTree } from "../translate";
 
 /** Từ điển module "orders" (Đơn bán hàng). Khoá dùng: t("orders.<khoá>"). */
 export const ordersVi = {
+  delete: {
+    button: "Xoá đơn",
+    title: "Xoá hẳn đơn {so}?",
+    warning: "Đơn cùng các mục và nhật ký của đơn sẽ bị xoá khỏi cơ sở dữ liệu, không khôi phục được.",
+    submit: "Xoá vĩnh viễn",
+    pending: "Đang xoá…",
+  },
+  reopen: {
+    button: "Báo giá lại",
+    title: "Báo giá lại mục này?",
+    warning: "Giá khách đã đồng ý sẽ được mở lại. Mục này chuyển về “Chờ báo giá” để bạn đặt giá mới và hỏi lại khách.",
+    submit: "Mở lại giá",
+    below: "Thấp hơn giá đề xuất {price}",
+    count: "{n} mục lãi thấp hơn dự kiến",
+  },
   description: "Theo dõi đơn của khách và trạng thái từng mục, từ lúc ghi nhận đến khi giao.",
   backToList: "Danh sách đơn",
   unmatchedSku: "Chưa khớp SKU",
@@ -84,6 +99,7 @@ export const ordersVi = {
     limit: "Đang hiện {n} trong {total} mục. Dùng ô tìm kiếm để thu hẹp.",
   },
   flow: {
+    noQuotation: "Đơn không qua báo giá",
     title: "Luồng chứng từ",
     progress: "{n}/{total} mục",
     accepted: "{n} mục khách đã đồng ý",
@@ -92,6 +108,7 @@ export const ordersVi = {
     count: "{n} phiếu thu",
   },
   detail: {
+    creator: "Người tạo",
     metaTitle: "Chi tiết đơn bán hàng",
     otherOrder: "đơn khác",
     itemRef: "{so} · mục {n}",
@@ -134,6 +151,7 @@ export const ordersVi = {
     },
   },
   create: {
+    ownerHint: "Mặc định là bạn; chọn người khác nếu bạn chỉ nhập đơn giúp.",
     metaTitle: "Tạo đơn bán hàng",
     title: "Tạo đơn",
     description: "Chọn khách, gõ lời khách đặt rồi khớp sản phẩm. Đơn chưa cần giá.",
@@ -243,6 +261,8 @@ export const ordersVi = {
     unassign: "— Gỡ khỏi chuyến hàng —",
   },
   action: {
+    deleted: "Đã xoá đơn khỏi hệ thống.",
+    priceReopened: "Đã mở lại giá, mục đang chờ báo giá.",
     created: "Đã tạo đơn bán hàng.",
     itemsAdded: "Đã thêm mục vào đơn.",
     headerUpdated: "Đã cập nhật đơn bán hàng.",
@@ -267,6 +287,21 @@ export const ordersVi = {
 };
 
 export const ordersEn: MessageTree<typeof ordersVi> = {
+  delete: {
+    button: "Delete order",
+    title: "Permanently delete order {so}?",
+    warning: "The order, its items and its change log will be removed from the database. This cannot be undone.",
+    submit: "Delete permanently",
+    pending: "Deleting…",
+  },
+  reopen: {
+    button: "Requote",
+    title: "Requote this item?",
+    warning: "The price the customer accepted will be reopened. The item returns to “Awaiting quotation” so you can set a new price and ask the customer again.",
+    submit: "Reopen price",
+    below: "Below the proposed price {price}",
+    count: "{n} below expected margin",
+  },
   description: "Track customer orders and the status of each item, from intake to delivery.",
   backToList: "Order list",
   unmatchedSku: "SKU not matched",
@@ -349,6 +384,7 @@ export const ordersEn: MessageTree<typeof ordersVi> = {
     limit: "Showing {n} of {total} items. Use the search box to narrow down.",
   },
   flow: {
+    noQuotation: "Order created without a quotation",
     title: "Document flow",
     progress: "{n}/{total} items",
     accepted: "{n} accepted by the customer",
@@ -357,6 +393,7 @@ export const ordersEn: MessageTree<typeof ordersVi> = {
     count: "{n} payments",
   },
   detail: {
+    creator: "Created by",
     metaTitle: "Sales order details",
     otherOrder: "another order",
     itemRef: "{so} · item {n}",
@@ -399,6 +436,7 @@ export const ordersEn: MessageTree<typeof ordersVi> = {
     },
   },
   create: {
+    ownerHint: "Defaults to you. Choose someone else if you are entering the order for them.",
     metaTitle: "Create sales order",
     title: "Create order",
     description: "Pick a customer, type what they asked for, then match products. No price needed yet.",
@@ -508,6 +546,8 @@ export const ordersEn: MessageTree<typeof ordersVi> = {
     unassign: "— Remove from shipment —",
   },
   action: {
+    deleted: "Order deleted.",
+    priceReopened: "Price reopened. The item is awaiting quotation.",
     created: "Sales order created.",
     itemsAdded: "Items added to the order.",
     headerUpdated: "Sales order updated.",

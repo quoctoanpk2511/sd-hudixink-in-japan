@@ -63,6 +63,34 @@ const DB: readonly Entry[] = [
   ["Dòng % đã mua / đã xử lý (%): không đổi được sản phẩm, số lượng hay đơn hàng", "Mục {1} đang ở trạng thái “{2}” nên không thể đổi sản phẩm, số lượng hay đơn hàng.", "Item {1} is “{2}”, so its material, quantity and order cannot be changed."],
   ["Chỉ chuyển dòng sang đơn đang mở", "Chỉ có thể chuyển mục sang đơn đang mở.", "Items can only be moved to an open order."],
 
+  ["Người phụ trách không tồn tại hoặc đã bị khoá", "Người phụ trách không tồn tại hoặc tài khoản đã bị khoá.", "The owner does not exist or their account is locked."],
+  ["Chỉ xoá được đơn đã huỷ", "Chỉ xoá được đơn đã huỷ.", "Only cancelled orders can be deleted."],
+  ["Đơn % có hàng khách đã trả lại, phải giữ để đối chiếu nên không xoá được", null, "Order {1} has returned items and must be kept for reference, so it cannot be deleted."],
+  ["Đơn % có hàng tồn đã chuyển qua lại với đơn khác nên không xoá được", null, "Order {1} has stock transferred to or from another order, so it cannot be deleted."],
+  ["Đơn % có hàng đã mua trong đơn mua % còn hiệu lực nên không xoá được", null, "Order {1} has items in active purchase order {2}, so it cannot be deleted."],
+  ["Đơn % còn khoản thu chưa huỷ nên không xoá được", "Đơn {1} còn phiếu thu chưa huỷ nên không xoá được.", "Order {1} has payments that are not cancelled, so it cannot be deleted."],
+  ["Dòng % khách đã đồng ý giá, không đổi sản phẩm được; hãy huỷ mục này và thêm mục mới", "Khách đã đồng ý giá mục {1} nên không đổi sản phẩm được. Hãy huỷ mục này và thêm mục mới.", "The customer accepted the price of item {1}, so its material cannot be changed. Cancel it and add a new item."],
+
+  // Báo giá
+  ["Không tìm thấy báo giá", "Không tìm thấy báo giá.", "Quotation not found."],
+  ["Ngày hết hiệu lực phải từ ngày báo giá trở đi", "Ngày hết hiệu lực phải từ ngày báo giá trở đi.", "The valid-until date must be on or after the quotation date."],
+  ["Cần ít nhất một dòng để báo giá", "Cần ít nhất một mục để báo giá.", "At least one item is required."],
+  ["Báo giá đã kết thúc, không sửa được", "Báo giá đã kết thúc nên không sửa được.", "This quotation is closed and cannot be edited."],
+  ["Báo giá đã kết thúc, không tạo đơn được", "Báo giá đã kết thúc nên không tạo đơn được.", "This quotation is closed, so no order can be created from it."],
+  ["Dòng %: giá bán phải là số nguyên VND ≥ 0", "Mục {1}: giá bán phải là số nguyên VND, không âm.", "Item {1}: the price must be a whole number in VND, zero or more."],
+  ["Trạng thái báo giá không hợp lệ", "Trạng thái báo giá không hợp lệ.", "Invalid quotation status."],
+  ["Báo giá đang ở trạng thái không đổi được như vậy", "Trạng thái báo giá vừa thay đổi. Hãy tải lại trang.", "The quotation status has changed. Refresh the page."],
+  ["Còn mục chưa có giá bán, chưa gửi báo giá được", "Còn mục chưa có giá bán nên chưa gửi báo giá được.", "Some items have no price, so the quotation cannot be sent yet."],
+  ["Chọn ít nhất một mục khách đồng ý mua", "Chọn ít nhất một mục khách đồng ý mua.", "Select at least one item the customer accepted."],
+  ["Mục % của báo giá chưa khớp sản phẩm; hãy sửa báo giá trước khi tạo đơn", "Mục {1} chưa khớp sản phẩm. Hãy sửa báo giá trước khi tạo đơn.", "Item {1} has no material. Edit the quotation before creating the order."],
+  ["Mục % của báo giá chưa có giá bán; hãy sửa báo giá trước khi tạo đơn", "Mục {1} chưa có giá bán. Hãy sửa báo giá trước khi tạo đơn.", "Item {1} has no price. Edit the quotation before creating the order."],
+  ["Chỉ báo giá lại được mục khách đã đồng ý, đã mua và chưa giao", "Chỉ báo giá lại được mục khách đã đồng ý, đã mua và chưa giao.", "Only accepted, purchased items that are not yet delivered can be requoted."],
+
+  // Chuyến xách tay, xác minh email
+  ["Hình thức vận chuyển không hợp lệ", "Hình thức vận chuyển không hợp lệ.", "Invalid transport mode."],
+  ["Chuyến xách tay của dòng % phải có tên người xách trước khi chuyển Đã chuyển", "Chuyến xách tay của mục {1} phải có tên người xách trước khi chuyển sang Đã gửi đi.", "The hand-carried shipment of item {1} needs a courier name before it can be shipped."],
+  ["Trạng thái xác minh email do hệ thống ghi", "Trạng thái xác minh email do hệ thống ghi.", "Email verification status is set by the system."],
+
   // Đơn mua hàng, giá vốn
   ["Không đổi được dòng đơn của bản ghi chi phí", "Không thể gán chi phí sang mục khác.", "Costs cannot be reassigned to another item."],
   ["Tỷ giá % không khớp tỷ giá hiện hành hay tỷ giá của phiếu mua", "Tỷ giá {1} không khớp tỷ giá hiện hành hoặc tỷ giá của đơn mua hàng.", "Exchange rate {1} does not match the current rate or the purchase order's rate."],
@@ -227,7 +255,7 @@ const FORM: readonly Entry[] = [
 
 /** Tên trường trong thông báo form: [gốc viết thường, VI hiển thị, EN]. */
 const TERMS: readonly Entry[] = [
-  ["giá trị", null, "value"], ["thùng", null, "parcel"], ["chi phí", null, "cost"], ["biến thể", null, "variant"], ["đơn vị vận chuyển", null, "carrier"], ["mã", null, "code"], ["số tiền", null, "amount"], ["số lượng", null, "quantity"],
+  ["báo giá", null, "quotation"], ["giá trị", null, "value"], ["thùng", null, "parcel"], ["chi phí", null, "cost"], ["biến thể", null, "variant"], ["đơn vị vận chuyển", null, "carrier"], ["mã", null, "code"], ["số tiền", null, "amount"], ["số lượng", null, "quantity"],
   ["phần trăm", null, "percentage"], ["ngày", null, "date"], ["thời điểm", null, "time"],
   ["tên đợt", "tên chuyến hàng", "shipment name"], ["đợt", "chuyến hàng", "shipment"], ["cước thực tế", null, "actual freight"],
   ["loại chi phí", null, "cost type"], ["cân nặng", null, "weight"], ["dòng hàng", "mục", "item"],

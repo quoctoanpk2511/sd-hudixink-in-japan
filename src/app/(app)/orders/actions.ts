@@ -19,7 +19,7 @@ import { requireAnyPermission } from "./_lib/guard";
 import { isItemEditable, parseItemRows, planCancelOrder, sanitizeSearch, toRpcItems } from "./_lib/order-logic";
 import { parsePastedList, pickAutoMatch } from "./_lib/paste-list";
 import { EXPIRY_PERMISSIONS } from "./_lib/expiry";
-import { cancelOrderSchema, itemExpirySchema, pasteInputSchema, searchTextSchema, updateItemSchema, updateOrderHeaderSchema } from "./_lib/schemas";
+import { cancelOrderSchema, deleteOrderSchema, itemExpirySchema, pasteInputSchema, reopenPriceSchema, searchTextSchema, updateItemSchema, updateOrderHeaderSchema } from "./_lib/schemas";
 import type { AddressOption, CustomerHit, PasteResult, PastedMatch, VariantHit } from "./_lib/types";
 
 function str(fd: FormData, key: string): string {
@@ -29,6 +29,7 @@ function str(fd: FormData, key: string): string {
 
 function refresh(orderId?: string) {
   revalidatePath("/orders");
+  revalidatePath("/deliveries");
   if (orderId) revalidatePath(`/orders/${orderId}`);
 }
 
@@ -62,10 +63,10 @@ function toVariantHit(r: VariantRow): VariantHit {
   };
 }
 
-/** Gợi ý SKU theo lời khách (RPC search_variants). Quyền: order.create hoặc order.update. */
+/** Gợi ý SKU theo lời khách (RPC search_variants). Quyền: order.create, order.update hoặc quote.write. */
 export async function searchVariantsAction(query: string): Promise<ActionResult<VariantHit[]>> {
   return runAction(async () => {
-    await requireAnyPermission(["order.create", "order.update"]);
+    await requireAnyPermission(["order.create", "order.update", "quote.write"]);
     const parsed = searchTextSchema.safeParse(query);
     if (!parsed.success) return [];
     const supabase = await createClient();
@@ -110,10 +111,10 @@ export async function parsePastedItemsAction(input: string): Promise<ActionResul
   });
 }
 
-/** Tìm khách theo tên / mã. Quyền: order.create (RLS còn đòi customer.read). */
+/** Tìm khách theo tên / mã. Quyền: order.create hoặc quote.write (RLS còn đòi customer.read). */
 export async function searchCustomersAction(query: string): Promise<ActionResult<CustomerHit[]>> {
   return runAction(async () => {
-    await requirePermission("order.create");
+    await requireAnyPermission(["order.create", "quote.write"]);
     const q = sanitizeSearch(query);
     if (q.length < 1) return [];
     const supabase = await createClient();
@@ -164,6 +165,7 @@ export async function createOrderAction(formData: FormData): Promise<ActionResul
   const parsed = createOrderSchema.safeParse({
     customerId: str(formData, "customerId"),
     addressId: str(formData, "addressId"),
+    ownerId: str(formData, "ownerId"),
     orderDate: str(formData, "orderDate"),
     channel: str(formData, "channel") || "zalo",
     depositPct: str(formData, "depositPct"),
@@ -184,6 +186,7 @@ export async function createOrderAction(formData: FormData): Promise<ActionResul
       p_deposit_pct: v.depositPct as number,
       p_note: v.note as string,
       p_items: toRpcItems(v.items),
+      p_owner_id: v.ownerId ?? undefined,
     });
     if (error) throw error;
     refresh();
@@ -226,6 +229,7 @@ export async function updateOrderHeaderAction(formData: FormData): Promise<Actio
   const parsed = updateOrderHeaderSchema.safeParse({
     orderId: str(formData, "orderId"),
     addressId: str(formData, "addressId"),
+    ownerId: str(formData, "ownerId"),
     channel: str(formData, "channel"),
     depositPct: str(formData, "depositPct"),
     note: str(formData, "note"),
@@ -248,11 +252,12 @@ export async function updateOrderHeaderAction(formData: FormData): Promise<Actio
         .maybeSingle();
       if (!addr) throw new UserError(t("orders.error.addressNotOfCustomer"));
     }
-    const update: { address_id: string | null; channel: string; note: string | null; deposit_pct?: number } = {
+    const update: { address_id: string | null; channel: string; note: string | null; deposit_pct?: number; owner_id?: string } = {
       address_id: v.addressId,
       channel: v.channel,
       note: v.note,
     };
+    if (v.ownerId) update.owner_id = v.ownerId;
     if (v.depositPct !== null) update.deposit_pct = v.depositPct;
     const { data, error } = await supabase.from("sales_orders").update(update).eq("id", v.orderId).select("id");
     if (error) throw error;
@@ -416,7 +421,19 @@ export async function cancelOrderAction(formData: FormData): Promise<ActionResul
     if (plan.blocking.length > 0) {
       throw new UserError(t("orders.error.cancelBlocked", { n: plan.blocking.length }));
     }
-    if (plan.cancellableIds.length === 0) throw new UserError(t("orders.error.cancelNothing"));
+    if (plan.cancellableIds.length === 0) {
+      // Đơn chưa có mục nào (hoặc mọi mục đã huỷ / chuyển khách): huỷ thẳng ở đầu đơn.
+      const { data, error: updErr } = await supabase
+        .from("sales_orders")
+        .update({ status: "CANCELLED" })
+        .eq("id", v.orderId)
+        .eq("status", "OPEN")
+        .select("id");
+      if (updErr) throw updErr;
+      if (!data?.length) throw new UserError(t("orders.error.cancelNothing"));
+      refresh(v.orderId);
+      return;
+    }
     const { error: rpcErr } = await supabase.rpc("set_order_items_status", {
       p_item_ids: plan.cancellableIds,
       p_status: "CANCELLED",
@@ -425,6 +442,37 @@ export async function cancelOrderAction(formData: FormData): Promise<ActionResul
     if (rpcErr) throw rpcErr;
     refresh(v.orderId);
   }, t("orders.action.cancelled"));
+}
+
+/** Xoá hẳn đơn đã huỷ khỏi DB (RPC delete_cancelled_order). Quyền: order.delete. */
+export async function deleteOrderAction(formData: FormData): Promise<ActionResult> {
+  const denied = await guard("order.delete");
+  if (denied) return denied;
+  const parsed = deleteOrderSchema.safeParse({ orderId: str(formData, "orderId") });
+  if (!parsed.success) return zodFail(parsed.error);
+  const t = await getT();
+  return runAction(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("delete_cancelled_order", { p_order_id: parsed.data.orderId });
+    if (error) throw error;
+    refresh();
+  }, t("orders.action.deleted"));
+}
+
+/** Mở lại giá khách đã đồng ý để báo giá lại (RPC reopen_item_price). Quyền: quote.write. */
+export async function reopenPriceAction(formData: FormData): Promise<ActionResult> {
+  const denied = await guard("quote.write");
+  if (denied) return denied;
+  const parsed = reopenPriceSchema.safeParse({ itemId: str(formData, "itemId"), orderId: str(formData, "orderId") });
+  if (!parsed.success) return zodFail(parsed.error);
+  const t = await getT();
+  return runAction(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("reopen_item_price", { p_item_id: parsed.data.itemId });
+    if (error) throw error;
+    refresh(parsed.data.orderId);
+    revalidatePath("/quotes");
+  }, t("orders.action.priceReopened"));
 }
 
 /** Trả về ActionResult lỗi nếu thiếu quyền, ngược lại null. */

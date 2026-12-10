@@ -3,6 +3,7 @@ import { FileX2, Plus } from "lucide-react";
 import { getT } from "@/i18n/server";
 import { can, type CurrentUser } from "@/lib/auth";
 import { formatDate, formatVND } from "@/lib/format";
+import { loadProfileNames } from "@/lib/owners";
 import { createClient } from "@/lib/supabase/server";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -111,6 +112,14 @@ async function OrdersTable({ user, params, page }: { user: CurrentUser; params: 
   const rows = (data ?? []) as Summary[];
   const total = count ?? 0;
 
+  // Người phụ trách: view tổng hợp không có cột này nên đọc thêm theo các đơn trong trang.
+  const ids = rows.map((r) => r.id).filter((x): x is string => !!x);
+  const { data: ownerRows } = ids.length
+    ? await supabase.from("sales_orders").select("id, owner_id").in("id", ids)
+    : { data: [] };
+  const names = await loadProfileNames((ownerRows ?? []).map((r) => r.owner_id));
+  const ownerOf = new Map((ownerRows ?? []).map((r) => [r.id, (r.owner_id && names.get(r.owner_id)) || "—"]));
+
   const columns: DataColumn<Summary>[] = [
     {
       key: "so",
@@ -127,6 +136,7 @@ async function OrdersTable({ user, params, page }: { user: CurrentUser; params: 
     },
     { key: "customer", header: t("term.customer"), cell: (r) => r.customer_name },
     { key: "date", header: t("orders.list.col.orderDate"), cell: (r) => formatDate(r.order_date) },
+    { key: "owner", header: t("orders.detail.owner"), cell: (r) => ownerOf.get(r.id ?? "") ?? "—" },
     {
       key: "lines",
       header: t("orders.list.col.items"),

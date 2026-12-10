@@ -11,7 +11,10 @@
 | sales_order | Sales Order (SO) | Đơn hàng | Đơn bán hàng | ✱ | Ngắn gọn trong menu: "Đơn bán" |
 | order_item | Item | Dòng hàng / dòng | Mục (mục đơn hàng) | ✱ | "Mục 3", "Thêm mục", "3 mục cần xác nhận" |
 | item_category | Item category | — | Loại mục | | Dự phòng, chưa dùng |
-| quotation | Quotation | Báo giá | Báo giá | | |
+| quotation | Quotation | Báo giá | Báo giá | | Chứng từ `QT-`, đứng trước đơn bán |
+| hand_carry | Hand carry | — | Xách tay | | Hình thức chuyến hàng |
+| created_by | Created by | — | Người tạo | | Không sửa được |
+| owner | Owner | Người phụ trách | Người phụ trách | | Đổi được |
 | purchase_order | Purchase Order (PO) | Phiếu mua | Đơn mua hàng | ✱ | Menu: "Đơn mua" |
 | purchase_requisition | Purchase Requisition list | Danh sách đi mua | Danh sách cần mua | ✱ | Gom theo nhà cung cấp |
 | shipment | Shipment | Đợt hàng / Đợt | Chuyến hàng | ✱ | Tránh "Batch" (SAP Batch = lô sản xuất) |

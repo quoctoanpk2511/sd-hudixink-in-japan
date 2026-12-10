@@ -171,6 +171,8 @@ function reference(r: Row, ctx: Ctx): { label: string; href?: string } {
   const link = (label: string, href: string) => (r.action === "DELETE" ? { label } : { label, href });
   const name = (k: string) => ({ label: ctx.names.get(str(k)) ?? "—" });
   switch (r.table_name) {
+    case "quotations":
+      return link(str("qt_number"), `/quotes/${r.record_id}`);
     case "sales_orders":
       return link(str("so_number"), `/orders/${r.record_id}`);
     case "purchases":

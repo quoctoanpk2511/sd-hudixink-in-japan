@@ -8,10 +8,12 @@ import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs } from "@/components/ui/tabs";
+import { parsePage } from "@/components/data/pagination-utils";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { buildOrderQuoteText, groupByCustomerOrder, lineDisplayName, sortWaitingOldestFirst } from "../_lib/quote-logic";
 import type { QueueLine, WaitingCustomer, WaitingLine } from "../_lib/types";
+import { QuotationList } from "./quotation-list";
 import { QuoteQueueBoard } from "./quote-queue-board";
 import { QuoteWaitingBoard } from "./quote-waiting-board";
 
@@ -29,7 +31,14 @@ export async function QuotesContent({ searchParams }: { searchParams: SearchPara
   const sp = await searchParams;
   const orderParam = z.guid().safeParse(first(sp.order));
   const orderId = orderParam.success ? orderParam.data : undefined;
-  const tab = first(sp.tab) === "waiting" || !canQuote ? "waiting" : "queue";
+  const canList = can(user, "order.read");
+  const requested = first(sp.tab);
+  // Mặc định là danh sách báo giá; link cũ /quotes?order=… vẫn vào thẳng "Chờ chốt giá".
+  const tab =
+    requested === "waiting" ? "waiting"
+    : canQuote && (requested === "queue" || orderId || !canList) ? "queue"
+    : canList ? "list"
+    : "waiting";
 
   const supabase = await createClient();
   const countOf = (view: "v_quote_queue" | "v_quote_waiting") => {
@@ -43,6 +52,7 @@ export async function QuotesContent({ searchParams }: { searchParams: SearchPara
   ]);
 
   const tabs = [
+    ...(canList ? [{ value: "list", label: t("quotes.tabList") }] : []),
     ...(canQuote ? [{ value: "queue", label: t("quotes.tabQueue"), count: queueCount.count ?? 0 }] : []),
     { value: "waiting", label: t("quotes.tabWaiting"), count: waitingCount.count ?? 0 },
   ];
@@ -69,7 +79,13 @@ export async function QuotesContent({ searchParams }: { searchParams: SearchPara
           </span>
         </Alert>
       ) : null}
-      {tab === "queue" ? (
+      {tab === "list" ? (
+        <QuotationList
+          params={{ q: first(sp.q) || undefined, status: first(sp.status) || undefined }}
+          page={parsePage(sp.page)}
+          canCreate={canQuote}
+        />
+      ) : tab === "queue" ? (
         <QueueTab orderId={orderId} canQuote={canQuote} />
       ) : (
         <WaitingTab orderId={orderId} canRespond={canRespond} />

@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { jsonNumber, jsonString } from "../settings-meta";
 import { BankForm } from "./bank-form";
 import { DefaultsForm, type DefaultsValues } from "./defaults-form";
+import { EmailForm } from "./email-form";
 import { FxForm } from "./fx-form";
 import { MarkupForm, type MarkupValues } from "./markup-form";
 import { HistoryTable, type HistoryRow } from "./history-table";
@@ -35,8 +36,9 @@ export async function SettingsContent() {
   const canImport = can(user, { anyOf: ["product.write", "order.create"] });
 
   const supabase = await createClient();
-  const [bank, settingsRes, carriersRes, historyRes] = await Promise.all([
+  const [bank, meRes, settingsRes, carriersRes, historyRes] = await Promise.all([
     canWrite ? getBankSettings() : Promise.resolve(null),
+    supabase.from("profiles").select("email_verified_at").eq("id", user.id).maybeSingle(),
     supabase.from("app_settings").select("key, value"),
     supabase.from("carriers").select("id, name").eq("is_active", true).order("name"),
     supabase
@@ -162,6 +164,21 @@ export async function SettingsContent() {
                 prefix: bank.prefix,
               }}
             />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {canWrite ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("settings.email.title")}</CardTitle>
+            <CardDescription>{t("settings.email.description")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Badge variant={settings.get("email_enabled") === true ? "matcha" : "neutral"}>
+              {settings.get("email_enabled") === true ? t("settings.email.on") : t("settings.email.off")}
+            </Badge>
+            <EmailForm enabled={settings.get("email_enabled") === true} verified={!!meRes.data?.email_verified_at} />
           </CardContent>
         </Card>
       ) : null}

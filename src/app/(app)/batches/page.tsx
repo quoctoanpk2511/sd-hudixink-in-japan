@@ -30,6 +30,7 @@ type Row = {
   name: string | null;
   status: string;
   carrier: string | null;
+  transportMode: string;
   shipDate: string | null;
   lineCount: number;
   weightKg: number | null;
@@ -46,7 +47,7 @@ async function BatchList() {
     supabase
       .from("batches")
       .select(
-        "id, code, name, status, ship_date, created_at, chargeable_weight_kg, shipping_actual_vnd, shipping_calculated_vnd, carriers(name)",
+        "id, code, name, status, transport_mode, courier_name, ship_date, created_at, chargeable_weight_kg, shipping_actual_vnd, shipping_calculated_vnd, carriers(name)",
       )
       .order("created_at", { ascending: false })
       .limit(200),
@@ -62,7 +63,8 @@ async function BatchList() {
     code: b.code,
     name: b.name,
     status: b.status,
-    carrier: b.carriers?.name ?? null,
+    carrier: b.transport_mode === "HAND_CARRY" ? b.courier_name : (b.carriers?.name ?? null),
+    transportMode: b.transport_mode,
     shipDate: b.ship_date,
     lineCount: lineCounts.get(b.id) ?? 0,
     weightKg: b.chargeable_weight_kg,
@@ -85,7 +87,16 @@ async function BatchList() {
       ),
     },
     { key: "name", header: t("batches.list.colName"), cell: (r) => r.name ?? <span className="text-ink-muted">—</span> },
-    { key: "carrier", header: t("nav.carriers"), cell: (r) => r.carrier ?? <span className="text-ink-muted">—</span> },
+    {
+      key: "carrier",
+      header: t("batches.transport.label"),
+      cell: (r) => (
+        <div className="text-right lg:text-left">
+          {r.transportMode === "HAND_CARRY" ? t("enums.transportMode.HAND_CARRY") : t("enums.transportMode.CARRIER")}
+          <span className="block text-xs text-ink-muted">{r.carrier ?? "—"}</span>
+        </div>
+      ),
+    },
     {
       key: "status",
       header: t("batches.list.colStatus"),

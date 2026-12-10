@@ -10,7 +10,7 @@ const ITEM_COLUMNS =
   "id, so_number, line_no, customer_name, requested_text, qty, product_name, variant_label, variant_id, status, price_status, unit_price_vnd, revenue_vnd, unit_cost_jpy, unit_cost_vnd, unit_shipping_vnd, unit_packing_vnd, unit_other_vnd, total_cost_vnd, gross_profit_vnd, margin, needs_review, review_reason, note, is_complete";
 
 export type LoadedBatchReport = {
-  batch: { id: string; code: string; name: string | null; trackingNo: string | null; carrierName: string | null; status: string };
+  batch: { id: string; code: string; name: string | null; trackingNo: string | null; carrierName: string | null; courierName: string | null; handCarry: boolean; status: string };
   summary: ReportSummaryRow;
   items: ReportItemRow[];
 };
@@ -18,7 +18,7 @@ export type LoadedBatchReport = {
 /** Đọc dữ liệu báo cáo một đợt (RLS của người gọi áp dụng). null nếu không thấy đợt. */
 export async function loadBatchReport(supabase: Supabase, batchId: string): Promise<LoadedBatchReport | null> {
   const [batchRes, summaryRes, itemsRes] = await Promise.all([
-    supabase.from("batches").select("id, code, name, tracking_no, status, carriers(name)").eq("id", batchId).maybeSingle(),
+    supabase.from("batches").select("id, code, name, tracking_no, transport_mode, courier_name, status, carriers(name)").eq("id", batchId).maybeSingle(),
     supabase
       .from("v_batch_summary")
       .select("revenue_vnd, expected_revenue_vnd, total_cost_vnd, gross_profit_vnd, margin, needs_review_count")
@@ -39,6 +39,8 @@ export async function loadBatchReport(supabase: Supabase, batchId: string): Prom
       trackingNo: b.tracking_no,
       status: b.status,
       carrierName: b.carriers?.name ?? null,
+      courierName: b.courier_name,
+      handCarry: b.transport_mode === "HAND_CARRY",
     },
     summary: summaryRes.data ?? {
       revenue_vnd: 0,
@@ -54,7 +56,12 @@ export async function loadBatchReport(supabase: Supabase, batchId: string): Prom
 
 export function buildReportInput(report: LoadedBatchReport, viewer: ReportViewer, t: Translator<Messages>) {
   return toBatchReportInput({
-    batch: report.batch,
+    batch: report.batch.handCarry
+      ? {
+          ...report.batch,
+          carrierName: [t("enums.transportMode.HAND_CARRY"), report.batch.courierName].filter(Boolean).join(" · "),
+        }
+      : report.batch,
     summary: report.summary,
     items: report.items,
     viewer,

@@ -5,6 +5,7 @@ import { ORDER_CHANNELS, checkbox, dateStr, id, optionalId, optionalPercent, opt
 export const updateOrderHeaderSchema = z.object({
   orderId: id("đơn hàng"),
   addressId: optionalId,
+  ownerId: optionalId,
   channel: z.enum(ORDER_CHANNELS, { error: "Kênh đặt hàng không hợp lệ" }),
   depositPct: optionalPercent("% cọc").refine((v) => v === null || v <= 100, { error: "% cọc tối đa 100" }),
   note: optionalText(),
@@ -37,6 +38,9 @@ export const cancelOrderSchema = z.object({
     .min(1, { error: "Vui lòng nhập lý do huỷ đơn" })
     .max(1000),
 });
+
+export const deleteOrderSchema = z.object({ orderId: id("đơn hàng") });
+export const reopenPriceSchema = z.object({ itemId: id("dòng hàng"), orderId: id("đơn hàng") });
 
 export const searchTextSchema = z.string().trim().min(2).max(100);
 

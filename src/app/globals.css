@@ -84,6 +84,23 @@
     outline-offset: 2px;
     border-radius: var(--radius-sm);
   }
+  /* Tailwind v4 để con trỏ mặc định cho nút: mọi thứ bấm được phải hiện bàn tay. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="menuitem"],
+  a[href],
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"], [type="date"]):not(:disabled),
+  input[type="file"]:not(:disabled)::file-selector-button,
+  label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled)) {
+    cursor: pointer;
+  }
+  :disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
   ::selection {
     background: var(--color-primary-soft);
     color: var(--color-primary);

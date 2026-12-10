@@ -16,6 +16,7 @@ const SETTING_KEYS = [
   "default_volumetric_divisor",
   "default_allocation_method",
   "quote_reminder_days",
+  "email_enabled",
 ] as const;
 type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -81,6 +82,8 @@ export function formatSettingValue(
           : value === "manual"
             ? t("settings.defaults.allocManual")
             : String(value);
+    case "email_enabled":
+      return value === true ? t("settings.email.on") : t("settings.email.off");
     default:
       return typeof value === "string" ? value : JSON.stringify(value);
   }

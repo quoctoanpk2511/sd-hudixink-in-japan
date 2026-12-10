@@ -2,8 +2,22 @@ import type { MessageTree } from "../translate";
 
 /** Từ điển module "settings". Khoá dùng: t("settings.<khoá>"). */
 export const settingsVi = {
+  email: {
+    title: "Xác minh email · メール認証",
+    description:
+      "Khi bật, mỗi người phải nhập mã gửi về email ở lần đăng nhập đầu tiên và sau khi được đặt lại mật khẩu. Trang đăng nhập có thêm “Quên mật khẩu”. Cần cấu hình máy chủ gửi thư (SMTP) trong Supabase trước.",
+    on: "Đang bật",
+    off: "Đang tắt",
+    turnOn: "Bật xác minh email",
+    turnOff: "Tắt xác minh email",
+    test: "Gửi thử mã tới email của tôi",
+    verifyFirst: "Hãy xác minh email của bạn trước để chắc chắn hệ thống gửi được thư.",
+    turnedOn: "Đã bật xác minh email.",
+    turnedOff: "Đã tắt xác minh email.",
+  },
   description: "Tỷ giá và các giá trị mặc định của hệ thống. Mọi thay đổi đều lưu lại ai sửa, lúc nào, giá trị cũ và mới.",
   key: {
+    email_enabled: "Xác minh email",
     fx_rate_jpy_vnd: "Tỷ giá JPY → VND",
     default_markup_pct: "% lợi nhuận cộng thêm mặc định",
     markup_pct_retail: "% lợi nhuận: khách lẻ",
@@ -228,8 +242,22 @@ export const settingsVi = {
 };
 
 export const settingsEn: MessageTree<typeof settingsVi> = {
+  email: {
+    title: "Email verification · メール認証",
+    description:
+      "When on, everyone must enter a code sent to their email on first sign-in and after their password is reset. The sign-in page also shows “Forgot password”. Set up an email server (SMTP) in Supabase first.",
+    on: "On",
+    off: "Off",
+    turnOn: "Turn on email verification",
+    turnOff: "Turn off email verification",
+    test: "Send a test code to my email",
+    verifyFirst: "Verify your own email first to make sure the system can send mail.",
+    turnedOn: "Email verification turned on.",
+    turnedOff: "Email verification turned off.",
+  },
   description: "Exchange rate and system defaults. Every change records who made it, when, and the old and new values.",
   key: {
+    email_enabled: "Email verification",
     fx_rate_jpy_vnd: "JPY → VND exchange rate",
     default_markup_pct: "Default markup %",
     markup_pct_retail: "Markup %: retail",
