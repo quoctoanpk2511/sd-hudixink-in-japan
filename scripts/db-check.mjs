@@ -58,9 +58,7 @@ const SUPABASE_STUB = `
 
   grant usage on schema public, auth, extensions to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  -- Không cấp quyền mặc định trên bảng / hàm: giống project Supabase mới (từ 2026-05-30).
 `;
 
 let failures = 0;
@@ -175,8 +173,9 @@ async function main() {
   check("admin_jp có 17 quyền (… + settings.markup)", (await permsOf(USERS.jp)) === 17);
   check("admin_vn có 19 quyền (… + settings.markup)", (await permsOf(USERS.vn)) === 19);
 
-  const anonCustomers = await as(null, "select count(*)::int as n from public.customers");
-  check("anon không thấy khách hàng", anonCustomers.rows[0].n === 0);
+  check("anon không đọc được khách hàng", await rejects(() => as(null, "select * from public.customers")));
+  const svc = await db.query("select bool_and(has_table_privilege('service_role', oid, 'select, insert')) as ok from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'");
+  check("service_role (script tạo tài khoản) truy cập được mọi bảng", svc.rows[0].ok === true);
 
   check(
     "admin_jp không tạo được đơn hàng",

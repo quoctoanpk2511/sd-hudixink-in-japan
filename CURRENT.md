@@ -56,7 +56,7 @@ Quy ước i18n: từ điển tách theo module ở `src/i18n/messages/<module>.
 
 ## Ghi chú kỹ thuật
 
-- Migration mới nhất: `20261213000100_audit_coverage.sql`; trước đó `20261212000200_expiry_fixes.sql`; trước đó `20261212000100_markup_and_expiry.sql`; trước đó `20261211000300_profile_locale.sql`; trước đó `20261211000200_stock_transfer.sql`, `20261211000100_purchase_cost_privacy.sql`. Thêm file mới, không sửa file đã merge.
+- Migration mới nhất: `20261213000200_explicit_grants.sql` (bảng / view mới phải tự `grant`, project Supabase mới không cấp sẵn); trước đó `20261213000100_audit_coverage.sql`; trước đó `20261212000200_expiry_fixes.sql`; trước đó `20261212000100_markup_and_expiry.sql`; trước đó `20261211000300_profile_locale.sql`; trước đó `20261211000200_stock_transfer.sql`, `20261211000100_purchase_cost_privacy.sql`. Thêm file mới, không sửa file đã merge.
 - Local Supabase đã áp đủ migration (dữ liệu local đã bị `db reset` ngày 2026-12-11 — seed lại từ đầu). Áp migration mới **không mất dữ liệu**: `npx supabase migration up`. **Không** chạy `npx supabase db reset` nếu chưa hỏi chủ dự án; ghi rõ cấm lệnh này khi giao việc cho subagent.
 - `database.types.ts` sinh từ DB thật: `npm run db:types` rồi `npx prettier --write src/lib/supabase/database.types.ts`. Tham số tuỳ chọn của RPC là `undefined`, không phải `null`.
 - Giá / giá vốn bị khoá cột ở DB, chỉ đọc qua view tự lọc quyền: `v_order_item_prices`, `v_variant_prices`, `v_order_item_suggested_prices`, `v_purchase_item_costs`, `v_variant_vendor_history`.
