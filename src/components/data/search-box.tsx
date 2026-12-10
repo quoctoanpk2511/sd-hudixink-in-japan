@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
+import { BarcodeScanButton } from "./barcode-scanner";
 
 /**
  * Ô tìm kiếm: debounce rồi `router.replace` với `?q=`, giữ các param khác, reset `page`.
@@ -17,6 +18,7 @@ export function SearchBox({
   placeholder,
   label,
   delay = 350,
+  scan = false,
   className,
 }: {
   defaultValue?: string;
@@ -24,6 +26,8 @@ export function SearchBox({
   placeholder?: string;
   label?: string;
   delay?: number;
+  /** Thêm nút quét mã vạch: quét xong thì tìm theo mã đó. */
+  scan?: boolean;
   className?: string;
 }) {
   const t = useT();
@@ -51,10 +55,10 @@ export function SearchBox({
     timer.current = setTimeout(() => push(next), delay);
   }
 
-  return (
+  const form = (
     <form
       role="search"
-      className={cn("relative w-full sm:max-w-sm", className)}
+      className={cn("relative w-full sm:max-w-sm", scan && "flex-1", className)}
       onSubmit={(e) => {
         e.preventDefault();
         if (timer.current) clearTimeout(timer.current);
@@ -86,5 +90,18 @@ export function SearchBox({
         </button>
       ) : null}
     </form>
+  );
+  if (!scan) return form;
+  return (
+    <div className="flex w-full gap-2 sm:w-96">
+      {form}
+      <BarcodeScanButton
+        onScan={(code) => {
+          if (timer.current) clearTimeout(timer.current);
+          setValue(code);
+          push(code);
+        }}
+      />
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 # CURRENT — Công việc đang làm
 
 > Ghi chú tiến độ ngắn, cập nhật sau mỗi phần việc. Kế hoạch đầy đủ: [docs/PLAN.md](docs/PLAN.md) §9.
-> Cập nhật lần cuối: 2026-12-11 · nhánh `develop`
+> Cập nhật lần cuối: 2026-12-10 · nhánh `develop`
 
 ## Trạng thái tổng quan
 
@@ -9,15 +9,14 @@
 |---|---|
 | 0 — Nền tảng | ✅ Xong |
 | 1 — MVP thay thế Excel | ✅ Xong (đối chiếu Đợt 1 khớp số liệu, có E2E) |
-| 2 — Vận hành | ✅ Xong code, chờ chủ dự án thử trên trình duyệt |
+| 2 — Vận hành | ✅ Xong |
 | i18n VI/EN | ✅ Xong toàn bộ, gồm cả thông báo lỗi từ DB |
-| 3 — Mở rộng | ⏳ Chưa bắt đầu |
+| 3 — Mở rộng | 🟡 Xong PWA + quét JAN; còn lại theo PLAN §9 |
 
 ## ▶ Làm tiếp từ đây (phiên sau)
 
-1. Chủ dự án thử trên trình duyệt (danh sách ở mục "Đang chờ người dùng"), sửa lỗi phát hiện được.
-2. Bật Docker, chạy `npm run e2e` (spec đã sửa theo chữ mới nhưng chưa chạy).
-3. Giai đoạn 3 theo PLAN §9: hỏi chủ dự án chọn mục làm trước.
+1. Giai đoạn 3 (PLAN §9): link tra cứu đơn cho khách (cần chốt khách được thấy gì), % lãi theo nhóm khách (cần chốt số %), hạn sử dụng.
+2. Thử trên điện thoại thật: quét JAN bằng camera (cần HTTPS), cài app ra màn hình chính.
 
 Quy ước i18n: từ điển tách theo module ở `src/i18n/messages/<module>.ts` (vi + en cùng file). Thêm `raise exception` trong SQL hoặc thông báo zod mới thì thêm bản dịch vào `src/i18n/error-catalog.ts` (test báo nếu thiếu).
 
@@ -35,7 +34,7 @@ Quy ước i18n: từ điển tách theo module ở `src/i18n/messages/<module>.
 ## Đang chờ người dùng
 
 - **Tài khoản nhận tiền VietQR:** chủ shop nhập ở Cài đặt, rồi đối chiếu mã BIN ngân hàng. Không chặn app, chỉ nút tạo mã QR báo chưa cấu hình.
-- **Chưa thử trên trình duyệt thật:** bảng Kanban (kéo-thả chuột và cảm ứng), luồng chứng từ, các tab báo cáo mới, màn Hàng tồn + cảnh báo tiền cọc, giao diện tiếng Anh, dán danh sách.
+- **Cần thử trên điện thoại thật:** quét mã vạch bằng camera, kéo-thả Kanban bằng cảm ứng, cài app (PWA). E2E trên máy tính đã xanh.
 - Đã chốt trước đó (PLAN §10 #13–#17): Super Admin bật/tắt quyền xem lợi nhuận (Admin VN) và xem giá bán (Admin JP) ở `/admin/roles`, hiện bật cả hai; báo giá không có hạn, chỉ hiện số ngày đã báo; Admin JP giữ `payment.read`.
 
 ## Lịch sử commit gần đây

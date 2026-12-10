@@ -164,7 +164,7 @@ async function ProductList({ searchParams }: { searchParams: SearchParams }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchBox defaultValue={q} placeholder={t("masterData.product.list.searchPlaceholder")} label={t("masterData.product.list.searchLabel")} />
+        <SearchBox scan defaultValue={q} placeholder={t("masterData.product.list.searchPlaceholder")} label={t("masterData.product.list.searchLabel")} />
         {canWrite ? (
           <Link href="/products/new" className={buttonVariants({})}>
             <Plus aria-hidden="true" />

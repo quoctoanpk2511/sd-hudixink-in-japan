@@ -27,11 +27,11 @@ export default async function DashboardPage() {
         titleJa="概要"
         description={t("dashboard.description")}
       />
-      <p className="animate-fade-up mb-6 font-serif text-xl text-ink">
+      <div className="animate-fade-up mb-6 font-serif text-xl text-ink">
         <Suspense fallback={<Skeleton className="inline-block h-6 w-48 align-middle" />}>
           <Greeting />
         </Suspense>
-      </p>
+      </div>
       <Suspense fallback={<DashboardSkeleton />}>
         <Dashboard />
       </Suspense>

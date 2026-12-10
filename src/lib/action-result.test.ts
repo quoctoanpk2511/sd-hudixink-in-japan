@@ -55,3 +55,12 @@ describe("zodFail", () => {
     expect(r.fieldErrors["items.0.qty"]).toBe("Sai SL");
   });
 });
+
+describe("describeError · ràng buộc CHECK", () => {
+  const err = (name: string) => ({ code: "23514", message: `new row for relation "order_items" violates check constraint "${name}"` });
+  it("ràng buộc quen thuộc có câu riêng, còn lại dùng câu chung", () => {
+    expect(describeError(err("order_items_variant_required"), "vi")).toContain("chưa khớp sản phẩm");
+    expect(describeError(err("order_items_accepted_before_delivery"), "en")).toContain("not accepted");
+    expect(describeError(err("order_items_qty_check"), "vi")).toBe("Dữ liệu không hợp lệ so với quy tắc của hệ thống.");
+  });
+});

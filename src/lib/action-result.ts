@@ -19,6 +19,13 @@ async function requestLocale(): Promise<Locale> {
   }
 }
 
+/** Ràng buộc CHECK người dùng hay gặp → câu nói rõ phải sửa gì. */
+const CHECK_MESSAGES: Record<string, "common.ruleVariantRequired" | "common.ruleAcceptedFirst" | "common.rulePriceRequired"> = {
+  order_items_variant_required: "common.ruleVariantRequired",
+  order_items_accepted_before_delivery: "common.ruleAcceptedFirst",
+  order_items_price_when_quoted: "common.rulePriceRequired",
+};
+
 /**
  * Map lỗi sang câu thân thiện theo ngôn ngữ.
  * - PermissionError / 42501: thiếu quyền.
@@ -44,8 +51,10 @@ export function describeError(e: unknown, locale: Locale): string {
       return t("common.errorReference");
     case "23502":
       return t("common.errorMissing");
-    case "23514":
-      return t("common.errorRule");
+    case "23514": {
+      const key = CHECK_MESSAGES[/check constraint "([^"]+)"/.exec(message)?.[1] ?? ""];
+      return t(key ?? "common.errorRule");
+    }
     default:
       break;
   }

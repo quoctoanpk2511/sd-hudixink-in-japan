@@ -12,6 +12,7 @@ import { useT } from "@/i18n/client";
 import type { ActionResult } from "@/lib/action-result";
 import { formatJPY, formatVND } from "@/lib/format";
 import { ConfirmActionButton } from "./confirm-action-button";
+import { JanInput } from "./jan-input";
 import { useEntityAction } from "./use-entity-action";
 
 export type VariantView = {
@@ -97,7 +98,7 @@ export function VariantCard({
             <Input name="label" maxLength={100} placeholder={t("masterData.product.variant.labelPlaceholder")} defaultValue={f.val("label", variant?.label)} />
           </Field>
           <Field label={t("masterData.product.variant.janCode")} error={f.error("janCode")}>
-            <Input name="janCode" inputMode="numeric" maxLength={20} defaultValue={f.val("janCode", variant?.janCode)} />
+            <JanInput name="janCode" defaultValue={f.val("janCode", variant?.janCode)} />
           </Field>
           <Field label={t("masterData.product.variant.weightG")} error={f.error("weightG")}>
             <Input name="weightG" inputMode="numeric" defaultValue={f.val("weightG", variant?.weightG)} />

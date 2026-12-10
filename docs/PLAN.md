@@ -643,7 +643,7 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 - [x] Super Admin tạo vai trò mới và gán quyền trên giao diện (`/admin/roles`, có từ Giai đoạn 1)
 
 ### Giai đoạn 3 — Mở rộng
-- [ ] PWA, quét mã vạch JAN
+- [x] PWA (cài lên màn hình chính, không lưu offline), quét mã vạch JAN (danh sách sản phẩm, ô mã JAN của biến thể)
 - [ ] Link tra cứu đơn cho khách / cổng khách hàng
 - [ ] % lãi theo nhóm khách
 - [ ] Theo dõi hạn sử dụng

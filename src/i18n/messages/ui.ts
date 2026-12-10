@@ -2,6 +2,13 @@ import type { MessageTree } from "../translate";
 
 /** Từ điển component dùng chung. */
 export const uiVi = {
+  scan: {
+    button: "Quét mã vạch",
+    title: "Quét mã vạch JAN",
+    hint: "Đưa mã vạch trên bao bì vào khung hình.",
+    denied: "Bạn chưa cho phép dùng camera. Mở cài đặt trình duyệt để cấp quyền rồi thử lại.",
+    unavailable: "Không mở được camera trên thiết bị này. Bạn có thể nhập mã bằng tay.",
+  },
   bulkActions: "Thao tác hàng loạt",
   selectedCount: "Đã chọn {n} mục",
   clearSelection: "Bỏ chọn tất cả",
@@ -40,6 +47,13 @@ export const uiVi = {
 };
 
 export const uiEn: MessageTree<typeof uiVi> = {
+  scan: {
+    button: "Scan barcode",
+    title: "Scan JAN barcode",
+    hint: "Point the camera at the barcode on the package.",
+    denied: "Camera access is blocked. Allow it in your browser settings and try again.",
+    unavailable: "The camera could not be opened on this device. You can type the code instead.",
+  },
   bulkActions: "Bulk actions",
   selectedCount: "{n} selected",
   clearSelection: "Clear selection",
