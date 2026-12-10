@@ -4,7 +4,7 @@ Webapp quản lý mua hộ **mỹ phẩm và thực phẩm chức năng từ Nh�
 
 App chạy responsive trên điện thoại, máy tính bảng và máy tính.
 
-> **Trạng thái:** Giai đoạn 0 (nền tảng) đã hoàn thành: khung ứng dụng, đăng nhập, phân quyền (RBAC), schema và RLS, seed dữ liệu demo, CI. Giai đoạn 1 (MVP thay thế Excel) là bước tiếp theo. Kế hoạch chi tiết nằm ở [docs/PLAN.md](docs/PLAN.md).
+> **Trạng thái:** đã đủ chức năng (Giai đoạn 0–3), đang chuẩn bị đưa vào dùng thật. Tiến độ: [CURRENT.md](CURRENT.md). Kế hoạch: [docs/PLAN.md](docs/PLAN.md). Triển khai: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ---
 
@@ -19,7 +19,7 @@ Hiện tại đơn hàng và giá được quản lý bằng Excel (xem [report-
 
 ## Tính năng chính
 
-Bảng dưới là phạm vi mục tiêu theo [PLAN](docs/PLAN.md). Hiện mới Giai đoạn 0 hoàn thành; các chức năng nghiệp vụ chưa được triển khai.
+Chi tiết từng chức năng ở [PLAN](docs/PLAN.md).
 
 | Module | Chức năng |
 |---|---|
@@ -128,7 +128,7 @@ Không đưa `SUPABASE_SECRET_KEY` hoặc `.env*` lên Git hay trình duyệt.
 | `npm run typecheck` | `next typegen` rồi `tsc --noEmit` |
 | `npm test` | Unit test một lần (Vitest) |
 | `npm run test:watch` | Vitest ở chế độ watch |
-| `npm run db:check` | Chạy toàn bộ migration + seed trên PGlite và 49 kiểm tra RLS / tài chính. Không cần Docker |
+| `npm run db:check` | Chạy toàn bộ migration + seed trên PGlite và các kiểm tra RLS / tài chính. Không cần Docker |
 | `npm run db:types` | Sinh `src/lib/supabase/database.types.ts` từ schema local (cần `supabase start`) |
 | `npm run user:create -- ...` | Tạo tài khoản thật (xem mục trên) |
 | `npm run format` | Format toàn bộ repo bằng Prettier |

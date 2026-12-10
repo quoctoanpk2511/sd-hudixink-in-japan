@@ -105,6 +105,7 @@ test.describe("trang cần quyền hiện 'Không có quyền truy cập' (khôn
     { role: "vn", path: "/vendors", why: "Admin VN không có vendor.write" },
     { role: "vn", path: "/carriers", why: "Admin VN không có carrier.write" },
     { role: "vn", path: "/admin/users", why: "Admin VN không có user.manage" },
+    { role: "vn", path: "/admin/audit", why: "Admin VN không có user.manage" },
   ];
   for (const c of cases) {
     test(`${c.role} vào ${c.path}: ${c.why}`, async ({ browser }) => {

@@ -53,3 +53,18 @@ export function hasPermission(granted: readonly string[], rule: PermissionRule |
  * Thiếu finance.view_price thì DB trả null; ẩn hẳn màn thay vì hiện số 0 sai.
  */
 export const BALANCE_RULE = { allOf: ["payment.read", "finance.view_price"] } as const satisfies PermissionRule;
+
+/** Sao lưu toàn bộ dữ liệu: cần đủ quyền xem, nếu thiếu thì RLS lọc bớt và file bị thiếu mà không ai biết. */
+export const BACKUP_RULE = {
+  allOf: [
+    "user.manage",
+    "settings.write",
+    "finance.view_cost",
+    "finance.view_price",
+    "finance.view_profit",
+    "payment.read",
+    "order.read",
+    "product.read",
+    "customer.read",
+  ],
+} as const satisfies PermissionRule;

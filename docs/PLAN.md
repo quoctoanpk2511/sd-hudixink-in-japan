@@ -327,7 +327,7 @@ giá_gợi_ý/đv       = làm_tròn_lên( (giá_vốn_vnd + cước_ước_tín
 - P0: Gán dòng vào đợt, đổi trạng thái hàng loạt.
 - P1: Khách từ chối báo giá (`REJECTED`): món trở thành **hàng tồn** và có thể chuyển sang đơn của khách khác, giữ nguyên giá vốn.
 - P1: Document flow: xem cả chuỗi Wishlist → Đơn → Phiếu mua → Báo giá → Đợt → Giao → Thanh toán.
-- P2: In hoặc xuất phiếu giao hàng / phiếu thu (PDF, ảnh để gửi Zalo). Hiện chưa cần.
+- ~~P2: In hoặc xuất phiếu giao hàng / phiếu thu~~ (bỏ, §10 #21).
 
 ### 3.9 Thanh toán & Công nợ (AR)
 
@@ -647,7 +647,15 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 - ~~Link tra cứu đơn cho khách / cổng khách hàng~~ (bỏ, quyết định #18)
 - [x] % lãi theo nhóm khách (thẻ ở `/settings`, quyền `settings.markup`)
 - [x] Theo dõi hạn sử dụng (ghi ở chi tiết đơn, cảnh báo ở Tổng quan)
-- [ ] Phiếu giao hàng / phiếu thu (nếu cần)
+- ~~Phiếu giao hàng / phiếu thu~~ (bỏ, quyết định #21)
+
+### Giai đoạn 4 — Đưa vào dùng thật
+- [x] Nhật ký thao tác (`/admin/audit`, quyền `user.manage`; ghi cả thay đổi phân quyền và khoá tài khoản)
+- [x] Sao lưu toàn bộ dữ liệu ra Excel (nút ở `/settings`)
+- [x] Hướng dẫn triển khai và vận hành: [DEPLOY.md](DEPLOY.md)
+- [ ] Tạo Supabase Cloud + Vercel, tạo tài khoản thật, nhập dữ liệu (chủ dự án)
+- [ ] Thử trên điện thoại thật
+- [ ] Tài khoản VietQR
 
 ---
 
@@ -675,6 +683,7 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 | 18 | Khách hàng truy cập app | **Không**. App chỉ dành cho nội bộ | Bỏ link tra cứu đơn và cổng khách hàng (§3.3, Giai đoạn 3) |
 | 19 | % lãi | Mặc định **20%**. **Admin VN và Admin JP đều chỉnh được** (mặc định + theo nhóm khách); Super Admin bật / tắt quyền | Quyền mới `settings.markup`; ưu tiên khách → nhóm khách → sản phẩm → mặc định; không tính lại chứng từ cũ |
 | 20 | Hạn sử dụng | **Không bắt buộc**, cảnh báo trước **7 ngày** khi hàng chưa giao | `order_item_expiries`, `v_item_expiry`, `app_settings.expiry_warning_days` |
+| 21 | Phiếu giao hàng / phiếu thu | **Không cần**. Admin xác nhận trên app là đủ | Giao hàng: đổi trạng thái `DELIVERED`; thu tiền: ghi nhận ở màn Thu tiền; không in / xuất phiếu |
 
 ## 11. Câu hỏi còn mở
 

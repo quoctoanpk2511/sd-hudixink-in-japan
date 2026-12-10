@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, FileSpreadsheet } from "lucide-react";
+import { ArrowRight, DatabaseBackup, FileSpreadsheet } from "lucide-react";
 import { AccessDenied } from "@/components/layout/access-denied";
 import { getSessionUser } from "@/components/layout/session";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
+import { BACKUP_RULE } from "@/lib/permissions";
 import { getBankSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { jsonNumber, jsonString } from "../settings-meta";
@@ -180,6 +181,24 @@ export async function SettingsContent() {
             </span>
             <ArrowRight aria-hidden="true" className="size-5 text-ink-muted transition-transform group-hover:translate-x-0.5" />
           </Link>
+        </Card>
+      ) : null}
+
+      {can(user, BACKUP_RULE) ? (
+        <Card>
+          {/* <a> thường: đây là tải file, không phải chuyển trang. */}
+          <a
+            href="/settings/backup/export"
+            className="flex min-h-11 items-center gap-4 rounded-lg p-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+              <DatabaseBackup aria-hidden="true" className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-serif text-base font-semibold">{t("settings.backup.title")}</span>
+              <span className="block text-sm text-ink-muted">{t("settings.backup.description")}</span>
+            </span>
+          </a>
         </Card>
       ) : null}
     </div>

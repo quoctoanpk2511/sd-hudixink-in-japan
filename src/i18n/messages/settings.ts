@@ -97,6 +97,16 @@ export const settingsVi = {
     change: "Cũ → mới",
     changedTo: "đổi thành",
   },
+  backup: {
+    title: "Sao lưu dữ liệu · 控え",
+    description: "Tải toàn bộ dữ liệu ra file Excel. File có giá vốn và thông tin khách hàng: hãy giữ ở nơi riêng tư.",
+    noPermission: "Bạn không có quyền sao lưu dữ liệu.",
+    failed: "Chưa tạo được file sao lưu. Vui lòng thử lại.",
+    fileTitle: "Sao lưu dữ liệu",
+    createdAt: "Thời điểm",
+    table: "Bảng",
+    rows: "Số dòng",
+  },
   importCard: {
     title: "Nhập dữ liệu từ Excel · 取込",
     description: "Sản phẩm, đơn bán hàng theo file mẫu, hoặc báo cáo chuyến hàng cũ.",
@@ -312,6 +322,16 @@ export const settingsEn: MessageTree<typeof settingsVi> = {
     setting: "Setting",
     change: "Old → new",
     changedTo: "changed to",
+  },
+  backup: {
+    title: "Data backup · 控え",
+    description: "Download all data as an Excel file. It contains unit costs and customer details, so keep it private.",
+    noPermission: "You are not authorized to back up data.",
+    failed: "The backup file could not be created. Please try again.",
+    fileTitle: "Data backup",
+    createdAt: "Created at",
+    table: "Table",
+    rows: "Rows",
   },
   importCard: {
     title: "Import from Excel · 取込",

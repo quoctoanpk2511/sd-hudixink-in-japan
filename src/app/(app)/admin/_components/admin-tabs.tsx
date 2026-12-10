@@ -3,11 +3,12 @@ import { getT } from "@/i18n/server";
 import { cn } from "@/lib/utils";
 
 /** Tab chuyển giữa hai trang quản trị (link thật, server component). */
-export async function AdminTabs({ active }: { active: "users" | "roles" }) {
+export async function AdminTabs({ active }: { active: "users" | "roles" | "audit" }) {
   const t = await getT();
   const tabs = [
     { href: "/admin/users", key: "users", label: t("admin.tabUsers") },
     { href: "/admin/roles", key: "roles", label: t("admin.tabRoles") },
+    { href: "/admin/audit", key: "audit", label: t("admin.tabAudit") },
   ] as const;
   return (
     <nav aria-label={t("admin.tabsLabel")} className="mb-6 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">

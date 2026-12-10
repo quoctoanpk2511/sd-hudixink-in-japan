@@ -371,6 +371,7 @@ async function main() {
   await stockTransferChecks(db, as, rejects);
   await profileLocaleChecks(db, as, rejects);
   await markupExpiryChecks(db, as, rejects);
+  await auditChecks(db, as);
 
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
@@ -2317,4 +2318,32 @@ async function markupExpiryChecks(db, as, rejects) {
   const po = (await sys("select purchase_id from public.purchase_items where order_item_id = $1", [back.item]))[0].purchase_id;
   await as(USERS.jp, "select public.cancel_purchase($1, 'mua nhầm')", [po]);
   check("huỷ đơn mua thì bỏ hạn sử dụng của món đó", (await warn(back.item)) === undefined);
+}
+
+async function auditChecks(db, as) {
+  console.log("Nhật ký thao tác:");
+  const n = async (table) =>
+    (await db.query("select count(*)::int as n from public.audit_logs where table_name = $1", [table])).rows[0].n;
+  const role = (await db.query("select id from public.roles where code = 'admin_vn'")).rows[0].id;
+
+  const perms = await n("role_permissions");
+  await as(USERS.super, "delete from public.role_permissions where role_id = $1 and permission_code = 'settings.markup'", [role]);
+  await as(USERS.super, "insert into public.role_permissions (role_id, permission_code) values ($1, 'settings.markup')", [role]);
+  const last = (await db.query("select * from public.audit_logs where table_name = 'role_permissions' order by id desc limit 1")).rows[0];
+  check("gỡ rồi cấp quyền: ghi 2 dòng nhật ký, đúng người làm",
+    (await n("role_permissions")) === perms + 2 && last?.changed_by === USERS.super && last?.new_data.permission_code === "settings.markup");
+
+  const profiles = await n("profiles");
+  await as(USERS.vn, "update public.profiles set locale = 'en' where id = $1", [USERS.vn]);
+  await as(USERS.vn, "update public.profiles set locale = 'vi' where id = $1", [USERS.vn]);
+  check("đổi ngôn ngữ không ghi nhật ký", (await n("profiles")) === profiles);
+  await as(USERS.super, "update public.profiles set is_active = false where id = $1", [USERS.vn]);
+  await as(USERS.super, "update public.profiles set is_active = true where id = $1", [USERS.vn]);
+  check("khoá / mở tài khoản có ghi nhật ký", (await n("profiles")) === profiles + 2);
+
+  const seen = async (u) => (await as(u, "select count(*)::int as n from public.audit_logs")).rows[0].n;
+  check("chỉ Super Admin đọc được nhật ký",
+    (await seen(USERS.super)) > 0 && (await seen(USERS.jp)) === 0 && (await seen(USERS.vn)) === 0);
+  const gone = await as(USERS.super, "delete from public.audit_logs returning id").then((r) => r.rows.length, () => 0);
+  check("không ai xoá được nhật ký từ app", gone === 0);
 }
