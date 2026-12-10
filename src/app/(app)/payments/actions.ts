@@ -21,7 +21,7 @@ export async function recordPaymentAction(
   try {
     await requirePermission("payment.write");
   } catch (e) {
-    return { ok: false, error: toActionError(e) };
+    return { ok: false, error: await toActionError(e) };
   }
 
   const parsed = recordPaymentSchema.safeParse(recordPaymentFormToInput(formData));
@@ -58,7 +58,7 @@ export async function cancelPaymentAction(
   try {
     await requirePermission("payment.write");
   } catch (e) {
-    return { ok: false, error: toActionError(e) };
+    return { ok: false, error: await toActionError(e) };
   }
 
   const parsed = cancelPaymentSchema.safeParse({

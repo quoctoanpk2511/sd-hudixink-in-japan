@@ -1,5 +1,19 @@
 import type { MessageTree } from "../translate";
 import type { Messages } from "./vi";
+import { adminEn } from "./admin";
+import { batchesEn } from "./batches";
+import { dashboardEn } from "./dashboard";
+import { masterDataEn } from "./masterData";
+import { enumsEn } from "./enums";
+import { ordersEn } from "./orders";
+import { paymentsEn } from "./payments";
+import { purchasesEn } from "./purchases";
+import { quotesEn } from "./quotes";
+import { receivablesEn } from "./receivables";
+import { reportsEn } from "./reports";
+import { settingsEn } from "./settings";
+import { stockEn } from "./stock";
+import { uiEn } from "./ui";
 
 /** English dictionary — SAP SD / MM terminology (docs/GLOSSARY.md). Must mirror vi.ts exactly. */
 export const en: MessageTree<Messages> = {
@@ -25,6 +39,11 @@ export const en: MessageTree<Messages> = {
     back: "Back",
     errorGeneric: "Something went wrong. Please try again.",
     errorPermission: "You are not authorized to perform this action.",
+    errorDuplicate: "This record already exists.",
+    errorReference: "Related data does not exist or is still in use.",
+    errorMissing: "Required information is missing.",
+    errorRule: "The data does not meet the system's rules.",
+    errorInvalid: "The data is invalid.",
     accessDeniedTitle: "No authorization",
     accessDeniedBody: "Your account is not authorized to view this page.",
   },
@@ -130,4 +149,18 @@ export const en: MessageTree<Messages> = {
     ACCEPTED: "Accepted",
     REJECTED: "Rejected",
   },
+  orders: ordersEn,
+  quotes: quotesEn,
+  stock: stockEn,
+  purchases: purchasesEn,
+  batches: batchesEn,
+  payments: paymentsEn,
+  receivables: receivablesEn,
+  masterData: masterDataEn,
+  dashboard: dashboardEn,
+  reports: reportsEn,
+  settings: settingsEn,
+  admin: adminEn,
+  ui: uiEn,
+  enums: enumsEn,
 };

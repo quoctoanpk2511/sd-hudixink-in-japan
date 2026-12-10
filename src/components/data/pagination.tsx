@@ -1,10 +1,13 @@
+"use client";
+
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 import { clampPage, pageCount, pageRange, pageWindow } from "./pagination-utils";
 import { buildHref, type QueryParams } from "./query-string";
 
-/** Phân trang bằng link `?page=`. Server Component; `params` = query hiện có (để giữ q, tab, filter…). */
+/** Phân trang bằng link `?page=`; `params` = query hiện có (để giữ q, tab, filter…). */
 export function Pagination({
   page,
   pageSize,
@@ -20,6 +23,7 @@ export function Pagination({
   params?: QueryParams;
   className?: string;
 }) {
+  const t = useT();
   const pages = pageCount(total, pageSize);
   const current = clampPage(page, pages);
   const { from, to } = pageRange(current, pageSize, total);
@@ -28,15 +32,15 @@ export function Pagination({
     "inline-flex size-11 items-center justify-center rounded-md text-sm tabular-nums transition-colors lg:size-9";
 
   return (
-    <nav aria-label="Phân trang" className={cn("flex flex-col items-center gap-3 sm:flex-row sm:justify-between", className)}>
+    <nav aria-label={t("ui.pagination")} className={cn("flex flex-col items-center gap-3 sm:flex-row sm:justify-between", className)}>
       <p className="text-sm text-ink-muted tabular-nums" aria-live="polite">
-        {total === 0 ? "Không có bản ghi" : `${from}–${to} / ${total} bản ghi`}
+        {total === 0 ? t("ui.noRecords") : t("ui.recordRange", { from, to, total })}
       </p>
       {pages > 1 ? (
         <ul className="flex items-center gap-1">
           <li>
             {current > 1 ? (
-              <Link href={href(current - 1)} aria-label="Trang trước" className={cn(base, "border border-line-strong bg-card hover:bg-surface")}>
+              <Link href={href(current - 1)} aria-label={t("ui.prevPage")} className={cn(base, "border border-line-strong bg-card hover:bg-surface")}>
                 <ChevronLeft aria-hidden="true" className="size-4" />
               </Link>
             ) : (
@@ -54,7 +58,7 @@ export function Pagination({
               <li key={item} className="max-sm:not-first:not-last:[&:not(:has([aria-current]))]:hidden">
                 <Link
                   href={href(item)}
-                  aria-label={`Trang ${item}`}
+                  aria-label={t("ui.pageN", { n: item })}
                   aria-current={item === current ? "page" : undefined}
                   className={cn(
                     base,
@@ -70,7 +74,7 @@ export function Pagination({
           )}
           <li>
             {current < pages ? (
-              <Link href={href(current + 1)} aria-label="Trang sau" className={cn(base, "border border-line-strong bg-card hover:bg-surface")}>
+              <Link href={href(current + 1)} aria-label={t("ui.nextPage")} className={cn(base, "border border-line-strong bg-card hover:bg-surface")}>
                 <ChevronRight aria-hidden="true" className="size-4" />
               </Link>
             ) : (

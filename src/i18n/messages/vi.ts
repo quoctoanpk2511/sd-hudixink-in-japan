@@ -1,3 +1,18 @@
+import { adminVi } from "./admin";
+import { batchesVi } from "./batches";
+import { dashboardVi } from "./dashboard";
+import { masterDataVi } from "./masterData";
+import { enumsVi } from "./enums";
+import { ordersVi } from "./orders";
+import { paymentsVi } from "./payments";
+import { purchasesVi } from "./purchases";
+import { quotesVi } from "./quotes";
+import { receivablesVi } from "./receivables";
+import { reportsVi } from "./reports";
+import { settingsVi } from "./settings";
+import { stockVi } from "./stock";
+import { uiVi } from "./ui";
+
 /**
  * Từ điển tiếng Việt (bản gốc: quyết định hình dạng khoá). Thuật ngữ theo docs/GLOSSARY.md.
  * Thêm khoá ở đây thì bản tiếng Anh (en.ts) bắt buộc có khoá tương ứng (kiểm tra bằng kiểu + test).
@@ -25,6 +40,11 @@ export const vi = {
     back: "Quay lại",
     errorGeneric: "Đã xảy ra lỗi, vui lòng thử lại.",
     errorPermission: "Bạn không có quyền thực hiện thao tác này.",
+    errorDuplicate: "Dữ liệu bị trùng với bản ghi đã có.",
+    errorReference: "Dữ liệu liên quan không tồn tại hoặc đang được sử dụng.",
+    errorMissing: "Thiếu thông tin bắt buộc.",
+    errorRule: "Dữ liệu không hợp lệ so với quy tắc của hệ thống.",
+    errorInvalid: "Dữ liệu không hợp lệ.",
     accessDeniedTitle: "Không có quyền truy cập",
     accessDeniedBody: "Tài khoản của bạn chưa được cấp quyền xem trang này.",
   },
@@ -130,6 +150,20 @@ export const vi = {
     ACCEPTED: "Khách đã đồng ý",
     REJECTED: "Khách đã từ chối",
   },
+  orders: ordersVi,
+  quotes: quotesVi,
+  stock: stockVi,
+  purchases: purchasesVi,
+  batches: batchesVi,
+  payments: paymentsVi,
+  receivables: receivablesVi,
+  masterData: masterDataVi,
+  dashboard: dashboardVi,
+  reports: reportsVi,
+  settings: settingsVi,
+  admin: adminVi,
+  ui: uiVi,
+  enums: enumsVi,
 };
 
 export type Messages = typeof vi;

@@ -1,7 +1,6 @@
 import type { Key, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { SelectAllCheckbox } from "./bulk-action-bar";
-import { Checkbox } from "@/components/ui/checkbox";
+import { RowCheckbox, SelectAllCheckbox } from "./bulk-action-bar";
 
 export type DataColumn<T> = {
   key: string;
@@ -85,11 +84,10 @@ export function DataList<T>({
                 {selectable ? (
                   <td className="lg:w-12 lg:px-4 lg:py-3 max-lg:absolute max-lg:top-1 max-lg:right-1">
                     {selectable.isSelectable && !selectable.isSelectable(row) ? null : (
-                      <Checkbox
+                      <RowCheckbox
                         name={selName}
                         value={id}
                         form={selectable.formId}
-                        aria-label="Chọn dòng này"
                         className="max-lg:min-h-11 max-lg:min-w-11 max-lg:justify-center"
                       />
                     )}

@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 import { buildHref, type QueryParams } from "./query-string";
 
@@ -14,8 +17,8 @@ export function FilterChips({
   basePath,
   params = {},
   paramName = "status",
-  allLabel = "Tất cả",
-  label = "Bộ lọc",
+  allLabel,
+  label,
   className,
 }: {
   options: ChipOption[];
@@ -27,6 +30,7 @@ export function FilterChips({
   label?: string;
   className?: string;
 }) {
+  const t = useT();
   const hrefFor = (value?: string) => buildHref(basePath, params, { [paramName]: value, page: undefined });
   const chip = (selected: boolean) =>
     cn(
@@ -37,12 +41,12 @@ export function FilterChips({
     );
 
   return (
-    <nav aria-label={label} className={cn("-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0", className)}>
+    <nav aria-label={label ?? t("ui.filters")} className={cn("-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0", className)}>
       <ul className="flex min-w-max gap-2 sm:min-w-0 sm:flex-wrap">
-        {allLabel ? (
+        {allLabel !== null ? (
           <li>
             <Link href={hrefFor(undefined)} scroll={false} aria-current={!active ? "true" : undefined} className={chip(!active)}>
-              {allLabel}
+              {allLabel ?? t("common.all")}
             </Link>
           </li>
         ) : null}

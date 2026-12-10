@@ -35,7 +35,7 @@ async function deny(permission: Permission): Promise<ActionResult<never> | null>
   } catch (e) {
     const digest = (e as { digest?: unknown } | null)?.digest;
     if (typeof digest === "string" && digest.startsWith("NEXT_")) throw e;
-    return { ok: false, error: toActionError(e) };
+    return { ok: false, error: await toActionError(e) };
   }
 }
 

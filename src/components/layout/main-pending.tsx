@@ -23,7 +23,7 @@ function Skeleton({ kind }: { kind: RouteSkeletonKind }) {
   switch (kind) {
     case "dashboard":
       return (
-        <PageSkeletonFrame label="Đang tải tổng quan…">
+        <PageSkeletonFrame label="dashboard">
           <HeaderSkeleton />
           <DashboardSkeleton />
         </PageSkeletonFrame>

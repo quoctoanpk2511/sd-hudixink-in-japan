@@ -1,8 +1,9 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useT } from "@/i18n/client";
 
 function selector(name: string, formId?: string) {
   return `input[type="checkbox"][name="${name}"]${formId ? `[form="${formId}"]` : ""}`;
@@ -23,6 +24,7 @@ export function BulkActionBar({
   formId?: string;
   children: ReactNode;
 }) {
+  const t = useT();
   const [count, setCount] = useState(0);
 
   useEffect(() => {
@@ -48,17 +50,17 @@ export function BulkActionBar({
   return (
     <div
       role="region"
-      aria-label="Thao tác hàng loạt"
+      aria-label={t("ui.bulkActions")}
       className="animate-sheet-up fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center gap-2 rounded-xl border border-line-strong bg-card p-2 pl-4 shadow-pop lg:inset-x-auto lg:bottom-6 lg:left-1/2 lg:-translate-x-1/2"
     >
       <p className="mr-auto text-sm font-medium text-ink tabular-nums" aria-live="polite">
-        Đã chọn {count} dòng
+        {t("ui.selectedCount", { n: count })}
       </p>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
       <button
         type="button"
         onClick={clear}
-        aria-label="Bỏ chọn tất cả"
+        aria-label={t("ui.clearSelection")}
         className="inline-flex size-11 items-center justify-center rounded-md text-ink-muted hover:bg-surface hover:text-ink"
       >
         <X aria-hidden="true" className="size-4" />
@@ -68,7 +70,8 @@ export function BulkActionBar({
 }
 
 /** Checkbox "chọn tất cả" cho các dòng cùng `name`/`formId`; hỗ trợ trạng thái indeterminate. */
-export function SelectAllCheckbox({ name = "ids", formId, label = "Chọn tất cả" }: { name?: string; formId?: string; label?: string }) {
+export function SelectAllCheckbox({ name = "ids", formId, label }: { name?: string; formId?: string; label?: string }) {
+  const t = useT();
   const ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -89,7 +92,7 @@ export function SelectAllCheckbox({ name = "ids", formId, label = "Chọn tất 
     <Checkbox
       ref={ref}
       data-select-all={name}
-      aria-label={label}
+      aria-label={label ?? t("ui.selectAll")}
       className="min-h-0"
       onChange={(e) => {
         const on = e.currentTarget.checked;
@@ -102,4 +105,10 @@ export function SelectAllCheckbox({ name = "ids", formId, label = "Chọn tất 
       }}
     />
   );
+}
+
+/** Checkbox chọn một dòng (nhãn theo ngôn ngữ). */
+export function RowCheckbox(props: Omit<ComponentProps<typeof Checkbox>, "aria-label">) {
+  const t = useT();
+  return <Checkbox aria-label={t("ui.selectRow")} {...props} />;
 }

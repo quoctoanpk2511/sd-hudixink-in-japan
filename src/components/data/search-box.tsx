@@ -3,6 +3,7 @@
 import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,8 +14,8 @@ import { cn } from "@/lib/utils";
 export function SearchBox({
   defaultValue = "",
   paramName = "q",
-  placeholder = "Tìm kiếm…",
-  label = "Tìm kiếm",
+  placeholder,
+  label,
   delay = 350,
   className,
 }: {
@@ -25,6 +26,7 @@ export function SearchBox({
   delay?: number;
   className?: string;
 }) {
+  const t = useT();
   const router = useRouter();
   const [value, setValue] = useState(defaultValue);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -64,15 +66,15 @@ export function SearchBox({
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        aria-label={label}
+        placeholder={placeholder ?? t("ui.searchPlaceholder")}
+        aria-label={label ?? t("common.search")}
         autoComplete="off"
         className="h-11 w-full rounded-md border border-line-strong bg-card pr-10 pl-9 text-base text-ink placeholder:text-ink-muted/70 transition-colors hover:border-ink-muted/60 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary/30 sm:text-sm lg:h-10 [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? (
         <button
           type="button"
-          aria-label="Xoá từ khoá"
+          aria-label={t("ui.clearSearch")}
           onClick={() => {
             setValue("");
             if (timer.current) clearTimeout(timer.current);

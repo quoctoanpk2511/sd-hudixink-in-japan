@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingText, type LoadingKey } from "./loading-text";
 
 /** Vỏ chung của mọi khung chờ: role="status" + chữ đọc cho trình đọc màn hình. */
-export function PageSkeletonFrame({ children, label = "Đang tải…" }: { children: ReactNode; label?: string }) {
+export function PageSkeletonFrame({ children, label = "default" }: { children: ReactNode; label?: LoadingKey }) {
   return (
     <div role="status" aria-live="polite" aria-busy="true">
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">
+        <LoadingText k={label} />
+      </span>
       {children}
     </div>
   );
@@ -105,7 +108,7 @@ type ListPageSkeletonProps = {
   /** Có nút hành động ở tiêu đề không. */
   actions?: boolean;
   stats?: number;
-  label?: string;
+  label?: LoadingKey;
 };
 
 export function ListPageSkeleton({
@@ -114,7 +117,7 @@ export function ListPageSkeleton({
   filters = true,
   actions = true,
   stats = 0,
-  label = "Đang tải danh sách…",
+  label = "list",
 }: ListPageSkeletonProps) {
   return (
     <PageSkeletonFrame label={label}>
@@ -154,7 +157,7 @@ type DetailPageSkeletonProps = {
   stats?: number;
   tabs?: boolean;
   actions?: boolean;
-  label?: string;
+  label?: LoadingKey;
 };
 
 /** Trang chi tiết: tiêu đề, thẻ tóm tắt, (tab), danh sách dòng. */
@@ -163,7 +166,7 @@ export function DetailPageSkeleton({
   stats = 0,
   tabs = false,
   actions = true,
-  label = "Đang tải chi tiết…",
+  label = "detail",
 }: DetailPageSkeletonProps) {
   return (
     <PageSkeletonFrame label={label}>
@@ -193,11 +196,11 @@ export function DetailPageSkeleton({
 export function FormPageSkeleton({
   fields = 6,
   sections = 1,
-  label = "Đang tải biểu mẫu…",
+  label = "form",
 }: {
   fields?: number;
   sections?: number;
-  label?: string;
+  label?: LoadingKey;
 }) {
   return (
     <PageSkeletonFrame label={label}>
@@ -230,7 +233,7 @@ export function FormPageSkeleton({
 /** Biểu đồ / báo cáo: thẻ số liệu + hai khối lớn. */
 export function ReportPageSkeleton() {
   return (
-    <PageSkeletonFrame label="Đang tải báo cáo…">
+    <PageSkeletonFrame label="report">
       <HeaderSkeleton actions={false} />
       <div className="space-y-6">
         <StatsRowSkeleton count={4} />

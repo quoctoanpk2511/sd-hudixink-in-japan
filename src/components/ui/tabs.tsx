@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 import { buildHref } from "@/components/data/query-string";
 
@@ -14,7 +17,7 @@ export function Tabs({
   basePath,
   params = {},
   paramName = "tab",
-  label = "Chuyển tab",
+  label,
   className,
 }: {
   items: TabItem[];
@@ -25,15 +28,16 @@ export function Tabs({
   label?: string;
   className?: string;
 }) {
+  const t = useT();
   return (
-    <nav aria-label={label} className={cn("-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0", className)}>
+    <nav aria-label={label ?? t("ui.tabs")} className={cn("-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0", className)}>
       <ul className="flex min-w-max gap-1 border-b border-line">
-        {items.map((t) => {
-          const isActive = t.value === active;
+        {items.map((tab) => {
+          const isActive = tab.value === active;
           return (
-            <li key={t.value}>
+            <li key={tab.value}>
               <Link
-                href={buildHref(basePath, params, { [paramName]: t.value, page: undefined })}
+                href={buildHref(basePath, params, { [paramName]: tab.value, page: undefined })}
                 aria-current={isActive ? "page" : undefined}
                 scroll={false}
                 className={cn(
@@ -43,10 +47,10 @@ export function Tabs({
                     : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",
                 )}
               >
-                {t.label}
-                {t.count != null ? (
+                {tab.label}
+                {tab.count != null ? (
                   <span className="rounded-sm bg-surface px-1.5 text-xs leading-5 text-ink-muted tabular-nums">
-                    {t.count}
+                    {tab.count}
                   </span>
                 ) : null}
               </Link>

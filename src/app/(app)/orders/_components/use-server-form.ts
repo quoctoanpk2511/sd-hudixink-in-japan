@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { useT } from "@/i18n/client";
 import type { ActionResult } from "@/lib/action-result";
 
 /**
@@ -11,6 +12,7 @@ export function useServerForm<T>(
   action: (fd: FormData) => Promise<ActionResult<T>>,
   onSuccess?: (data: T) => void,
 ) {
+  const t = useT();
   const [pending, start] = useTransition();
   const [result, setResult] = useState<ActionResult<T> | null>(null);
 
@@ -22,7 +24,7 @@ export function useServerForm<T>(
       try {
         r = await action(fd);
       } catch {
-        r = { ok: false, error: "Không gửi được yêu cầu, vui lòng kiểm tra kết nối và thử lại." };
+        r = { ok: false, error: t("ui.networkError") };
       }
       setResult(r);
       if (r.ok) onSuccess?.(r.data);

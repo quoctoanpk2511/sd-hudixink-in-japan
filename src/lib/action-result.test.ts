@@ -1,27 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { runAction, toActionError, zodFail } from "./action-result";
+import { runAction, describeError, zodFail } from "./action-result";
 
-describe("toActionError", () => {
+describe("describeError", () => {
   it("42501 -> không có quyền", () => {
-    expect(toActionError({ code: "42501", message: "permission denied" })).toMatch(/không có quyền/);
+    expect(describeError({ code: "42501", message: "permission denied" }, "vi")).toMatch(/không có quyền/);
   });
-  it("PermissionError giữ message", () => {
-    const e = Object.assign(new Error("Bạn không có quyền X"), { name: "PermissionError" });
-    expect(toActionError(e)).toBe("Bạn không có quyền X");
+  it("PermissionError: câu chung theo ngôn ngữ, không lộ mã quyền", () => {
+    const e = Object.assign(new Error("thiếu quyền x.y"), { name: "PermissionError" });
+    expect(describeError(e, "vi")).toBe("Bạn không có quyền thực hiện thao tác này.");
+    expect(describeError(e, "en")).toBe("You are not authorized to perform this action.");
+  });
+  it("42501 từ RPC có câu cụ thể thì dịch câu đó", () => {
+    expect(describeError({ code: "42501", message: "Bạn không có quyền sửa đợt này" }, "en")).toBe("You are not authorized to edit this shipment.");
   });
   it("P0001 giữ message tiếng Việt của RPC", () => {
-    expect(toActionError({ code: "P0001", message: "Dòng chưa có giá vốn" })).toBe("Dòng chưa có giá vốn");
+    expect(describeError({ code: "P0001", message: "Dòng chưa có giá vốn" }, "vi")).toBe("Dòng chưa có giá vốn");
   });
   it("lỗi ràng buộc 23xxx", () => {
-    expect(toActionError({ code: "23505" })).toMatch(/trùng/);
-    expect(toActionError({ code: "23503" })).toMatch(/liên quan/);
-    expect(toActionError({ code: "23502" })).toMatch(/bắt buộc/);
-    expect(toActionError({ code: "23514" })).toMatch(/không hợp lệ/);
-    expect(toActionError({ code: "23000" })).toMatch(/không hợp lệ/);
+    expect(describeError({ code: "23505" }, "vi")).toMatch(/trùng/);
+    expect(describeError({ code: "23503" }, "vi")).toMatch(/liên quan/);
+    expect(describeError({ code: "23502" }, "vi")).toMatch(/bắt buộc/);
+    expect(describeError({ code: "23514" }, "vi")).toMatch(/không hợp lệ/);
+    expect(describeError({ code: "23000" }, "vi")).toMatch(/không hợp lệ/);
   });
   it("không lộ message kỹ thuật lạ", () => {
-    expect(toActionError(new Error("connection refused 10.0.0.1"))).toBe("Đã xảy ra lỗi, vui lòng thử lại.");
-    expect(toActionError(undefined)).toBe("Đã xảy ra lỗi, vui lòng thử lại.");
+    expect(describeError(new Error("connection refused 10.0.0.1"), "vi")).toBe("Đã xảy ra lỗi, vui lòng thử lại.");
+    expect(describeError(undefined, "vi")).toBe("Đã xảy ra lỗi, vui lòng thử lại.");
   });
 });
 
@@ -45,8 +49,8 @@ describe("runAction", () => {
 });
 
 describe("zodFail", () => {
-  it("gom lỗi theo field", () => {
-    const r = zodFail({ issues: [{ path: ["items", 0, "qty"], message: "Sai SL" }, { path: [], message: "Chung" }] });
+  it("gom lỗi theo field", async () => {
+    const r = await zodFail({ issues: [{ path: ["items", 0, "qty"], message: "Sai SL" }, { path: [], message: "Chung" }] });
     expect(r.error).toBe("Sai SL");
     expect(r.fieldErrors["items.0.qty"]).toBe("Sai SL");
   });

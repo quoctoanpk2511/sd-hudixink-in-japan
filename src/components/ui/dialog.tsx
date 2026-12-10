@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,7 +17,7 @@ export function Dialog({
   children,
   footer,
   className,
-  closeLabel = "Đóng",
+  closeLabel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -27,6 +28,7 @@ export function Dialog({
   className?: string;
   closeLabel?: string;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -78,7 +80,7 @@ export function Dialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label={closeLabel}
+            aria-label={closeLabel ?? t("common.close")}
             className="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface hover:text-ink"
           >
             <X aria-hidden="true" className="size-5" />

@@ -1,19 +1,23 @@
+"use client";
+
 import Link from "next/link";
+import { useT } from "@/i18n/client";
 import { ShieldAlert } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 export function AccessDenied() {
+  const t = useT();
   return (
     <Card>
       <EmptyState
         icon={ShieldAlert}
-        title="Không có quyền truy cập"
-        description="Tài khoản của bạn chưa được cấp quyền xem mục này. Nếu cần, hãy liên hệ Super Admin để được cấp quyền."
+        title={t("common.accessDeniedTitle")}
+        description={t("ui.accessDeniedBody")}
         action={
           <Link href="/" className={buttonVariants({ variant: "outline" })}>
-            Về trang tổng quan
+            {t("ui.backHome")}
           </Link>
         }
       />
