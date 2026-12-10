@@ -30,6 +30,7 @@ import { AddItemsDialog } from "./add-items-dialog";
 import { ItemStatusBadge, OrderStatusBadge, PriceStatusBadge } from "./badges";
 import { BULK_NAME, BulkItemActions } from "./bulk-item-actions";
 import { CancelOrderDialog } from "./cancel-order-dialog";
+import { DocumentFlow } from "./document-flow";
 import { EditHeaderDialog } from "./edit-header-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
 import { loadCollectingBatches } from "./items-view";
@@ -414,6 +415,8 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
           />
         </BulkActionBar>
       ) : null}
+
+      <DocumentFlow user={user} order={order} items={items} />
 
       <section aria-labelledby="history-title">
         <Card>

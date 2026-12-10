@@ -2,6 +2,9 @@ import "server-only";
 import { can, type CurrentUser } from "@/lib/auth";
 import { BALANCE_RULE } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { todayISO } from "../orders/_lib/order-logic";
+import { loadReportItems } from "../reports/_lib/load-items";
+import { monthKey, previousMonth, totals } from "../reports/_lib/profit";
 
 export type DashboardData = {
   needsReview: number | null;
@@ -13,6 +16,8 @@ export type DashboardData = {
   batches: { collecting: number; shipped: number } | null;
   receivableVnd: number | null;
   latestBatch: { code: string; name: string | null; revenueVnd: number | null; profitVnd: number | null } | null;
+  /** Tháng này và tháng trước (theo ngày đặt). profit null = không có quyền hoặc chưa có mục đủ dữ liệu. */
+  month: { revenue: number; prevRevenue: number; profit: number | null; prevProfit: number | null } | null;
   errors: number;
 };
 
@@ -34,9 +39,13 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
   const canRevenue = can(user, "report.revenue");
   const canProfit = can(user, "finance.view_profit");
 
+  const canMonth = canRevenue && can(user, "finance.view_price");
+  const thisMonth = monthKey(todayISO());
+  const lastMonth = previousMonth(thisMonth);
+
   const head = { count: "exact", head: true } as const;
 
-  const [needsReview, quoteQueue, quoteWaiting, quoteOldest, deposit, batches, balances, latest] = await Promise.all([
+  const [needsReview, quoteQueue, quoteWaiting, quoteOldest, deposit, batches, balances, latest, monthItems] = await Promise.all([
     canOrders ? count(supabase.from("v_data_quality").select("id", head).eq("needs_review", true)) : null,
     canQuote ? count(supabase.from("v_quote_queue").select("id", head)) : null,
     canQuote ? count(supabase.from("v_quote_waiting").select("id", head)) : null,
@@ -60,6 +69,12 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
           .gt("line_count", 0)
           .order("code", { ascending: false })
           .limit(1)
+      : null,
+    canMonth
+      ? loadReportItems(`${lastMonth}-01`).catch(() => {
+          errors += 1;
+          return null;
+        })
       : null,
   ]);
 
@@ -102,6 +117,13 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
     }
   }
 
+  let month: DashboardData["month"] = null;
+  if (monthItems) {
+    const cur = totals(monthItems.filter((i) => monthKey(i.order_date) === thisMonth));
+    const prev = totals(monthItems.filter((i) => monthKey(i.order_date) === lastMonth));
+    month = { revenue: cur.revenue, prevRevenue: prev.revenue, profit: cur.profit, prevProfit: prev.profit };
+  }
+
   return {
     needsReview,
     quoteQueue,
@@ -111,6 +133,7 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
     batches: batchCounts,
     receivableVnd,
     latestBatch,
+    month,
     errors,
   };
 }

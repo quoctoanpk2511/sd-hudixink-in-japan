@@ -10,15 +10,18 @@ import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { BatchesTab } from "./_components/batches-tab";
 import { CustomersTab } from "./_components/customers-tab";
+import { MonthsTab } from "./_components/months-tab";
+import { ProductsTab } from "./_components/products-tab";
 import { QualityTab } from "./_components/quality-tab";
 import { QuotesTab } from "./_components/quotes-tab";
+import { VarianceTab } from "./_components/variance-tab";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
   return { title: t("nav.reports") };
 }
 
-const TAB_VALUES = ["batches", "customers", "quality", "quotes"] as const;
+const TAB_VALUES = ["batches", "customers", "products", "months", "variance", "quality", "quotes"] as const;
 
 function TabSkeleton() {
   return (
@@ -35,24 +38,31 @@ function TabSkeleton() {
   );
 }
 
-async function ReportsBody({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+async function ReportsBody({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; group?: string | string[] }> }) {
   const [sp, user, t] = await Promise.all([searchParams, getSessionUser(), getT()]);
   if (!can(user, "report.revenue")) return <AccessDenied />;
 
   const requested = Array.isArray(sp.tab) ? sp.tab[0] : sp.tab;
   const active = TAB_VALUES.find((v) => v === requested) ?? "batches";
   const tabs = TAB_VALUES.map((v) => ({ value: v, label: t(`reports.tab.${v}`) }));
+  const canViewPrice = can(user, "finance.view_price");
   const canViewCost = can(user, "finance.view_cost");
   const canViewProfit = can(user, "finance.view_profit");
 
   return (
     <>
       <Tabs items={tabs} active={active} basePath="/reports" label={t("reports.tabsLabel")} className="mb-6" />
-      <Suspense key={active} fallback={<TabSkeleton />}>
+      <Suspense key={`${active}:${sp.group ?? ""}`} fallback={<TabSkeleton />}>
         {active === "batches" ? (
           <BatchesTab canViewCost={canViewCost} canViewProfit={canViewProfit} />
         ) : active === "customers" ? (
-          <CustomersTab canReadPayments={can(user, "payment.read")} canViewPrice={can(user, "finance.view_price")} />
+          <CustomersTab canReadPayments={can(user, "payment.read")} canViewPrice={canViewPrice} />
+        ) : active === "products" ? (
+          <ProductsTab group={Array.isArray(sp.group) ? sp.group[0] : sp.group} canViewPrice={canViewPrice} canViewProfit={canViewProfit} />
+        ) : active === "months" ? (
+          <MonthsTab canViewPrice={canViewPrice} canViewProfit={canViewProfit} />
+        ) : active === "variance" ? (
+          <VarianceTab allowed={canViewPrice && canViewCost && canViewProfit} />
         ) : active === "quality" ? (
           <QualityTab canViewCost={canViewCost} />
         ) : (
@@ -63,7 +73,7 @@ async function ReportsBody({ searchParams }: { searchParams: Promise<{ tab?: str
   );
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; group?: string | string[] }> }) {
   const t = await getT();
   return (
     <>

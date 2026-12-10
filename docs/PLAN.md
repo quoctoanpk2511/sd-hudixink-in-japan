@@ -638,8 +638,8 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 - [x] Danh sách đi mua theo người bán cho Admin JP (`/purchases/shopping`: gom theo lịch sử mua, giá ¥ lần trước, gợi ý nơi rẻ hơn, tick rồi tạo phiếu mua có sẵn cửa hàng và dòng)
 - [x] Dán danh sách tự do → tách dòng tự động (Tạo đơn / Thêm dòng: tách số lượng "x2", "2 hộp", "sl 2"…, tự khớp SKU khi điểm ≥ 0,8 và không mơ hồ, còn lại "Cần xác nhận")
 - [x] Khách từ chối báo giá → hàng tồn → chuyển sang khách khác (`/stock`; dòng cũ thành `TRANSFERRED`, dòng mới ở đơn khách nhận giữ giá vốn, vào Chờ báo giá; chuyển được một phần số lượng)
-- [ ] Kanban trạng thái, lịch sử chứng từ
-- [ ] Báo cáo theo khách / sản phẩm / tháng, LN ước tính so với thực tế, dashboard
+- [x] Kanban trạng thái (`/orders?tab=board`, kéo-thả chuột + cảm ứng) và luồng chứng từ trên chi tiết đơn
+- [x] Báo cáo theo khách / sản phẩm / thương hiệu / danh mục / tháng, lợi nhuận ước tính so với thực tế, số liệu tháng trên Tổng quan
 - [x] Super Admin tạo vai trò mới và gán quyền trên giao diện (`/admin/roles`, có từ Giai đoạn 1)
 
 ### Giai đoạn 3 — Mở rộng

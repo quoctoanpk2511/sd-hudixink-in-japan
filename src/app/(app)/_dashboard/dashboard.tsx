@@ -155,6 +155,28 @@ export async function Dashboard() {
               icon={<Scale />}
             />
           ) : null}
+          {d.month ? (
+            <KpiLink
+              href="/reports?tab=months"
+              label={t("dashboard.kpi.monthRevenue")}
+              detailLabel={detail(t("dashboard.kpi.monthRevenue"))}
+              value={formatVND(d.month.revenue)}
+              hint={t("dashboard.kpi.lastMonth", { amount: formatVND(d.month.prevRevenue) })}
+              tone="matcha"
+              icon={<TrendingUp />}
+            />
+          ) : null}
+          {d.month?.profit != null ? (
+            <KpiLink
+              href="/reports?tab=months"
+              label={t("dashboard.kpi.monthProfit")}
+              detailLabel={detail(t("dashboard.kpi.monthProfit"))}
+              value={formatVND(d.month.profit)}
+              hint={t("dashboard.kpi.lastMonth", { amount: formatVND(d.month.prevProfit) })}
+              tone="matcha"
+              icon={<Wallet />}
+            />
+          ) : null}
           {d.latestBatch?.revenueVnd != null ? (
             <KpiLink
               href="/reports"

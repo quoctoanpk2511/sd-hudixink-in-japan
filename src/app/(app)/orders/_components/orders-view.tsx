@@ -17,6 +17,7 @@ import { SearchBox } from "@/components/data/search-box";
 import type { Tables } from "@/lib/supabase/database.types";
 import { ORDER_STATUSES, isAwaitingDeposit, sanitizeSearch } from "../_lib/order-logic";
 import { OrderStatusBadge } from "./badges";
+import { BoardView } from "./board-view";
 import { ItemsView } from "./items-view";
 
 type Summary = Tables<"v_sales_order_summary">;
@@ -31,9 +32,10 @@ export function first(v: string | string[] | undefined): string | undefined {
 
 export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchParams }) {
   const t = await getT();
-  const tab = first(sp.tab) === "items" ? "items" : "orders";
+  const requested = first(sp.tab);
+  const tab = requested === "items" || requested === "board" ? requested : "orders";
   const params = {
-    tab: tab === "items" ? "items" : undefined,
+    tab: tab === "orders" ? undefined : tab,
     q: first(sp.q),
     status: first(sp.status),
     price: first(sp.price),
@@ -54,6 +56,7 @@ export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchPa
           items={[
             { value: "orders", label: t("nav.orders") },
             { value: "items", label: t("term.items") },
+            { value: "board", label: t("orders.board.tab") },
           ]}
           className="sm:flex-1"
         />
@@ -65,7 +68,13 @@ export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchPa
         ) : null}
       </div>
 
-      {tab === "orders" ? <OrdersTable user={user} params={params} page={parsePage(sp.page)} /> : <ItemsView user={user} params={params} page={parsePage(sp.page)} />}
+      {tab === "orders" ? (
+        <OrdersTable user={user} params={params} page={parsePage(sp.page)} />
+      ) : tab === "items" ? (
+        <ItemsView user={user} params={params} page={parsePage(sp.page)} />
+      ) : (
+        <BoardView user={user} q={params.q} />
+      )}
 
       {tab === "orders" && can(user, "order.create") ? (
         <Link

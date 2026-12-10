@@ -1,7 +1,7 @@
 # CURRENT — Công việc đang làm
 
 > Ghi chú tiến độ ngắn, cập nhật sau mỗi phần việc. Kế hoạch đầy đủ: [docs/PLAN.md](docs/PLAN.md) §9.
-> Cập nhật lần cuối: 2026-12-11 · nhánh `develop` · commit mới nhất `0e0c92d`
+> Cập nhật lần cuối: 2026-12-11 · nhánh `develop`
 
 ## Trạng thái tổng quan
 
@@ -9,40 +9,17 @@
 |---|---|
 | 0 — Nền tảng | ✅ Xong |
 | 1 — MVP thay thế Excel | ✅ Xong (đối chiếu Đợt 1 khớp số liệu, có E2E) |
-| 2 — Vận hành | 🟡 Đang làm: 6/8 mục |
-| i18n VI/EN | 🟡 Đang làm: nền tảng xong, còn chuyển từng module |
+| 2 — Vận hành | ✅ Xong code, chờ chủ dự án thử trên trình duyệt |
+| i18n VI/EN | ✅ Xong toàn bộ, gồm cả thông báo lỗi từ DB |
 | 3 — Mở rộng | ⏳ Chưa bắt đầu |
 
 ## ▶ Làm tiếp từ đây (phiên sau)
 
-**Việc đang dở: i18n VI/EN.** Quy ước (đã ghi trong CLAUDE.md): mọi chữ hiển thị mới / được sửa đi qua từ điển `src/i18n/messages/{vi,en}.ts`; thuật ngữ theo [docs/GLOSSARY.md](docs/GLOSSARY.md) (đã duyệt 2026-12-11, EN = SAP).
+1. Chủ dự án thử trên trình duyệt (danh sách ở mục "Đang chờ người dùng"), sửa lỗi phát hiện được.
+2. Bật Docker, chạy `npm run e2e` (spec đã sửa theo chữ mới nhưng chưa chạy).
+3. Giai đoạn 3 theo PLAN §9: hỏi chủ dự án chọn mục làm trước.
 
-Đã xong (`0e0c92d`):
-- Lõi `src/i18n/`: `config.ts`, `translate.ts` (t() có `{biến}`), `server.ts` (`getT()`, `getLocale()` — đọc cookie, phải nằm trong `<Suspense>`), `client.tsx` (`I18nProvider`, `useT()`, `useLocale()`), `locale-boundary.tsx`, `actions.ts` (`setLocaleAction`).
-- Vùng nội dung trang đã bọc `LocaleBoundary` trong `app-shell.tsx` → Client Component trong trang dùng `useT()` được ngay.
-- Ngôn ngữ nhớ theo tài khoản: `profiles.locale` + RPC `set_my_locale`; đăng nhập thì ghi cookie `hdx_locale` từ hồ sơ.
-- Nút `VI`/`EN` gọn: góc trên sidebar (desktop), bảng "Tất cả mục" (mobile), thẻ đăng nhập.
-- Đã dịch: menu, tên vai trò, aria của khung app, trang đăng nhập + lỗi đăng nhập (dạng mã lỗi).
-
-Cách chuyển một màn (mẫu):
-1. Thêm khoá vào `vi.ts` (gom theo module, ví dụ `orders: {...}`) rồi `en.ts` (kiểu bắt buộc đủ khoá; test `src/i18n/i18n.test.ts` kiểm tra khoá + biến khớp nhau).
-2. Server Component: `const t = await getT()`; Client Component: `const t = useT()`. Tiêu đề tab: `generateMetadata` dùng `getT()`.
-3. Nhãn trạng thái: dùng `t(\`itemStatus.${code}\`)`, `t(\`priceStatus.${code}\`)` thay cho `ITEM_STATUS_LABEL` / `PRICE_STATUS_LABEL`.
-4. Màn danh mục đang lấy tiêu đề qua `getNavItem()` (`products/_lib/nav-item.ts`) — tạm trả nhãn VI; khi chuyển màn thì dùng `t(\`nav.${labelKey}\`)`.
-5. E2E bấm theo chữ (`e2e/*.spec.ts`) phải sửa theo thuật ngữ mới.
-
-Thứ tự còn lại (mỗi mục một commit):
-- [ ] Nhãn trạng thái dùng chung (badges, `order-status.ts`, lịch sử) + **Đơn hàng** (`/orders`, tạo đơn, chi tiết, dán danh sách)
-- [ ] Báo giá (`/quotes`) + nội dung sao chép báo giá (`lib/quote-text.ts`)
-- [ ] Mua hàng (`/purchases`, danh sách cần mua) + Hàng tồn (`/stock`)
-- [ ] Chuyến hàng (`/batches`, file Excel xuất)
-- [ ] Thu tiền / Công nợ (`/payments`, `/receivables`, VietQR)
-- [ ] Danh mục: sản phẩm, khách hàng, nhà cung cấp, vận chuyển
-- [ ] Tổng quan (dashboard), Báo cáo, Cài đặt, Người dùng / Vai trò
-- [ ] Thông báo lỗi chung (`lib/action-result.ts`, zod messages trong `lib/schemas`)
-- [ ] ~280 thông báo lỗi từ DB (`raise exception` tiếng Việt): cần phương án mã lỗi → hỏi người dùng trước khi làm
-
-Sau i18n: quay lại Giai đoạn 2 (Kanban trạng thái + lịch sử chứng từ; báo cáo theo khách / sản phẩm / tháng).
+Quy ước i18n: từ điển tách theo module ở `src/i18n/messages/<module>.ts` (vi + en cùng file). Thêm `raise exception` trong SQL hoặc thông báo zod mới thì thêm bản dịch vào `src/i18n/error-catalog.ts` (test báo nếu thiếu).
 
 ## Giai đoạn 2 — chi tiết
 
@@ -51,21 +28,23 @@ Sau i18n: quay lại Giai đoạn 2 (Kanban trạng thái + lịch sử chứng 
 - [x] Danh sách đi mua theo người bán (`/purchases/shopping`, gom theo lịch sử mua)
 - [x] Dán danh sách tự do → tách dòng, tự khớp SKU (khung "Dán danh sách từ tin nhắn" ở Tạo đơn / Thêm dòng)
 - [x] Khách từ chối báo giá → hàng tồn → chuyển sang khách khác (`/stock`)
-- [ ] Kanban trạng thái, lịch sử chứng từ
-- [ ] Báo cáo theo khách / sản phẩm / tháng, LN ước tính so với thực tế, dashboard
+- [x] Kanban trạng thái (`/orders?tab=board`, kéo-thả chuột + cảm ứng) và luồng chứng từ trên chi tiết đơn
+- [x] Báo cáo theo khách / sản phẩm / thương hiệu / danh mục / tháng, lợi nhuận ước tính so với thực tế, số liệu tháng trên Tổng quan
 - [x] Super Admin tạo vai trò mới và gán quyền trên giao diện (`/admin/roles`)
 
 ## Đang chờ người dùng
 
-- **Hỏi:** đơn cũ tự thành "Đã huỷ" khi mọi món đã chuyển sang khách khác; nếu đơn đó có tiền cọc thì tiền cọc nằm lại trên đơn đã huỷ, chưa có cảnh báo. Giữ nguyên hay thêm cảnh báo trong hộp thoại chuyển hàng?
 - **Tài khoản nhận tiền VietQR:** chủ shop nhập ở Cài đặt, rồi đối chiếu mã BIN ngân hàng. Không chặn app, chỉ nút tạo mã QR báo chưa cấu hình.
-- **Chưa thử trên trình duyệt thật:** màn Hàng tồn, nút đổi ngôn ngữ, trang đăng nhập song ngữ, dán danh sách. E2E (`npm run e2e`) chưa chạy sau các thay đổi này (selector menu đã sửa theo tên mới).
+- **Chưa thử trên trình duyệt thật:** bảng Kanban (kéo-thả chuột và cảm ứng), luồng chứng từ, các tab báo cáo mới, màn Hàng tồn + cảnh báo tiền cọc, giao diện tiếng Anh, dán danh sách.
 - Đã chốt trước đó (PLAN §10 #13–#17): Super Admin bật/tắt quyền xem lợi nhuận (Admin VN) và xem giá bán (Admin JP) ở `/admin/roles`, hiện bật cả hai; báo giá không có hạn, chỉ hiện số ngày đã báo; Admin JP giữ `payment.read`.
 
 ## Lịch sử commit gần đây
 
 | Commit | Nội dung |
 |---|---|
+| (mới nhất) | Kanban, luồng chứng từ, báo cáo sản phẩm / tháng / ước tính–thực tế, số liệu tháng trên Tổng quan |
+| `f21e6e3` | Song ngữ toàn bộ giao diện, cảnh báo tiền cọc khi chuyển hàng tồn |
+| `be3ca29` | Dịch lỗi DB / form, tách từ điển theo module |
 | `0e0c92d` | Nền tảng i18n VI/EN, bảng thuật ngữ SAP, nút đổi ngôn ngữ nhớ theo tài khoản |
 | `f031644` | Hàng tồn: chuyển món khách từ chối sang khách khác (RPC `transfer_stock_item`, trạng thái `TRANSFERRED`) |
 | `b92c5f1` | Khoá giá mua ¥ ở DB (`v_purchase_item_costs`), màn phiếu mua đọc qua view |
