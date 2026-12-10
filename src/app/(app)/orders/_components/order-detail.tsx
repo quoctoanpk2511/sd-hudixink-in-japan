@@ -15,6 +15,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { BulkActionBar } from "@/components/data/bulk-action-bar";
 import { DataList, type DataColumn } from "@/components/data/data-list";
 import { isGoneStatus, isStockItem } from "@/lib/order-status";
+import { EXPIRY_PERMISSIONS, canTrackExpiry } from "../_lib/expiry";
+import { loadExpiries } from "../_lib/load-expiry";
 import { describeHistory, formatDateTime, type HistoryRow } from "../_lib/history";
 import {
   ORDER_CHANNEL_CODES,
@@ -33,6 +35,8 @@ import { CancelOrderDialog } from "./cancel-order-dialog";
 import { DocumentFlow } from "./document-flow";
 import { EditHeaderDialog } from "./edit-header-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
+import { ExpiryBadge } from "./expiry-badge";
+import { ExpiryDialog } from "./expiry-dialog";
 import { loadCollectingBatches } from "./items-view";
 
 type Detail = Tables<"v_order_item_details">;
@@ -116,7 +120,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   const itemIds = items.map((i) => i.id);
 
   const canBatch = can(user, "batch.write");
-  const [links, customerRes, addressRes, ownerRes, historyRes, batches] = await Promise.all([
+  const [links, customerRes, addressRes, ownerRes, historyRes, batches, expiries] = await Promise.all([
     loadTransferLinks(supabase, orderId, items, t),
     supabase.from("customers").select("id, code, name, phone").eq("id", order.customer_id).maybeSingle(),
     supabase
@@ -137,6 +141,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
           .limit(HISTORY_LIMIT)
       : Promise.resolve({ data: [] as HistoryRow[] }),
     canBatch ? loadCollectingBatches() : Promise.resolve([] as BatchOption[]),
+    loadExpiries(itemIds),
   ]);
 
   const customer = customerRes.data;
@@ -174,6 +179,7 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   const quoteWaiting = items.filter((i) => QUOTE_STATUSES.includes(i.status) && ["NOT_PRICED", "REJECTED"].includes(i.price_status)).length;
   const canQuote = can(user, "quote.write");
   const canTransfer = can(user, "order.update");
+  const canExpiry = can(user, { anyOf: EXPIRY_PERMISSIONS });
 
   const columns: DataColumn<Detail>[] = [
     { key: "no", header: "#", className: "w-10", hideOnMobile: true, cell: (r) => <span className="text-ink-muted tabular-nums">{r.line_no}</span> },
@@ -221,6 +227,14 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
               <ArrowRightLeft aria-hidden="true" className="size-3.5" />
               {t("orders.detail.stockTransfer")}
             </Link>
+          ) : null}
+          {expiries.get(r.id) || (canExpiry && canTrackExpiry(r.status)) ? (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              {expiries.get(r.id) ? <ExpiryBadge expiry={expiries.get(r.id)!} /> : null}
+              {canExpiry && canTrackExpiry(r.status) ? (
+                <ExpiryDialog itemId={r.id} title={r.requested_text} current={expiries.get(r.id)?.date ?? null} />
+              ) : null}
+            </div>
           ) : null}
           {r.needs_review ? (
             <p className="mt-1 inline-flex items-start gap-1.5 text-xs text-yamabuki-ink">

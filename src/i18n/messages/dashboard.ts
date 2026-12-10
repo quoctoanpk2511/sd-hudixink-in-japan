@@ -9,6 +9,7 @@ export const dashboardVi = {
     needsReview: "Mục đơn cần xác nhận",
     quoteQueue: "Mục chờ báo giá",
     awaitingDeposit: "Đơn chờ đặt cọc",
+    expiring: "Mục sắp hết hạn sử dụng",
   },
   kpi: {
     needsReview: "Mục cần xác nhận",
@@ -49,6 +50,7 @@ export const dashboardEn: MessageTree<typeof dashboardVi> = {
     needsReview: "Items to confirm",
     quoteQueue: "Items awaiting quotation",
     awaitingDeposit: "Orders awaiting down payment",
+    expiring: "Items expiring soon",
   },
   kpi: {
     needsReview: "Items to confirm",

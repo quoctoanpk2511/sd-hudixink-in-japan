@@ -28,6 +28,7 @@ export const PERMISSIONS = [
   "report.revenue",
   "report.profit",
   "settings.fx",
+  "settings.markup",
   "settings.write",
   "user.manage",
   "role.manage",

@@ -11,11 +11,11 @@
 | 1 — MVP thay thế Excel | ✅ Xong (đối chiếu Đợt 1 khớp số liệu, có E2E) |
 | 2 — Vận hành | ✅ Xong |
 | i18n VI/EN | ✅ Xong toàn bộ, gồm cả thông báo lỗi từ DB |
-| 3 — Mở rộng | 🟡 Xong PWA + quét JAN; còn lại theo PLAN §9 |
+| 3 — Mở rộng | 🟡 Xong PWA, quét JAN, % lãi theo nhóm khách, hạn sử dụng; link cho khách đã bỏ |
 
 ## ▶ Làm tiếp từ đây (phiên sau)
 
-1. Giai đoạn 3 (PLAN §9): link tra cứu đơn cho khách (cần chốt khách được thấy gì), % lãi theo nhóm khách (cần chốt số %), hạn sử dụng.
+1. Giai đoạn 3 còn phiếu giao hàng / phiếu thu (PLAN ghi "nếu cần", hỏi chủ dự án). Trước khi deploy: áp `20261212000100_markup_and_expiry.sql` và `20261212000200_expiry_fixes.sql` lên Supabase cloud.
 2. Thử trên điện thoại thật: quét JAN bằng camera (cần HTTPS), cài app ra màn hình chính.
 
 Quy ước i18n: từ điển tách theo module ở `src/i18n/messages/<module>.ts` (vi + en cùng file). Thêm `raise exception` trong SQL hoặc thông báo zod mới thì thêm bản dịch vào `src/i18n/error-catalog.ts` (test báo nếu thiếu).
@@ -55,7 +55,7 @@ Quy ước i18n: từ điển tách theo module ở `src/i18n/messages/<module>.
 
 ## Ghi chú kỹ thuật
 
-- Migration mới nhất: `20261211000300_profile_locale.sql`; trước đó `20261211000200_stock_transfer.sql`, `20261211000100_purchase_cost_privacy.sql`. Thêm file mới, không sửa file đã merge.
+- Migration mới nhất: `20261212000200_expiry_fixes.sql`; trước đó `20261212000100_markup_and_expiry.sql`; trước đó `20261211000300_profile_locale.sql`; trước đó `20261211000200_stock_transfer.sql`, `20261211000100_purchase_cost_privacy.sql`. Thêm file mới, không sửa file đã merge.
 - Local Supabase đã áp đủ migration (dữ liệu local đã bị `db reset` ngày 2026-12-11 — seed lại từ đầu). Áp migration mới **không mất dữ liệu**: `npx supabase migration up`. **Không** chạy `npx supabase db reset` nếu chưa hỏi chủ dự án; ghi rõ cấm lệnh này khi giao việc cho subagent.
 - `database.types.ts` sinh từ DB thật: `npm run db:types` rồi `npx prettier --write src/lib/supabase/database.types.ts`. Tham số tuỳ chọn của RPC là `undefined`, không phải `null`.
 - Giá / giá vốn bị khoá cột ở DB, chỉ đọc qua view tự lọc quyền: `v_order_item_prices`, `v_variant_prices`, `v_order_item_suggested_prices`, `v_purchase_item_costs`, `v_variant_vendor_history`.

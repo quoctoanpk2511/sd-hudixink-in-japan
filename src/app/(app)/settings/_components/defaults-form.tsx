@@ -12,7 +12,6 @@ import type { ActionResult } from "@/lib/action-result";
 import { updateDefaultsAction } from "../actions";
 
 export type DefaultsValues = {
-  defaultMarkupPct: number;
   priceRoundingVnd: number;
   defaultPackingPerUnitVnd: number;
   defaultDepositPct: number;
@@ -35,10 +34,7 @@ export function DefaultsForm({
 
   return (
     <form action={action} className="space-y-6" noValidate>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label={t("settings.defaults.markup")} hint={t("settings.defaults.markupHint")} error={err("defaultMarkupPct")}>
-          <Input name="defaultMarkupPct" inputMode="decimal" defaultValue={String(values.defaultMarkupPct)} />
-        </Field>
+      <div key={JSON.stringify(values)} className="grid gap-5 sm:grid-cols-2">
         <Field label={t("settings.defaults.rounding")} hint={t("settings.defaults.roundingHint")} error={err("priceRoundingVnd")}>
           <MoneyInput name="priceRoundingVnd" defaultValue={values.priceRoundingVnd} />
         </Field>

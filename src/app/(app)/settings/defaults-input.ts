@@ -4,7 +4,7 @@ import { appSettingsSchema, optionalPercent } from "@/lib/schemas";
 const toNum = (v: unknown) => (typeof v === "string" ? (v.trim() === "" ? undefined : Number(v.trim().replace(",", "."))) : v);
 
 /** appSettingsSchema + hai khoá còn thiếu (cách tính cân, hệ số thể tích); cọc tối đa 100%. */
-export const defaultsSchema = appSettingsSchema.extend({
+export const defaultsSchema = appSettingsSchema.omit({ defaultMarkupPct: true }).extend({
   defaultDepositPct: optionalPercent("% cọc mặc định").refine((v) => v == null || v <= 100, {
     error: "% cọc tối đa 100",
   }),
@@ -30,7 +30,6 @@ export type SettingEntry = { key: string; value: number | string };
 /** Input đã validate -> danh sách (key, giá trị jsonb) để ghi vào app_settings. */
 export function toSettingEntries(input: DefaultsInput): SettingEntry[] {
   return [
-    { key: "default_markup_pct", value: input.defaultMarkupPct ?? 0 },
     { key: "price_rounding_vnd", value: input.priceRoundingVnd },
     { key: "default_packing_per_unit_vnd", value: input.defaultPackingPerUnitVnd },
     { key: "default_deposit_pct", value: input.defaultDepositPct ?? 0 },

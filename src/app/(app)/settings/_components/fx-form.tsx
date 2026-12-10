@@ -16,7 +16,7 @@ export function FxForm({ current }: { current: number }) {
 
   return (
     <form action={action} className="space-y-4" noValidate>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div key={current} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Field
           label={t("settings.fx.newRate")}
           hint={t("settings.fx.hint")}

@@ -68,7 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: "groupAdmin",
     items: [
       { href: "/reports", labelKey: "reports", labelJa: "報告", icon: "reports", permission: "report.revenue" },
-      { href: "/settings", labelKey: "settings", labelJa: "設定", icon: "settings", permission: { anyOf: ["settings.write", "settings.fx"] } },
+      { href: "/settings", labelKey: "settings", labelJa: "設定", icon: "settings", permission: { anyOf: ["settings.write", "settings.fx", "settings.markup"] } },
       { href: "/admin/users", labelKey: "users", labelJa: "利用者", icon: "users", permission: "user.manage" },
     ],
   },

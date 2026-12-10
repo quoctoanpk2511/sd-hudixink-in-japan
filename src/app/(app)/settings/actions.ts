@@ -7,6 +7,7 @@ import type { Permission } from "@/lib/permissions";
 import { bankSettingsSchema, fxRateSchema } from "@/lib/schemas";
 import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
+import { markupSchema, toMarkupEntries } from "./markup-input";
 import { defaultsSchema, formDataToObject, toSettingEntries } from "./defaults-input";
 
 /** Kiểm tra quyền (một trong các quyền) bên trong runAction để lỗi thành ActionResult. */
@@ -35,6 +36,26 @@ export async function updateFxRateAction(_prev: ActionResult | null, formData: F
     if (error) throw error;
     if (!data?.length) throw new PermissionError("settings.fx");
   }, t("settings.fx.saved"));
+  if (result.ok) revalidatePath("/settings");
+  return result;
+}
+
+/** % lãi mặc định và theo nhóm khách: cần settings.markup hoặc settings.write. Không đổi chứng từ cũ. */
+export async function updateMarkupAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
+  const allowed = await gate(["settings.markup", "settings.write"]);
+  if (!allowed.ok) return allowed;
+  const parsed = markupSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return zodFail(parsed.error);
+
+  const result = await runAction(async () => {
+    const supabase = await createClient();
+    for (const { key, value } of toMarkupEntries(parsed.data)) {
+      const { data, error } = await supabase.from("app_settings").update({ value }).eq("key", key).select("key");
+      if (error) throw error;
+      if (!data?.length) throw new PermissionError("settings.markup");
+    }
+  }, t("settings.markup.saved"));
   if (result.ok) revalidatePath("/settings");
   return result;
 }

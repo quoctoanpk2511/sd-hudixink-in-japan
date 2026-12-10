@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MAX_PASTE_CHARS } from "./paste-list";
-import { ORDER_CHANNELS, checkbox, id, optionalId, optionalPercent, optionalText } from "@/lib/schemas";
+import { ORDER_CHANNELS, checkbox, dateStr, id, optionalId, optionalPercent, optionalText } from "@/lib/schemas";
 
 export const updateOrderHeaderSchema = z.object({
   orderId: id("đơn hàng"),
@@ -21,6 +21,12 @@ export const updateItemSchema = z.object({
   needsReview: checkbox,
   reviewReason: optionalText(300),
   confirm: checkbox,
+});
+
+/** Hạn sử dụng: để trống = xoá. */
+export const itemExpirySchema = z.object({
+  itemId: id("dòng hàng"),
+  expiryDate: z.union([z.literal(""), dateStr("Ngày").refine((s) => !Number.isNaN(Date.parse(s)), { error: "Ngày không hợp lệ" })]),
 });
 
 export const cancelOrderSchema = z.object({

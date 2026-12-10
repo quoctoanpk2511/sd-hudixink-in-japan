@@ -78,11 +78,13 @@ describe("cost / suggested price", () => {
     ).toBe(112500);
   });
   it("markup precedence", () => {
-    expect(resolveMarkup(30, 25)).toBe(30);
-    expect(resolveMarkup(null, 25)).toBe(25);
-    expect(resolveMarkup(null, null)).toBe(20);
-    expect(resolveMarkup(0, 25)).toBe(0);
-    expect(resolveMarkup(undefined, undefined, 15)).toBe(15);
+    expect(resolveMarkup(30, 10, 25)).toBe(30);
+    expect(resolveMarkup(null, 10, 25)).toBe(10);
+    expect(resolveMarkup(null, 0, 25)).toBe(0);
+    expect(resolveMarkup(null, null, 25)).toBe(25);
+    expect(resolveMarkup(null, null, null)).toBe(20);
+    expect(resolveMarkup(0, 10, 25)).toBe(0);
+    expect(resolveMarkup(undefined, undefined, undefined, 15)).toBe(15);
   });
 });
 

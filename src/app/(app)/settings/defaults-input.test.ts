@@ -7,7 +7,6 @@ import { formatSettingValue, settingLabel } from "./settings-meta";
 function form(over: Record<string, string> = {}) {
   const fd = new FormData();
   const base: Record<string, string> = {
-    defaultMarkupPct: "20",
     priceRoundingVnd: "5.000",
     defaultPackingPerUnitVnd: "10000",
     defaultDepositPct: "30",
@@ -28,7 +27,6 @@ describe("defaultsSchema + toSettingEntries", () => {
     if (!r.success) return;
     const entries = Object.fromEntries(toSettingEntries(r.data).map((e) => [e.key, e.value]));
     expect(entries).toMatchObject({
-      default_markup_pct: 20,
       price_rounding_vnd: 5000,
       default_packing_per_unit_vnd: 10000,
       default_deposit_pct: 30,
@@ -38,10 +36,9 @@ describe("defaultsSchema + toSettingEntries", () => {
       default_allocation_method: "by_weight",
     });
   });
-  it("từ chối cọc > 100, cách tính cân sai, thiếu % lãi", () => {
+  it("từ chối cọc > 100, cách tính cân sai", () => {
     expect(defaultsSchema.safeParse(formDataToObject(form({ defaultDepositPct: "150" }))).success).toBe(false);
     expect(defaultsSchema.safeParse(formDataToObject(form({ defaultWeightBasis: "x" }))).success).toBe(false);
-    expect(defaultsSchema.safeParse(formDataToObject(form({ defaultMarkupPct: "" }))).success).toBe(false);
   });
 });
 

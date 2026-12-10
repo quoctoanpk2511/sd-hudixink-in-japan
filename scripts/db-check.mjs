@@ -139,7 +139,7 @@ async function main() {
            public.current_fx_rate() as fx,
            (select count(*) from public.profiles)::int as profiles`);
   const c = counts.rows[0];
-  check("28 quyền", c.perms === 28, `got ${c.perms}`);
+  check("29 quyền", c.perms === 29, `got ${c.perms}`);
   check("3 vai trò hệ thống", c.roles === 3, `got ${c.roles}`);
   check("tỷ giá mặc định 170", Number(c.fx) === 170, `got ${c.fx}`);
   check("4 profile được tạo từ auth.users", c.profiles === 4, `got ${c.profiles}`);
@@ -169,11 +169,11 @@ async function main() {
   console.log("Phân quyền:");
   const permsOf = async (u) =>
     (await as(u, "select count(*)::int as n from public.current_permissions()")).rows[0].n;
-  check("super_admin có đủ 28 quyền", (await permsOf(USERS.super)) === 28);
+  check("super_admin có đủ 29 quyền", (await permsOf(USERS.super)) === 29);
   // 11 / 15 quyền theo PLAN §7.3 + quyền xem tạm thời (hợp đồng Giai đoạn 1 §0.1)
   // + finance.view_price (quyết định 2026-12-09, 20261210000200_price_visibility.sql)
-  check("admin_jp có 16 quyền (11 + 4 quyền xem tạm thời + view_price)", (await permsOf(USERS.jp)) === 16);
-  check("admin_vn có 18 quyền (15 + 2 quyền xem tạm thời + view_price)", (await permsOf(USERS.vn)) === 18);
+  check("admin_jp có 17 quyền (… + settings.markup)", (await permsOf(USERS.jp)) === 17);
+  check("admin_vn có 19 quyền (… + settings.markup)", (await permsOf(USERS.vn)) === 19);
 
   const anonCustomers = await as(null, "select count(*)::int as n from public.customers");
   check("anon không thấy khách hàng", anonCustomers.rows[0].n === 0);
@@ -198,9 +198,9 @@ async function main() {
   check("admin_jp sửa được tỷ giá", fxUpdate.rows.length === 1);
   const markupUpdate = await as(
     USERS.jp,
-    "update public.app_settings set value = '30' where key = 'default_markup_pct' returning key",
+    "update public.app_settings set value = '1000' where key = 'price_rounding_vnd' returning key",
   );
-  check("admin_jp không sửa được % lãi", markupUpdate.rows.length === 0);
+  check("admin_jp không sửa được bước làm tròn giá (cần settings.write)", markupUpdate.rows.length === 0);
   const hist = await db.query(
     "select new_value, changed_by from public.app_settings_history where key = 'fx_rate_jpy_vnd' order by id desc limit 1",
   );
@@ -370,6 +370,7 @@ async function main() {
   await purchaseCostPrivacyChecks(db, as, rejects);
   await stockTransferChecks(db, as, rejects);
   await profileLocaleChecks(db, as, rejects);
+  await markupExpiryChecks(db, as, rejects);
 
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
@@ -2236,4 +2237,84 @@ async function profileLocaleChecks(db, as, rejects) {
 
   await as(USERS.vn, "select public.set_my_locale('vi')");
   check("đổi lại về 'vi'", (await localeOf(USERS.vn)) === "vi");
+}
+
+/** % lãi theo nhóm khách (settings.markup) và hạn sử dụng (20261212000100). */
+async function markupExpiryChecks(db, as, rejects) {
+  const sys = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const val = async (u, sql, params = []) => Object.values((await as(u, sql, params)).rows[0] ?? {})[0];
+  const setMarkup = async (u, key, value) =>
+    (await as(u, "update public.app_settings set value = $2::jsonb where key = $1 returning key", [key, value])).rows.length;
+
+  console.log("% lãi theo nhóm khách:");
+  check("Admin VN sửa được % lãi mặc định", (await setMarkup(USERS.vn, "default_markup_pct", "20")) === 1);
+  check("Admin JP sửa được % lãi nhóm khách", (await setMarkup(USERS.jp, "markup_pct_family", "5")) === 1);
+  check("Admin VN không sửa được cài đặt khác (tỷ giá, làm tròn, tài khoản)",
+    (await setMarkup(USERS.vn, "fx_rate_jpy_vnd", "999")) === 0
+      && (await setMarkup(USERS.vn, "price_rounding_vnd", "1")) === 0
+      && (await setMarkup(USERS.vn, "bank_account_no", '"1"')) === 0);
+  check("từ chối % lãi âm / chữ", (await rejects(() => setMarkup(USERS.vn, "markup_pct_family", "-1")))
+    && (await rejects(() => setMarkup(USERS.vn, "markup_pct_family", '"abc"'))));
+  const role = (await sys("select id from public.roles where code = 'admin_vn'"))[0].id;
+  await sys("delete from public.role_permissions where role_id = $1 and permission_code = 'settings.markup'", [role]);
+  check("Super Admin gỡ quyền thì Admin VN hết sửa được", (await setMarkup(USERS.vn, "default_markup_pct", "30")) === 0);
+  await sys("insert into public.role_permissions (role_id, permission_code) values ($1, 'settings.markup')", [role]);
+
+  const variant = (await sys("select id from public.product_variants where is_active order by variant_sku limit 1"))[0].id;
+  await sys("update public.products set markup_pct = null where id = (select product_id from public.product_variants where id = $1)", [variant]);
+  const buy = async (group, own = null) => {
+    const cust = (await sys(
+      "insert into public.customers (code, name, group_code, markup_pct) values ('MK-' || gen_random_uuid(), 'Khách markup', $1, $2) returning id",
+      [group, own]))[0].id;
+    const so = await val(USERS.vn, "select public.create_sales_order($1, null, null, 'zalo', null, null, $2::jsonb)",
+      [cust, JSON.stringify([{ requested_text: "x", variant_id: variant, qty: 2 }])]);
+    const it = (await sys("select id, status from public.order_items where sales_order_id = $1", [so]))[0];
+    if (it.status === "WISHLIST") await as(USERS.vn, "select public.set_order_items_status($1::uuid[], 'CONFIRMED')", [`{${it.id}}`]);
+    await as(USERS.jp, "select public.create_purchase(null, null, null, $1::jsonb)", [JSON.stringify([{ order_item_id: it.id, unit_cost_jpy: 1000 }])]);
+    return { item: it.id, markup: Number((await sys("select markup_pct from public.order_item_costs where order_item_id = $1", [it.id]))[0].markup_pct) };
+  };
+  const fam = await buy("family");
+  check("nhóm đã đặt % thì dùng % của nhóm", fam.markup === 5, String(fam.markup));
+  check("nhóm để trống thì dùng % mặc định", (await buy("retail")).markup === 20);
+  check("% riêng của khách thắng % nhóm", (await buy("family", 12)).markup === 12);
+  await setMarkup(USERS.jp, "markup_pct_family", '""');
+  check("xoá % nhóm thì về mặc định, dòng cũ giữ nguyên", (await buy("family")).markup === 20
+    && Number((await sys("select markup_pct from public.order_item_costs where order_item_id = $1", [fam.item]))[0].markup_pct) === 5);
+
+  console.log("Hạn sử dụng:");
+  const put = (u, id, days) => as(u,
+    `insert into public.order_item_expiries (order_item_id, expiry_date)
+     values ($1, (now() at time zone 'Asia/Ho_Chi_Minh')::date + $2::int)
+     on conflict (order_item_id) do update set expiry_date = excluded.expiry_date`, [id, days]);
+  const warn = async (id) => (await as(USERS.vn, "select days_left, is_warning from public.v_item_expiry where order_item_id = $1", [id])).rows[0];
+  await put(USERS.jp, fam.item, 8);
+  check("còn 8 ngày: chưa cảnh báo", (await warn(fam.item))?.is_warning === false);
+  await put(USERS.vn, fam.item, 7);
+  check("còn 7 ngày: cảnh báo", (await warn(fam.item))?.is_warning === true);
+  await put(USERS.vn, fam.item, -1);
+  const late = await warn(fam.item);
+  check("quá hạn: vẫn cảnh báo, số ngày âm", late?.is_warning === true && Number(late?.days_left) === -1);
+  check("anon không đọc / ghi được hạn sử dụng",
+    await rejects(() => as(null, "select * from public.v_item_expiry")) && await rejects(() => put(null, fam.item, 1)));
+
+  await as(USERS.vn, "select public.quote_order_items($1::jsonb)", [JSON.stringify([{ order_item_id: fam.item, unit_price_vnd: 300000 }])]);
+  await as(USERS.vn, "select public.respond_quote($1::uuid[], false, 'đắt')", [`{${fam.item}}`]);
+  const other = (await sys("insert into public.customers (code, name) values ('MK-OTHER', 'Khách nhận') returning id"))[0].id;
+  const moved = await val(USERS.vn, "select public.transfer_stock_item($1, 1, null, $2, null)", [fam.item, other]);
+  check("chuyển một phần hàng tồn: hạn sử dụng đi theo sang khách mới", Number((await warn(moved))?.days_left) === -1);
+  const rest = await val(USERS.vn, "select public.transfer_stock_item($1, 1, null, $2, null)", [fam.item, other]);
+  check("chuyển hết hàng tồn: hạn sử dụng đi theo, dòng cũ hết cảnh báo",
+    (await warn(rest))?.is_warning === true && (await warn(fam.item))?.is_warning === false);
+  await as(USERS.jp, "delete from public.order_item_expiries where order_item_id = $1", [rest]);
+  check("xoá được hạn sử dụng", (await warn(rest)) === undefined);
+
+  const back = await buy("retail");
+  await put(USERS.jp, back.item, 3);
+  await put(USERS.vn, back.item, 2);
+  check("updated_by là người sửa cuối", (await sys("select updated_by from public.order_item_expiries where order_item_id = $1", [back.item]))[0].updated_by === USERS.vn);
+  await as(USERS.vn, "update public.order_item_expiries set updated_by = $2 where order_item_id = $1", [back.item, USERS.super]);
+  check("không giả mạo được updated_by", (await sys("select updated_by from public.order_item_expiries where order_item_id = $1", [back.item]))[0].updated_by === USERS.vn);
+  const po = (await sys("select purchase_id from public.purchase_items where order_item_id = $1", [back.item]))[0].purchase_id;
+  await as(USERS.jp, "select public.cancel_purchase($1, 'mua nhầm')", [po]);
+  check("huỷ đơn mua thì bỏ hạn sử dụng của món đó", (await warn(back.item)) === undefined);
 }

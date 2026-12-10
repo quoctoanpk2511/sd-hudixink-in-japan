@@ -15,15 +15,17 @@ import { FilterChips } from "@/components/data/filter-chips";
 import { Pagination } from "@/components/data/pagination";
 import { SearchBox } from "@/components/data/search-box";
 import { displayReviewReason, formatQty, sanitizeSearch } from "../_lib/order-logic";
+import { loadExpiries } from "../_lib/load-expiry";
 import type { BatchOption } from "../_lib/types";
 import { ItemStatusBadge, PriceStatusBadge } from "./badges";
+import { ExpiryBadge } from "./expiry-badge";
 import { BULK_NAME, BulkItemActions } from "./bulk-item-actions";
 
 type Detail = Tables<"v_order_item_details">;
 const PAGE_SIZE = 25;
 export const BULK_FORM_ID = "bulk-items";
 
-type Params = { tab?: string; q?: string; status?: string; price?: string; review?: string; batch?: string };
+type Params = { tab?: string; q?: string; status?: string; price?: string; review?: string; batch?: string; expiry?: string };
 
 export async function loadCollectingBatches(): Promise<BatchOption[]> {
   const supabase = await createClient();
@@ -37,7 +39,8 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
   const from = (page - 1) * PAGE_SIZE;
   let query = supabase
     .from("v_order_item_details")
-    .select("*", { count: "exact" })
+    // "Sắp hết hạn": inner join để lọc trong DB, không giới hạn số mục.
+    .select((params.expiry === "1" ? "*, v_item_expiry!inner(is_warning)" : "*") as "*", { count: "exact" })
     .order("order_date", { ascending: false })
     .order("so_number", { ascending: false })
     .order("line_no")
@@ -51,6 +54,7 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
   }
   if (params.status && (ITEM_STATUSES as readonly string[]).includes(params.status)) query = query.eq("status", params.status);
   if (params.price && (PRICE_STATUSES as readonly string[]).includes(params.price)) query = query.eq("price_status", params.price);
+  if (params.expiry === "1") query = query.eq("v_item_expiry.is_warning", true);
   if (params.review === "1") query = query.eq("needs_review", true);
   if (params.batch === "none") query = query.is("batch_id", null);
   else if (params.batch && /^[0-9a-f-]{36}$/i.test(params.batch)) query = query.eq("batch_id", params.batch);
@@ -58,6 +62,7 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
   const [{ data, count, error }, batches] = await Promise.all([query, loadCollectingBatches()]);
   if (error) throw error;
   const rows = (data ?? []) as Detail[];
+  const expiries = await loadExpiries(rows.map((r) => r.id));
   const showCost = can(user, "finance.view_cost");
   const canBulk = ["order.update", "order.cancel", "status.jp", "status.vn", "batch.write"].some((p) => user.permissions.includes(p));
 
@@ -103,6 +108,7 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
         <span className="inline-flex flex-wrap justify-end gap-1.5">
           <ItemStatusBadge status={r.status} />
           {r.needs_review ? <StatusBadge tone="yamabuki" label={t("term.incomplete")} title={displayReviewReason(r.review_reason, t) ?? undefined} /> : null}
+          {expiries.get(r.id) ? <ExpiryBadge expiry={expiries.get(r.id)!} /> : null}
         </span>
       ),
     },
@@ -122,7 +128,7 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
     { key: "batch", header: t("orders.items.col.batch"), cell: (r) => r.batch_code ?? <span className="text-ink-muted">—</span> },
   ];
 
-  const hasFilter = Boolean(params.q || params.status || params.price || params.review || params.batch);
+  const hasFilter = Boolean(params.q || params.status || params.price || params.review || params.batch || params.expiry);
 
   return (
     <>
@@ -158,6 +164,15 @@ export async function ItemsView({ user, params, page }: { user: CurrentUser; par
               active={params.review}
               allLabel={null}
               options={[{ value: "1", label: t("term.incomplete") }]}
+            />
+            <FilterChips
+              basePath="/orders"
+              params={params}
+              paramName="expiry"
+              label={t("orders.expiry.filter")}
+              active={params.expiry}
+              allLabel={null}
+              options={[{ value: "1", label: t("orders.expiry.chip") }]}
             />
             <FilterChips
               basePath="/orders"

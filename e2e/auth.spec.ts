@@ -46,11 +46,13 @@ test.describe("menu theo quyền", () => {
   });
   test.describe("Admin VN", () => {
     test.use({ storageState: authFile("vn") });
-    test("không thấy Người dùng và Cài đặt", async ({ page }) => {
+    test("không thấy Người dùng; vào Cài đặt chỉ thấy % lợi nhuận", async ({ page }) => {
       await page.goto("/");
       const nav = page.getByRole("navigation").first();
       await expect(nav.getByRole("link", { name: /Người dùng/ })).toHaveCount(0);
-      await expect(nav.getByRole("link", { name: /Cài đặt/ })).toHaveCount(0);
+      await page.goto("/settings");
+      await expect(page.getByRole("heading", { name: /% lợi nhuận cộng thêm/ })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /Tỷ giá hiện hành|Giá trị mặc định|Tài khoản nhận tiền/ })).toHaveCount(0);
     });
   });
 });

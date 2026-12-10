@@ -13,6 +13,7 @@ import { jsonNumber, jsonString } from "../settings-meta";
 import { BankForm } from "./bank-form";
 import { DefaultsForm, type DefaultsValues } from "./defaults-form";
 import { FxForm } from "./fx-form";
+import { MarkupForm, type MarkupValues } from "./markup-form";
 import { HistoryTable, type HistoryRow } from "./history-table";
 
 type RawHistory = {
@@ -27,7 +28,8 @@ type RawHistory = {
 export async function SettingsContent() {
   const [user, t] = await Promise.all([getSessionUser(), getT()]);
   const canFx = can(user, { anyOf: ["settings.fx", "settings.write"] });
-  if (!canFx) return <AccessDenied />;
+  const canMarkup = can(user, { anyOf: ["settings.markup", "settings.write"] });
+  if (!canFx && !canMarkup) return <AccessDenied />;
   const canWrite = can(user, "settings.write");
   const canImport = can(user, { anyOf: ["product.write", "order.create"] });
 
@@ -57,7 +59,6 @@ export async function SettingsContent() {
 
   const fx = jsonNumber(settings.get("fx_rate_jpy_vnd")) ?? 170;
   const defaults: DefaultsValues = {
-    defaultMarkupPct: jsonNumber(settings.get("default_markup_pct")) ?? 20,
     priceRoundingVnd: jsonNumber(settings.get("price_rounding_vnd")) ?? 5000,
     defaultPackingPerUnitVnd: jsonNumber(settings.get("default_packing_per_unit_vnd")) ?? 10000,
     defaultDepositPct: jsonNumber(settings.get("default_deposit_pct")) ?? 0,
@@ -67,11 +68,21 @@ export async function SettingsContent() {
     defaultAllocationMethod: jsonString(settings.get("default_allocation_method")) ?? "by_weight",
   };
 
+  const markup: MarkupValues = {
+    defaultPct: jsonNumber(settings.get("default_markup_pct")) ?? 20,
+    retail: jsonNumber(settings.get("markup_pct_retail")),
+    wholesale: jsonNumber(settings.get("markup_pct_wholesale")),
+    family: jsonNumber(settings.get("markup_pct_family")),
+  };
+
+  const isMarkup = (key: string) => key === "default_markup_pct" || key.startsWith("markup_pct_");
+  const markupHistory = history.filter((h) => isMarkup(h.key)).slice(0, 15);
   const fxHistory = history.filter((h) => h.key === "fx_rate_jpy_vnd").slice(0, 15);
-  const otherHistory = history.filter((h) => h.key !== "fx_rate_jpy_vnd" && h.key !== "currency_display").slice(0, 30);
+  const otherHistory = history.filter((h) => h.key !== "fx_rate_jpy_vnd" && h.key !== "currency_display" && !isMarkup(h.key)).slice(0, 30);
 
   return (
     <div className="space-y-6">
+      {canFx ? (
       <Card>
         <CardHeader>
           <CardTitle>{t("settings.fx.title")}</CardTitle>
@@ -81,13 +92,30 @@ export async function SettingsContent() {
           <p className="font-serif text-3xl font-semibold text-ink tabular-nums">
             1 ¥ = {String(fx).replace(".", ",")} ₫
           </p>
-          <FxForm key={fx} current={fx} />
+          <FxForm current={fx} />
         </CardContent>
         <div className="border-t border-line">
           <h3 className="px-5 pt-4 pb-2 text-sm font-semibold text-ink">{t("settings.fx.history")}</h3>
           <HistoryTable rows={fxHistory} caption={t("settings.fx.historyCaption")} />
         </div>
       </Card>
+      ) : null}
+
+      {canMarkup ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("settings.markup.title")}</CardTitle>
+            <CardDescription>{t("settings.markup.description")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <MarkupForm values={markup} />
+          </CardContent>
+          <div className="border-t border-line">
+            <h3 className="px-5 pt-4 pb-2 text-sm font-semibold text-ink">{t("settings.markup.history")}</h3>
+            <HistoryTable rows={markupHistory} caption={t("settings.markup.history")} showKey />
+          </div>
+        </Card>
+      ) : null}
 
       {canWrite ? (
         <Card>
@@ -96,7 +124,7 @@ export async function SettingsContent() {
             <CardDescription>{t("settings.defaults.description")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <DefaultsForm key={JSON.stringify(defaults)} values={defaults} carriers={carriers} />
+            <DefaultsForm values={defaults} carriers={carriers} />
           </CardContent>
           <div className="border-t border-line">
             <h3 className="px-5 pt-4 pb-2 text-sm font-semibold text-ink">{t("settings.defaults.history")}</h3>

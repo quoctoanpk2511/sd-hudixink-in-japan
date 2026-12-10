@@ -673,6 +673,85 @@ export type Database = {
           },
         ];
       };
+      order_item_expiries: {
+        Row: {
+          expiry_date: string;
+          order_item_id: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          expiry_date: string;
+          order_item_id: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          expiry_date?: string;
+          order_item_id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "order_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_data_quality";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_details";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_financials";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_prices";
+            referencedColumns: ["order_item_id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_quote_queue";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_quote_waiting";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       order_item_history: {
         Row: {
           changed_at: string;
@@ -1785,6 +1864,66 @@ export type Database = {
           },
         ];
       };
+      v_item_expiry: {
+        Row: {
+          days_left: number | null;
+          expiry_date: string;
+          is_warning: boolean | null;
+          order_item_id: string;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "order_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_data_quality";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_details";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_financials";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_order_item_prices";
+            referencedColumns: ["order_item_id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_quote_queue";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_item_expiries_order_item_id_fkey";
+            columns: ["order_item_id"];
+            isOneToOne: true;
+            referencedRelation: "v_quote_waiting";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       v_order_item_details: {
         Row: {
           accept_note: string | null;
@@ -2481,6 +2620,7 @@ export type Database = {
       };
       current_fx_rate: { Args: Record<PropertyKey, never>; Returns: number };
       current_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
+      customer_group_markup: { Args: { p_group: string }; Returns: number };
       has_permission: { Args: { perm: string }; Returns: boolean };
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       item_status_transition_allowed: { Args: { p_from: string; p_to: string }; Returns: boolean };

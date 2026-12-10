@@ -8,6 +8,8 @@ import { monthKey, previousMonth, totals } from "../reports/_lib/profit";
 
 export type DashboardData = {
   needsReview: number | null;
+  /** Mục sắp hết / đã hết hạn sử dụng mà chưa giao. */
+  expiring: number | null;
   quoteQueue: number | null;
   quoteWaiting: number | null;
   /** Số ngày của báo giá chờ lâu nhất; chỉ để theo dõi, không có hạn. */
@@ -45,7 +47,7 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
 
   const head = { count: "exact", head: true } as const;
 
-  const [needsReview, quoteQueue, quoteWaiting, quoteOldest, deposit, batches, balances, latest, monthItems] = await Promise.all([
+  const [needsReview, quoteQueue, quoteWaiting, quoteOldest, deposit, batches, balances, latest, monthItems, expiring] = await Promise.all([
     canOrders ? count(supabase.from("v_data_quality").select("id", head).eq("needs_review", true)) : null,
     canQuote ? count(supabase.from("v_quote_queue").select("id", head)) : null,
     canQuote ? count(supabase.from("v_quote_waiting").select("id", head)) : null,
@@ -76,6 +78,7 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
           return null;
         })
       : null,
+    canOrders ? count(supabase.from("v_item_expiry").select("order_item_id", head).eq("is_warning", true)) : null,
   ]);
 
   let awaitingDeposit: DashboardData["awaitingDeposit"] = null;
@@ -126,6 +129,7 @@ export async function loadDashboardData(user: CurrentUser): Promise<DashboardDat
 
   return {
     needsReview,
+    expiring,
     quoteQueue,
     quoteWaiting,
     quoteOldestDays: quoteOldest ? (ok(quoteOldest).data?.[0]?.days_waiting ?? null) : null,

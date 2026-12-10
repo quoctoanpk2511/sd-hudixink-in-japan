@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   FileQuestion,
@@ -62,6 +63,9 @@ export async function Dashboard() {
   }
   if (d.quoteQueue) {
     tasks.push({ href: "/quotes", label: t("dashboard.task.quoteQueue"), count: d.quoteQueue, tone: "ai", icon: <TrendingUp /> });
+  }
+  if (d.expiring) {
+    tasks.push({ href: "/orders?tab=items&expiry=1", label: t("dashboard.task.expiring"), count: d.expiring, tone: "yamabuki", icon: <CalendarClock /> });
   }
   if (d.awaitingDeposit?.count) {
     tasks.push({

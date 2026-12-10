@@ -31,13 +31,14 @@ function ceilDiv(n: number, d: number): number {
   return n - q * d > 0 ? q + 1 : q;
 }
 
-/** Markup áp dụng: customer -> product -> default (giá trị không-null đầu tiên). */
+/** Markup áp dụng: customer -> nhóm khách -> product -> default (giá trị không-null đầu tiên). */
 export function resolveMarkup(
   customerMarkup: number | null | undefined,
+  groupMarkup: number | null | undefined,
   productMarkup: number | null | undefined,
   defaultMarkup: number = DEFAULT_MARKUP_PERCENT,
 ): number {
-  return customerMarkup ?? productMarkup ?? defaultMarkup;
+  return customerMarkup ?? groupMarkup ?? productMarkup ?? defaultMarkup;
 }
 
 export type SuggestedPriceInput = {

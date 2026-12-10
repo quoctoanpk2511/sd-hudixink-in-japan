@@ -18,7 +18,8 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAnyPermission } from "./_lib/guard";
 import { isItemEditable, parseItemRows, planCancelOrder, sanitizeSearch, toRpcItems } from "./_lib/order-logic";
 import { parsePastedList, pickAutoMatch } from "./_lib/paste-list";
-import { cancelOrderSchema, pasteInputSchema, searchTextSchema, updateItemSchema, updateOrderHeaderSchema } from "./_lib/schemas";
+import { EXPIRY_PERMISSIONS } from "./_lib/expiry";
+import { cancelOrderSchema, itemExpirySchema, pasteInputSchema, searchTextSchema, updateItemSchema, updateOrderHeaderSchema } from "./_lib/schemas";
 import type { AddressOption, CustomerHit, PasteResult, PastedMatch, VariantHit } from "./_lib/types";
 
 function str(fd: FormData, key: string): string {
@@ -343,6 +344,28 @@ export async function setItemsStatusAction(formData: FormData): Promise<ActionRe
     revalidatePath("/orders/[id]", "page");
     return { count: data };
   }, t("orders.action.statusChanged"));
+}
+
+/** Ghi / xoá hạn sử dụng của một mục. Quyền: EXPIRY_PERMISSIONS (RLS kiểm tra lại). */
+export async function setItemExpiryAction(formData: FormData): Promise<ActionResult> {
+  const t = await getT();
+  const parsed = itemExpirySchema.safeParse({ itemId: str(formData, "itemId"), expiryDate: str(formData, "expiryDate") });
+  if (!parsed.success) return zodFail(parsed.error);
+  const { itemId, expiryDate } = parsed.data;
+  return runAction(
+    async () => {
+      await requireAnyPermission(EXPIRY_PERMISSIONS);
+      const supabase = await createClient();
+      const { error } = expiryDate
+        ? await supabase.from("order_item_expiries").upsert({ order_item_id: itemId, expiry_date: expiryDate })
+        : await supabase.from("order_item_expiries").delete().eq("order_item_id", itemId);
+      if (error) throw error;
+      refresh();
+      revalidatePath("/orders/[id]", "page");
+      revalidatePath("/");
+    },
+    expiryDate ? t("orders.expiry.saved") : t("orders.expiry.removed"),
+  );
 }
 
 /** Gán dòng vào đợt hoặc gỡ (batchId rỗng). Quyền: batch.write. */

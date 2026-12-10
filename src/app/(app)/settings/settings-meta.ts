@@ -5,6 +5,9 @@ import { formatVND } from "@/lib/format";
 const SETTING_KEYS = [
   "fx_rate_jpy_vnd",
   "default_markup_pct",
+  "markup_pct_retail",
+  "markup_pct_wholesale",
+  "markup_pct_family",
   "price_rounding_vnd",
   "default_packing_per_unit_vnd",
   "default_deposit_pct",
@@ -44,6 +47,10 @@ export function formatSettingValue(
   switch (key) {
     case "fx_rate_jpy_vnd":
       return n == null ? "—" : `1 ¥ = ${String(n).replace(".", ",")} ₫`;
+    case "markup_pct_retail":
+    case "markup_pct_wholesale":
+    case "markup_pct_family":
+      return n == null ? t("settings.markup.unset") : `${String(n).replace(".", ",")}%`;
     case "default_markup_pct":
     case "default_deposit_pct":
       return n == null ? "—" : `${String(n).replace(".", ",")}%`;

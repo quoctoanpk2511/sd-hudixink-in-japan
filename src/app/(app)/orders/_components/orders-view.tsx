@@ -41,6 +41,7 @@ export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchPa
     price: first(sp.price),
     review: first(sp.review),
     batch: first(sp.batch),
+    expiry: first(sp.expiry),
   };
   // Giữ query của tab hiện tại khi đổi tab thì bỏ các bộ lọc riêng tab.
   const tabParams = { q: params.q };
@@ -89,7 +90,7 @@ export async function OrdersView({ user, sp }: { user: CurrentUser; sp: SearchPa
   );
 }
 
-type ListParams = { tab?: string; q?: string; status?: string; price?: string; review?: string; batch?: string };
+type ListParams = { tab?: string; q?: string; status?: string; price?: string; review?: string; batch?: string; expiry?: string };
 
 async function OrdersTable({ user, params, page }: { user: CurrentUser; params: ListParams; page: number }) {
   const t = await getT();

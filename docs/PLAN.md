@@ -170,8 +170,8 @@ Chưa báo giá   Đã báo giá  Khách đồng ý
 
 - P0: Danh sách khách, lịch sử đơn và tổng chi tiêu của từng khách.
 - P0: **Công nợ**: đã đặt bao nhiêu, đã cọc bao nhiêu, còn nợ bao nhiêu.
-- P1: Gửi link tra cứu đơn cho khách (chỉ đọc, không cần đăng nhập, link có token).
-- P2: Cổng khách hàng tự tạo wishlist.
+- ~~P1: Gửi link tra cứu đơn cho khách~~ (bỏ, §10 #18: khách không truy cập app).
+- ~~P2: Cổng khách hàng tự tạo wishlist~~ (bỏ, §10 #18).
 
 ### 3.4 Người bán (Vendor) & Phiếu mua (Purchase)
 
@@ -644,9 +644,9 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 
 ### Giai đoạn 3 — Mở rộng
 - [x] PWA (cài lên màn hình chính, không lưu offline), quét mã vạch JAN (danh sách sản phẩm, ô mã JAN của biến thể)
-- [ ] Link tra cứu đơn cho khách / cổng khách hàng
-- [ ] % lãi theo nhóm khách
-- [ ] Theo dõi hạn sử dụng
+- ~~Link tra cứu đơn cho khách / cổng khách hàng~~ (bỏ, quyết định #18)
+- [x] % lãi theo nhóm khách (thẻ ở `/settings`, quyền `settings.markup`)
+- [x] Theo dõi hạn sử dụng (ghi ở chi tiết đơn, cảnh báo ở Tổng quan)
 - [ ] Phiếu giao hàng / phiếu thu (nếu cần)
 
 ---
@@ -672,6 +672,9 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 | 15 | Khách chưa trả lời báo giá | Báo giá qua kênh khác, **không có hạn, không tự nhắc, không tự từ chối** | Màn Báo giá chỉ hiện "Đã báo N ngày" và xếp báo giá lâu nhất lên trước; bỏ cài đặt `quote_reminder_days` khỏi giao diện |
 | 16 | Admin JP xem thanh toán / công nợ | **Có** (giữ quyền cấp tạm từ Giai đoạn 1) | `admin_jp` có `payment.read` (§7.3) |
 | 17 | Giá gợi ý | Cần **cả** `finance.view_cost` và `finance.view_price`, vì giá bán thường bằng giá gợi ý | Khoá cột `order_item_costs.suggested_unit_price_vnd` ở DB |
+| 18 | Khách hàng truy cập app | **Không**. App chỉ dành cho nội bộ | Bỏ link tra cứu đơn và cổng khách hàng (§3.3, Giai đoạn 3) |
+| 19 | % lãi | Mặc định **20%**. **Admin VN và Admin JP đều chỉnh được** (mặc định + theo nhóm khách); Super Admin bật / tắt quyền | Quyền mới `settings.markup`; ưu tiên khách → nhóm khách → sản phẩm → mặc định; không tính lại chứng từ cũ |
+| 20 | Hạn sử dụng | **Không bắt buộc**, cảnh báo trước **7 ngày** khi hàng chưa giao | `order_item_expiries`, `v_item_expiry`, `app_settings.expiry_warning_days` |
 
 ## 11. Câu hỏi còn mở
 

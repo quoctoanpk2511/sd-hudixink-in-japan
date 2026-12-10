@@ -61,3 +61,48 @@ test("quét mã JAN: không có camera thì báo rõ; có trong manifest PWA", a
   expect(manifest.ok()).toBe(true);
   expect((await manifest.json()).display).toBe("standalone");
 });
+
+test("hạn sử dụng: ghi trong 7 ngày thì cảnh báo ở Tổng quan và lọc được, để trống thì xoá", async ({ page }) => {
+  await page.goto("/orders?tab=items&status=PURCHASED");
+  const order = page.getByRole("main").getByRole("link", { name: /^SO-/ }).first();
+  test.skip((await order.count()) === 0, "cần một mục Đã mua");
+  await order.click();
+  const add = page.getByRole("button", { name: "Thêm hạn sử dụng" }).first();
+  await expect(add).toBeVisible();
+  const soon = new Date(Date.now() + 3 * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+  await add.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Hạn sử dụng").fill(soon);
+  await dialog.getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByText(/còn 3 ngày/).first()).toBeVisible();
+  const url = page.url();
+
+  await page.goto("/");
+  await page.getByRole("link", { name: /Mục sắp hết hạn sử dụng/ }).click();
+  await expect(page.getByText(/còn 3 ngày/).first()).toBeVisible();
+
+  await page.goto(url);
+  await page.getByRole("button", { name: "Sửa hạn sử dụng" }).first().click();
+  await page.getByRole("dialog").getByLabel("Hạn sử dụng").fill("");
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByText(/còn 3 ngày/)).toHaveCount(0);
+});
+
+test("Admin VN đổi được % lợi nhuận nhóm khách, có báo đã lưu, rồi trả lại", async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: authFile("vn") });
+  const vn = await ctx.newPage();
+  await vn.goto("/settings");
+  const input = vn.getByLabel("Nhóm Người nhà (%)");
+  const old = await input.inputValue();
+  for (const value of [old === "7" ? "8" : "7", old]) {
+    await vn.goto("/settings");
+    await input.fill(value);
+    await vn.getByRole("button", { name: "Lưu % lợi nhuận" }).click();
+    await expect(vn.getByText("Đã lưu % lợi nhuận cộng thêm.")).toBeVisible();
+    await vn.waitForTimeout(1000); // dữ liệu mới về không được làm mất thông báo
+    await expect(vn.getByText("Đã lưu % lợi nhuận cộng thêm.")).toBeVisible();
+    await vn.reload();
+    await expect(input).toHaveValue(value);
+  }
+  await ctx.close();
+});
