@@ -21,7 +21,8 @@ export async function changePassword(_prev: ChangePasswordState, formData: FormD
   });
   if (!parsed.success) return { errorKey: firstErrorKey(parsed.error.issues) };
 
-  // Kiểm tra mật khẩu hiện tại bằng client riêng, không đụng cookie phiên đang dùng.
+  // Kiểm tra mật khẩu hiện tại bằng client riêng, không đụng cookie phiên đang dùng. Máy chủ cũng tự kiểm tra
+  // lại (require_current_password); bước này giữ để báo lỗi rõ ràng khi cloud chưa bật tuỳ chọn đó.
   const { url, key } = requireSupabaseEnv();
   const probe = createPlainClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: check, error: checkError } = await probe.auth.signInWithPassword({
@@ -32,7 +33,10 @@ export async function changePassword(_prev: ChangePasswordState, formData: FormD
   if (check.user?.id !== me.id) return { errorKey: "wrongCurrent" };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  const { error } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+    current_password: parsed.data.current,
+  });
   if (error) return { errorKey: updateErrorKey(error) };
 
   // Đăng xuất các thiết bị khác (kể cả phiên kiểm tra ở trên); thiết bị này vẫn đăng nhập.

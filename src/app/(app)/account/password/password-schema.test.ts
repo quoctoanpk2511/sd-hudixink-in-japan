@@ -44,6 +44,8 @@ describe("error keys", () => {
     expect(updateErrorKey(new AuthApiError("weak", 422, "weak_password"))).toBe("weakPassword");
     expect(updateErrorKey(new AuthApiError("reauth", 401, "reauthentication_needed"))).toBe("reauthNeeded");
     expect(updateErrorKey(new AuthApiError("Password cannot be longer than 72 characters", 422, "validation_failed"))).toBe("passwordLength");
+    expect(updateErrorKey(new AuthApiError("required", 400, "current_password_required"))).toBe("currentRequired");
+    expect(updateErrorKey(new AuthApiError("mismatch", 400, "current_password_mismatch"))).toBe("wrongCurrent");
     expect(updateErrorKey(new Error("x"))).toBe("unreachable");
   });
 });
