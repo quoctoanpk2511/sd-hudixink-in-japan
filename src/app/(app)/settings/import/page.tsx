@@ -48,7 +48,7 @@ export default async function Page() {
         description={t("settings.import.description")}
         actions={
           <Link
-            href="/settings"
+            href="/settings?tab=data"
             className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <ChevronLeft aria-hidden="true" className="size-4" />

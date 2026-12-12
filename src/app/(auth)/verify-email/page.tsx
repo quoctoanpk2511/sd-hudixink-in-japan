@@ -20,7 +20,7 @@ async function VerifyCard({ searchParams }: { searchParams: SP }) {
   const [t, me, sp] = await Promise.all([getT(), getSessionEmail(), searchParams]);
   if (!me) redirect("/login?reason=inactive");
   const setup = sp.setup === "1";
-  if (me.verified) redirect(setup ? "/settings" : "/");
+  if (me.verified) redirect(setup ? "/settings?tab=security" : "/");
   return (
     <AuthCard title={t("auth.code.verifyTitle")} titleJa="メール認証" description={t("auth.code.verifyDescription", { email: me.email })}>
       <VerifyEmailForm setup={setup} />

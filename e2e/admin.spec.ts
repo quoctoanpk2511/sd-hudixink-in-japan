@@ -16,7 +16,7 @@ test.describe("Super Admin", () => {
   });
 
   test("sao lưu: tải file Excel có đủ bảng và giá", async ({ page }) => {
-    await page.goto("/settings");
+    await page.goto("/settings?tab=data");
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("link", { name: /Sao lưu dữ liệu/ }).click(),

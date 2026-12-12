@@ -32,7 +32,7 @@ export async function verifyEmailCode(_prev: CodeState, formData: FormData): Pro
   } catch {
     return { sent: true, errorKey: "unreachable" };
   }
-  redirect(formData.get("setup") ? "/settings" : "/");
+  redirect(formData.get("setup") ? "/settings?tab=security" : "/");
 }
 
 /** Quên mật khẩu, bước 1: gửi mã. Luôn báo đã gửi, không tiết lộ email có tài khoản hay không. */

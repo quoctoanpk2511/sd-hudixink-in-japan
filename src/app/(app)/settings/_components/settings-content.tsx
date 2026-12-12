@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, DatabaseBackup, FileSpreadsheet } from "lucide-react";
 import { AccessDenied } from "@/components/layout/access-denied";
+import { LinkTabs } from "@/components/layout/link-tabs";
 import { getSessionUser } from "@/components/layout/session";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ import { BACKUP_RULE } from "@/lib/permissions";
 import { getBankSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { jsonNumber, jsonString } from "../settings-meta";
+import { pickTab, visibleTabs, type SettingsTab } from "../settings-tabs";
 import { BankForm } from "./bank-form";
 import { DefaultsForm, type DefaultsValues } from "./defaults-form";
 import { EmailForm } from "./email-form";
@@ -27,13 +29,25 @@ type RawHistory = {
   profiles: { full_name: string } | null;
 };
 
-export async function SettingsContent() {
-  const [user, t] = await Promise.all([getSessionUser(), getT()]);
+type SP = Promise<Record<string, string | string[] | undefined>>;
+
+export async function SettingsContent({ searchParams }: { searchParams: SP }) {
+  const [user, t, sp] = await Promise.all([getSessionUser(), getT(), searchParams]);
   const canFx = can(user, { anyOf: ["settings.fx", "settings.write"] });
   const canMarkup = can(user, { anyOf: ["settings.markup", "settings.write"] });
   if (!canFx && !canMarkup) return <AccessDenied />;
   const canWrite = can(user, "settings.write");
   const canImport = can(user, { anyOf: ["product.write", "order.create"] });
+  const canBackup = can(user, BACKUP_RULE);
+  const tabs = visibleTabs({ fx: canFx, markup: canMarkup, write: canWrite, import: canImport, backup: canBackup });
+  const tab = pickTab(sp.tab, tabs) as SettingsTab;
+  const tabLabels: Record<SettingsTab, string> = {
+    pricing: t("settings.tabs.pricing"),
+    defaults: t("settings.tabs.defaults"),
+    payment: t("settings.tabs.payment"),
+    security: t("settings.tabs.security"),
+    data: t("settings.tabs.data"),
+  };
 
   const supabase = await createClient();
   const [bank, meRes, settingsRes, carriersRes, historyRes] = await Promise.all([
@@ -85,7 +99,12 @@ export async function SettingsContent() {
 
   return (
     <div className="space-y-6">
-      {canFx ? (
+      <LinkTabs
+        label={t("settings.tabs.label")}
+        active={tab}
+        tabs={tabs.map((key) => ({ key, href: key === tabs[0] ? "/settings" : `/settings?tab=${key}`, label: tabLabels[key] }))}
+      />
+      {tab === "pricing" && canFx ? (
       <Card>
         <CardHeader>
           <CardTitle>{t("settings.fx.title")}</CardTitle>
@@ -104,7 +123,7 @@ export async function SettingsContent() {
       </Card>
       ) : null}
 
-      {canMarkup ? (
+      {tab === "pricing" && canMarkup ? (
         <Card>
           <CardHeader>
             <CardTitle>{t("settings.markup.title")}</CardTitle>
@@ -120,7 +139,7 @@ export async function SettingsContent() {
         </Card>
       ) : null}
 
-      {canWrite ? (
+      {tab === "defaults" && canWrite ? (
         <Card>
           <CardHeader>
             <CardTitle>{t("settings.defaults.title")}</CardTitle>
@@ -136,7 +155,7 @@ export async function SettingsContent() {
         </Card>
       ) : null}
 
-      {canWrite && bank ? (
+      {tab === "payment" && canWrite && bank ? (
         <Card>
           <CardHeader>
             <CardTitle>{t("settings.bank.title")}</CardTitle>
@@ -168,7 +187,7 @@ export async function SettingsContent() {
         </Card>
       ) : null}
 
-      {canWrite ? (
+      {tab === "security" && canWrite ? (
         <Card>
           <CardHeader>
             <CardTitle>{t("settings.email.title")}</CardTitle>
@@ -183,7 +202,7 @@ export async function SettingsContent() {
         </Card>
       ) : null}
 
-      {canImport ? (
+      {tab === "data" && canImport ? (
         <Card>
           <Link
             href="/settings/import"
@@ -201,7 +220,7 @@ export async function SettingsContent() {
         </Card>
       ) : null}
 
-      {can(user, BACKUP_RULE) ? (
+      {tab === "data" && canBackup ? (
         <Card>
           {/* <a> thường: đây là tải file, không phải chuyển trang. */}
           <a

@@ -9,7 +9,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("nav.settings") };
 }
 
-export default async function Page() {
+type SP = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function Page({ searchParams }: { searchParams: SP }) {
   const t = await getT();
   return (
     <>
@@ -19,7 +21,7 @@ export default async function Page() {
         description={t("settings.description")}
       />
       <Suspense fallback={<SettingsSkeleton />}>
-        <SettingsContent />
+        <SettingsContent searchParams={searchParams} />
       </Suspense>
     </>
   );

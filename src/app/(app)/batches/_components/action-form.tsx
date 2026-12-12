@@ -34,13 +34,21 @@ export function ActionForm({
     return result;
   }, null);
 
+  // Không truyền className: form xếp dọc, các ô cách nhau đều. `space-y` phải đặt ở div bọc, vì đó mới là cha
+  // trực tiếp của các ô (đặt trên <form> thì chỉ cách mỗi div bọc, các ô dính sát nhau).
+  // Có className (grid / inline): div bọc là `contents` để các ô tham gia thẳng vào bố cục của form.
+  const stacked = !className;
   return (
-    <form action={formAction} className={cn("space-y-3", className)}>
-      <div key={version} className="contents">
+    <form action={formAction} className={className}>
+      <div key={version} className={stacked ? "space-y-4" : "contents"}>
         {children}
       </div>
       {state ? (
-        <FormMessage result={state} successFallback={successFallback} className={cn("sm:col-span-full", messageClassName)} />
+        <FormMessage
+          result={state}
+          successFallback={successFallback}
+          className={cn("sm:col-span-full", stacked && "mt-4", messageClassName)}
+        />
       ) : null}
     </form>
   );
