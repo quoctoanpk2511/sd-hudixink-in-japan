@@ -5,7 +5,8 @@ import { I18nProvider } from "@/i18n/client";
 import { getLocale, getT } from "@/i18n/server";
 import type { Messages } from "@/i18n/messages";
 import type { Translator } from "@/i18n/translate";
-import { LogOut } from "lucide-react";
+import { KeyRound, LogOut } from "lucide-react";
+import Link from "next/link";
 import { signOut } from "@/app/(auth)/login/actions";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -79,6 +80,14 @@ export async function UserCard() {
             {user.roles.length ? user.roles.map((r) => roleName(r, t)).join(", ") : user.email}
           </p>
         </div>
+        <Link
+          href="/account/password"
+          aria-label={t("nav.changePassword")}
+          title={t("nav.changePassword")}
+          className="-mr-2 flex size-11 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-white/70"
+        >
+          <KeyRound className="size-[18px]" aria-hidden="true" />
+        </Link>
         <form action={signOut}>
           <button
             type="submit"
@@ -118,6 +127,13 @@ export async function TopbarUser() {
             </Badge>
           ) : null}
         </div>
+        <Link
+          href="/account/password"
+          aria-label={t("nav.changePassword")}
+          className="flex size-11 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+        >
+          <KeyRound className="size-5" aria-hidden="true" />
+        </Link>
         <form action={signOut}>
           <button
             type="submit"
