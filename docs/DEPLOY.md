@@ -38,6 +38,7 @@ Cài đặt này ở máy không tự chuyển lên cloud. Nếu quên tắt, ng
 1. Menu trái → **Authentication** → **Sign In / Providers**.
 2. Tắt **Allow new users to sign up** → **Save changes**.
 3. Bấm vào **Email**: giữ bật, đặt độ dài mật khẩu tối thiểu là **8** → **Save**.
+4. Cũng trong **Email**: bật tuỳ chọn **bắt nhập mật khẩu hiện tại khi đổi mật khẩu** (tên gần giống *Require current password when updating*) → **Save**. Nhờ vậy, ai lấy được phiên đăng nhập cũng không đổi được mật khẩu nếu không biết mật khẩu cũ. "Quên mật khẩu" vẫn dùng được vì đăng nhập bằng mã một lần được miễn.
 
 ### A3. Tạo cấu trúc dữ liệu
 

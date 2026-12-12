@@ -38,6 +38,9 @@ export function updateErrorKey(error: unknown): ChangePasswordErrorKey {
     if (error.code === "same_password") return "samePassword";
     if (error.code === "weak_password") return "weakPassword";
     if (error.code === "reauthentication_needed") return "reauthNeeded";
+    // Máy chủ tự kiểm tra mật khẩu cũ (require_current_password).
+    if (error.code === "current_password_required") return "currentRequired";
+    if (error.code === "current_password_mismatch" || error.code === "invalid_credentials") return "wrongCurrent";
     if (error.code === "validation_failed" && /72/.test(error.message)) return "passwordLength";
     if (error.status === 429) return "rateLimited";
   }
