@@ -9,7 +9,8 @@ export type ChangePasswordErrorKey = keyof Messages["account"]["password"]["erro
 const newPassword = z
   .string({ error: "passwordLength" })
   .min(8, { error: "passwordLength" })
-  .max(72, { error: "passwordLength" });
+  // Máy chủ (bcrypt) giới hạn 72 BYTE: chữ có dấu tiếng Việt chiếm 2–3 byte mỗi ký tự.
+  .refine((v) => new TextEncoder().encode(v).length <= 72, { error: "passwordLength" });
 
 export const changePasswordSchema = z
   .object({
@@ -37,6 +38,7 @@ export function updateErrorKey(error: unknown): ChangePasswordErrorKey {
     if (error.code === "same_password") return "samePassword";
     if (error.code === "weak_password") return "weakPassword";
     if (error.code === "reauthentication_needed") return "reauthNeeded";
+    if (error.code === "validation_failed" && /72/.test(error.message)) return "passwordLength";
     if (error.status === 429) return "rateLimited";
   }
   return "unreachable";

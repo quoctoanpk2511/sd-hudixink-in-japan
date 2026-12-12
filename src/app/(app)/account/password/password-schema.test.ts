@@ -19,6 +19,10 @@ describe("changePasswordSchema", () => {
     expect(parse({ current: "old", password: "short", confirm: "short" })).toBe("passwordLength");
     const long = "x".repeat(73);
     expect(parse({ current: "old", password: long, confirm: long })).toBe("passwordLength");
+    // 30 ký tự có dấu ≈ 84 byte: vượt giới hạn 72 byte của máy chủ dù chỉ 30 ký tự.
+    const vi = "ậẩởđấ".repeat(6);
+    expect(vi.length).toBeLessThanOrEqual(72);
+    expect(parse({ current: "old", password: vi, confirm: vi })).toBe("passwordLength");
   });
   it("requires matching confirmation", () => {
     expect(parse({ current: "old-pass", password: "new-pass-1", confirm: "new-pass-2" })).toBe("mismatch");
@@ -39,6 +43,7 @@ describe("error keys", () => {
     expect(updateErrorKey(new AuthApiError("same", 422, "same_password"))).toBe("samePassword");
     expect(updateErrorKey(new AuthApiError("weak", 422, "weak_password"))).toBe("weakPassword");
     expect(updateErrorKey(new AuthApiError("reauth", 401, "reauthentication_needed"))).toBe("reauthNeeded");
+    expect(updateErrorKey(new AuthApiError("Password cannot be longer than 72 characters", 422, "validation_failed"))).toBe("passwordLength");
     expect(updateErrorKey(new Error("x"))).toBe("unreachable");
   });
 });

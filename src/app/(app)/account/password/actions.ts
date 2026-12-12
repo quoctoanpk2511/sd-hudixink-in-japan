@@ -36,6 +36,8 @@ export async function changePassword(_prev: ChangePasswordState, formData: FormD
   if (error) return { errorKey: updateErrorKey(error) };
 
   // Đăng xuất các thiết bị khác (kể cả phiên kiểm tra ở trên); thiết bị này vẫn đăng nhập.
-  await supabase.auth.signOut({ scope: "others" });
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
+  // Mật khẩu đã đổi xong; chỉ ghi log nếu chưa thu hồi được phiên của thiết bị khác.
+  if (signOutError) console.error("changePassword: signOut others failed", signOutError.code ?? signOutError.message);
   return { done: true };
 }
