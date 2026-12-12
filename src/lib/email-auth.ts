@@ -27,7 +27,7 @@ export async function markEmailVerified(userId: string): Promise<void> {
 }
 
 /**
- * Gửi mã 6 số. Client riêng, không lưu phiên: việc gửi mã không được đụng tới cookie đăng nhập.
+ * Gửi mã xác minh (6–8 số, theo cấu hình Supabase). Client riêng, không lưu phiên: việc gửi mã không được đụng tới cookie đăng nhập.
  * `verify` = xác minh email, `recovery` = đặt lại mật khẩu.
  */
 export async function sendEmailCode(email: string, purpose: "verify" | "recovery"): Promise<CodeErrorKey | null> {

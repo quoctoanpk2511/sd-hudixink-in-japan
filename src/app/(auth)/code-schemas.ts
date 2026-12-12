@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 const email = z.email({ error: "invalidEmail" });
-/** Mã 6 số; bỏ khoảng trắng người dùng dán kèm. */
+/** Mã OTP 6–8 số (local mặc định 6, Supabase Cloud mặc định 8); bỏ khoảng trắng người dùng dán kèm. */
 const code = z.preprocess(
   (v) => (typeof v === "string" ? v.replace(/\s/g, "") : v),
-  z.string({ error: "codeFormat" }).regex(/^\d{6}$/, { error: "codeFormat" }),
+  z.string({ error: "codeFormat" }).regex(/^\d{6,8}$/, { error: "codeFormat" }),
 );
 
 export const sendCodeSchema = z.object({ email });

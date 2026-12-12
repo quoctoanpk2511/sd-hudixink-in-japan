@@ -171,6 +171,7 @@ Nếu có tên miền riêng, dùng Brevo hoặc Resend (đều có gói miễn 
 1. **Authentication → Emails → SMTP Settings** → bật **Enable Custom SMTP**.
 2. Điền: Sender email = địa chỉ Gmail, Sender name = tên shop, Host = `smtp.gmail.com`, Port = `465`, Username = địa chỉ Gmail, Password = mật khẩu ứng dụng 16 ký tự → **Save**.
 3. Sang thẻ **Templates**, sửa hai mẫu thư **Magic Link** và **Reset Password**: dán nội dung file `supabase/templates/magic_link.html` và `supabase/templates/recovery.html`. Mỗi mẫu phải có `{{ .Token }}`, nếu không thư sẽ không có mã.
+4. (Tuỳ chọn) **Authentication → Sign In / Providers → Email → Email OTP Length**: cloud mặc định 8 số; app nhận được cả 6 và 8 số, đặt 6 cho dễ gõ.
 
 ### D3. Bật trong app
 
