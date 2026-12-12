@@ -2,6 +2,13 @@ import type { MessageTree } from "../translate";
 
 /** Từ điển module "batches". Khoá dùng: t("batches.<khoá>"). */
 export const batchesVi = {
+  transport: {
+    label: "Hình thức vận chuyển",
+    courierName: "Người xách tay",
+    courierHint: "Cần có tên người xách trước khi chuyển các mục sang Đã gửi đi.",
+    courierPhone: "Số điện thoại người xách",
+    flightNo: "Chuyến bay",
+  },
   list: {
     description: "Quản lý từng chuyến hàng từ Nhật về Việt Nam: thùng, cước, phân bổ chi phí và báo cáo.",
     colCode: "Mã chuyến hàng",
@@ -22,7 +29,6 @@ export const batchesVi = {
   create: {
     nameHint: "Ví dụ: Chuyến tháng 12",
     carrierHint: "Cách tính cân và đơn giá cước được sao từ đơn vị này, có thể sửa riêng cho từng chuyến hàng.",
-    notChosen: "Chưa chọn",
     creating: "Đang tạo…",
     submit: "Tạo chuyến hàng",
   },
@@ -144,7 +150,7 @@ export const batchesVi = {
     minFeeHint: "Theo tiền tệ của đơn giá cước",
     allocation: "Cách phân bổ chi phí",
     actualFreight: "Cước thực tế (VND)",
-    actualFreightHint: "Số do đơn vị vận chuyển báo; phân bổ xuống từng mục luôn dùng số này.",
+    actualFreightHint: "Số do đơn vị vận chuyển báo hoặc tiền trả người xách tay; phân bổ xuống từng mục luôn dùng số này.",
     submit: "Lưu thông tin chuyến hàng",
   },
   report: {
@@ -242,6 +248,13 @@ export const batchesVi = {
 };
 
 export const batchesEn: MessageTree<typeof batchesVi> = {
+  transport: {
+    label: "Transport mode",
+    courierName: "Hand-carried by",
+    courierHint: "Required before items can be moved to Shipped.",
+    courierPhone: "Phone number",
+    flightNo: "Flight number",
+  },
   list: {
     description: "Manage each shipment from Japan to Vietnam: parcels, freight, cost allocation and reporting.",
     colCode: "Shipment",
@@ -262,7 +275,6 @@ export const batchesEn: MessageTree<typeof batchesVi> = {
   create: {
     nameHint: "E.g. December shipment",
     carrierHint: "Weight basis and freight rate are copied from the carrier; you can change them per shipment.",
-    notChosen: "Not selected",
     creating: "Creating…",
     submit: "Create shipment",
   },
@@ -384,7 +396,7 @@ export const batchesEn: MessageTree<typeof batchesVi> = {
     minFeeHint: "In the currency of the freight rate",
     allocation: "Cost allocation method",
     actualFreight: "Actual freight (VND)",
-    actualFreightHint: "The amount quoted by the carrier; allocation to items always uses this figure.",
+    actualFreightHint: "The amount charged by the carrier or paid to the courier; allocation to items always uses this figure.",
     submit: "Save shipment details",
   },
   report: {

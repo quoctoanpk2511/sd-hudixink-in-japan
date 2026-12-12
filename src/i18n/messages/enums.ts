@@ -2,6 +2,14 @@ import type { MessageTree } from "../translate";
 
 /** Nhãn mã dùng chung nhiều module: t(`enums.batchStatus.${code}`). */
 export const enumsVi = {
+  transportMode: { CARRIER: "Qua đơn vị vận chuyển", HAND_CARRY: "Xách tay" },
+  quotationStatus: {
+    DRAFT: "Nháp",
+    SENT: "Đã gửi khách",
+    CONVERTED: "Đã tạo đơn",
+    REJECTED: "Khách từ chối",
+    CANCELLED: "Đã huỷ",
+  },
   orderStatus: { OPEN: "Đang mở", COMPLETED: "Hoàn tất", CANCELLED: "Đã huỷ" },
   purchaseStatus: { OPEN: "Đang mở", CANCELLED: "Đã huỷ" },
   paymentStatus: { POSTED: "Đã ghi nhận", CANCELLED: "Đã huỷ" },
@@ -23,6 +31,14 @@ export const enumsVi = {
 };
 
 export const enumsEn: MessageTree<typeof enumsVi> = {
+  transportMode: { CARRIER: "Via carrier", HAND_CARRY: "Hand-carried" },
+  quotationStatus: {
+    DRAFT: "Draft",
+    SENT: "Sent",
+    CONVERTED: "Converted to order",
+    REJECTED: "Rejected",
+    CANCELLED: "Cancelled",
+  },
   orderStatus: { OPEN: "Open", COMPLETED: "Completed", CANCELLED: "Cancelled" },
   purchaseStatus: { OPEN: "Open", CANCELLED: "Cancelled" },
   paymentStatus: { POSTED: "Posted", CANCELLED: "Cancelled" },

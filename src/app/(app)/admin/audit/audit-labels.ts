@@ -12,6 +12,7 @@ export function fieldLabel(field: string, t: Translator<Messages>): string {
 type EnumName = keyof typeof enumsVi;
 
 const STATUS: Partial<Record<AuditTable, EnumName>> = {
+  quotations: "quotationStatus",
   sales_orders: "orderStatus",
   purchases: "purchaseStatus",
   batches: "batchStatus",
@@ -21,6 +22,7 @@ const BY_FIELD: Record<string, EnumName> = {
   kind: "paymentKind",
   method: "paymentMethod",
   channel: "channel",
+  transport_mode: "transportMode",
   weight_basis: "weightBasis",
   allocation_method: "allocationMethod",
 };

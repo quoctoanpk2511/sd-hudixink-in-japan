@@ -7,6 +7,7 @@ import { AccessDenied } from "@/components/layout/access-denied";
 import { getSessionUser } from "@/components/layout/session";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
+import { loadOwners } from "@/lib/owners";
 import { createClient } from "@/lib/supabase/server";
 import { CreateOrderForm } from "../_components/create-order-form";
 import { FormSkeleton } from "../_components/skeletons";
@@ -21,9 +22,19 @@ async function Content() {
   const user = await getSessionUser();
   if (!can(user, "order.create")) return <AccessDenied />;
   const supabase = await createClient();
-  const { data } = await supabase.from("app_settings").select("value").eq("key", "default_deposit_pct").maybeSingle();
+  const [{ data }, owners] = await Promise.all([
+    supabase.from("app_settings").select("value").eq("key", "default_deposit_pct").maybeSingle(),
+    loadOwners(),
+  ]);
   const pct = Number(data?.value ?? 0);
-  return <CreateOrderForm today={todayISO()} defaultDepositPct={Number.isFinite(pct) ? pct : 0} />;
+  return (
+    <CreateOrderForm
+      today={todayISO()}
+      defaultDepositPct={Number.isFinite(pct) ? pct : 0}
+      owners={owners}
+      currentUserId={user.id}
+    />
+  );
 }
 
 export default async function Page() {

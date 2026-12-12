@@ -1,6 +1,7 @@
 import { adminVi } from "./admin";
 import { batchesVi } from "./batches";
 import { dashboardVi } from "./dashboard";
+import { deliveriesVi } from "./deliveries";
 import { masterDataVi } from "./masterData";
 import { enumsVi } from "./enums";
 import { ordersVi } from "./orders";
@@ -58,8 +59,8 @@ export const vi = {
     switchTo: "Đổi ngôn ngữ",
   },
   nav: {
-    groupSales: "Bán hàng",
-    groupLogistics: "Mua & vận chuyển",
+    groupProcess: "Quy trình bán hàng",
+    groupMonitoring: "Theo dõi",
     groupMasterData: "Danh mục",
     groupAdmin: "Quản trị",
     dashboard: "Tổng quan",
@@ -70,6 +71,7 @@ export const vi = {
     receivables: "Công nợ",
     purchases: "Đơn mua hàng",
     batches: "Chuyến hàng",
+    deliveries: "Giao hàng",
     products: "Sản phẩm",
     customers: "Khách hàng",
     vendors: "Nhà cung cấp",
@@ -86,6 +88,37 @@ export const vi = {
     allItems: "Tất cả mục",
   },
   auth: {
+    code: {
+      forgot: "Quên mật khẩu?",
+      forgotTitle: "Quên mật khẩu",
+      forgotDescription: "Nhập email đăng nhập, hệ thống sẽ gửi mã 6 số để đặt mật khẩu mới.",
+      verifyTitle: "Xác minh email",
+      verifyDescription: "Để bảo vệ tài khoản, hãy nhập mã 6 số gửi tới {email}.",
+      send: "Gửi mã",
+      resend: "Gửi lại mã",
+      sending: "Đang gửi…",
+      sentTo: "Nếu {email} có tài khoản, mã 6 số đã được gửi. Hãy kiểm tra cả mục thư rác.",
+      code: "Mã 6 số",
+      codeHint: "Không thấy thư? Kiểm tra mục thư rác, hoặc gửi lại sau một phút.",
+      confirm: "Xác minh",
+      checking: "Đang kiểm tra…",
+      newPassword: "Mật khẩu mới",
+      passwordHint: "Từ 8 đến 72 ký tự.",
+      resetSubmit: "Đặt mật khẩu mới",
+      backToLogin: "Quay lại đăng nhập",
+      errors: {
+        invalidEmail: "Email không hợp lệ",
+        codeFormat: "Mã gồm đúng 6 chữ số.",
+        passwordLength: "Mật khẩu phải từ 8 đến 72 ký tự.",
+        weakPassword: "Mật khẩu quá yếu. Hãy chọn mật khẩu khác và gửi lại mã.",
+        wrongCode: "Mã không đúng hoặc đã hết hạn.",
+        rateLimited: "Đã gửi quá nhiều lần. Vui lòng thử lại sau ít phút.",
+        sendFailed: "Chưa gửi được thư. Hãy báo quản trị viên kiểm tra máy chủ gửi thư.",
+        disabled: "Chức năng này chưa được bật. Hãy nhờ quản trị viên đặt lại mật khẩu.",
+        locked: "Tài khoản đã bị khoá. Liên hệ Super Admin.",
+        unreachable: "Không kết nối được máy chủ. Vui lòng thử lại sau.",
+      },
+    },
     signIn: "Đăng nhập",
     signingIn: "Đang đăng nhập…",
     subtitle: "Dùng tài khoản do quản trị viên cấp.",
@@ -160,6 +193,7 @@ export const vi = {
   batches: batchesVi,
   payments: paymentsVi,
   receivables: receivablesVi,
+  deliveries: deliveriesVi,
   masterData: masterDataVi,
   dashboard: dashboardVi,
   reports: reportsVi,

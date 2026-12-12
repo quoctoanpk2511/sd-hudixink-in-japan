@@ -27,7 +27,7 @@ File báo cáo Đợt 1 cho thấy cách làm hiện tại và các điểm đau
 
 - **Người dùng:** 1 Super Admin (chủ hệ thống), 1 Admin phía Nhật, 2 Admin phía VN. Sau này có thể thêm vai trò khác, nên phân quyền được thiết kế theo **vai trò + quyền cấu hình được** (xem §7).
 - **Tiền tệ:** giá mua ở Nhật nhập bằng **JPY**. Mọi khoản thu của khách là **VND**, nên không có phí quẹt thẻ hay phí đổi tiền phía khách. Giá vốn JPY được quy đổi sang VND theo **một tỷ giá hiện hành** trong cài đặt: mặc định **1 ¥ = 170 ₫** cho mọi ngày; Admin JP sửa được (§3.7).
-- **Giá bán:** **báo giá sau khi biết giá vốn**. App gợi ý giá theo công thức (giá vốn + cước ước tính + 10.000 ₫ đóng gói) × 120%, làm tròn lên 5.000 ₫. Admin chốt giá, báo cho khách, và ghi nhận riêng khi khách đồng ý (§3.8).
+- **Giá bán:** **báo giá sau khi biết giá vốn**. App gợi ý giá theo công thức (giá vốn + cước ước tính + 10.000 ₫ đóng gói) × 120%, làm tròn lên 5.000 ₫. Admin chốt giá, báo cho khách, và ghi nhận riêng khi khách đồng ý (§3.8). Cũng có thể **báo giá trước khi mua** bằng chứng từ Báo giá `QT-` (§10 #22).
 - **Hiển thị:** mọi số tiền dùng **VND đầy đủ** (`1.250.000 ₫`).
 - **Responsive:** ưu tiên mobile, vì phần lớn thao tác diễn ra trên điện thoại khi đang đi mua ở Nhật hoặc đi giao ở VN.
 - **Theo chuẩn SAP SD:** dữ liệu được chia thành master data, chứng từ (document) có số chứng từ, luồng chứng từ (document flow) và trạng thái rõ ràng. Không xoá cứng chứng từ đã phát sinh; chứng từ sai thì huỷ (cancel).
@@ -43,6 +43,7 @@ File báo cáo Đợt 1 cho thấy cách làm hiện tại và các điểm đau
 | Exchange rates (OB08), một loại tỷ giá cố định | Tỷ giá (FX rate) | Một tỷ giá hiện hành (mặc định 170 ₫/¥); phiếu mua lưu lại tỷ giá lúc tạo |
 | Pricing procedure — cost-plus (VK11 / condition PR00 + markup) | Giá gợi ý & Báo giá | Giá vốn + cước ước tính + đóng gói + % lãi, làm tròn |
 | Incompletion log | Cờ "Cần xác nhận" | Dòng thiếu SKU / giá vốn / giá bán |
+| Quotation (VA21) | Báo giá (Quotation) `QT-…` | Chứng từ đứng trước đơn bán; khách đồng ý thì tạo đơn bán từ báo giá. Không bắt buộc |
 | Sales Order (VA01) | Đơn hàng (Sales Order) | Header + các dòng (item) |
 | Purchase Order (ME21N) | Phiếu mua (Purchase) | Ghi nhận mua thực tế ở Nhật, kèm ngày mua và tỷ giá áp dụng |
 | Outbound Delivery (VL01N) + Shipment (VT01N) | Đợt / Lô vận chuyển (Batch / Shipment) | Gom hàng gửi về VN |
@@ -237,7 +238,9 @@ Mỗi lần gom hàng gửi về VN là một **Đợt**, tương ứng với "�
 |---|---|
 | Mã đợt `BT-2026-01`, tên | |
 | Ngày gửi, ngày về dự kiến, ngày về thực tế | |
-| Đơn vị vận chuyển, mã vận đơn | |
+| Hình thức | `CARRIER` (đơn vị vận chuyển) hoặc `HAND_CARRY` (xách tay) |
+| Đơn vị vận chuyển, mã vận đơn | Chỉ với `CARRIER` |
+| Người xách | Chỉ với `HAND_CARRY` |
 | Cách tính cân (sao từ đơn vị vận chuyển, sửa được) | Cân thật / Thể tích / Lấy số lớn hơn |
 | Danh sách thùng: cân thật (kg), kích thước (cm) | Kích thước chỉ bắt buộc khi tính theo thể tích |
 | Cân tính cước, cước tính ra, **cước thực tế** (VND) | Phân bổ dùng cước thực tế |
@@ -278,7 +281,9 @@ Mỗi lần gom hàng gửi về VN là một **Đợt**, tương ứng với "�
 | % cọc, tiền cọc yêu cầu | % cọc lấy từ **cài đặt mặc định** (hiện là 0%), sửa được theo từng đơn; tiền cọc = % × tổng giá bán đã báo |
 | Tiền cọc đã nhận | Cộng từ các khoản thanh toán loại "cọc" của đơn |
 | Trạng thái tổng | Suy ra từ trạng thái các dòng |
-| Người phụ trách (Admin VN) | |
+| Người tạo | Tự ghi theo người đăng nhập, không sửa |
+| Người phụ trách | Chọn khi tạo, đổi được sau; mặc định là người tạo |
+| Từ báo giá `QT-…` | Khi đơn được tạo từ báo giá |
 | Ghi chú | |
 
 **Dòng (Item)**
@@ -564,7 +569,8 @@ Menu và nút chỉ hiện khi người dùng có quyền tương ứng. UI: Tai
 | `payment.read` | Xem thanh toán, công nợ | ✓ | ✓ | ✓ |
 | `vendor.write`, `carrier.write` | Sửa người bán, đơn vị vận chuyển | ✓ | ✓ | — |
 | `order.create` / `order.update` | Tạo / sửa đơn | ✓ | — | ✓ |
-| `order.cancel` | Huỷ dòng / đơn | ✓ | — | ✓ |
+| `order.cancel` | Huỷ dòng / đơn | ✓ | ✓ | ✓ |
+| `order.delete` | Xoá hẳn đơn **đã huỷ** khỏi DB | ✓ | — | — |
 | `purchase.write` | Tạo phiếu mua, nhập giá vốn | ✓ | ✓ | — |
 | `settings.fx` | Sửa tỷ giá hiện hành | ✓ | ✓ | — |
 | `batch.write` | Quản lý đợt, thùng, chi phí | ✓ | ✓ | — |
@@ -684,6 +690,11 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 | 19 | % lãi | Mặc định **20%**. **Admin VN và Admin JP đều chỉnh được** (mặc định + theo nhóm khách); Super Admin bật / tắt quyền | Quyền mới `settings.markup`; ưu tiên khách → nhóm khách → sản phẩm → mặc định; không tính lại chứng từ cũ |
 | 20 | Hạn sử dụng | **Không bắt buộc**, cảnh báo trước **7 ngày** khi hàng chưa giao | `order_item_expiries`, `v_item_expiry`, `app_settings.expiry_warning_days` |
 | 21 | Phiếu giao hàng / phiếu thu | **Không cần**. Admin xác nhận trên app là đủ | Giao hàng: đổi trạng thái `DELIVERED`; thu tiền: ghi nhận ở màn Thu tiền; không in / xuất phiếu |
+| 22 | Quy trình | **Báo giá → Đơn bán → Đơn mua → Chuyến hàng → Giao hàng → Thu tiền**. Báo giá là chứng từ riêng `QT-`; vẫn được tạo thẳng đơn không qua báo giá, khi đó quyết định #8 giữ nguyên | Bảng `quotations`, `quotation_items`; menu xếp theo quy trình; trang `/deliveries` |
+| 23 | Giá khách đã đồng ý trong báo giá | **Giữ nguyên** khi giá mua thật cao hơn; app chỉ cảnh báo. Muốn đổi thì bấm báo giá lại | Dòng đơn mang sẵn `ACCEPTED` |
+| 24 | Hình thức chuyến hàng | Đơn vị vận chuyển hoặc xách tay | `batches.transport_mode` (§3.6) |
+| 25 | Xoá đơn | Admin chỉ huỷ. Super Admin xoá hẳn được đơn **đã huỷ** | Quyền `order.delete`; ngoại lệ duy nhất của quy tắc không xoá cứng |
+| 26 | Xác minh email | Có, **mặc định tắt**; bật khi đã có SMTP | `/verify-email`, `/forgot-password`; Cài đặt → Xác minh email ([DEPLOY.md](DEPLOY.md)) |
 
 ## 11. Câu hỏi còn mở
 

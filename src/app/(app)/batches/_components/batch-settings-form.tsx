@@ -11,6 +11,7 @@ import { updateBatchAction } from "../actions";
 import { ALLOCATION_METHODS, RATE_CURRENCIES, WEIGHT_BASES } from "../_lib/meta";
 import type { BatchRow } from "../_lib/queries";
 import { ActionForm } from "./action-form";
+import { TransportFields } from "./transport-fields";
 
 export function BatchSettingsForm({
   batch,
@@ -29,19 +30,7 @@ export function BatchSettingsForm({
         <Field label={t("batches.settings.name")}>
           <Input name="name" defaultValue={batch.name ?? ""} maxLength={200} autoComplete="off" />
         </Field>
-        <Field label={t("nav.carriers")}>
-          <Select name="carrierId" defaultValue={batch.carrier_id ?? ""}>
-            <option value="">{t("batches.settings.notChosen")}</option>
-            {carriers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t("batches.settings.tracking")} hint={t("batches.settings.trackingHint")}>
-          <Input name="trackingNo" defaultValue={batch.tracking_no ?? ""} maxLength={100} autoComplete="off" />
-        </Field>
+        <TransportFields carriers={carriers} batch={batch} full />
         <Field label={t("batches.settings.shipDate")}>
           <Input name="shipDate" type="date" defaultValue={batch.ship_date ?? ""} />
         </Field>

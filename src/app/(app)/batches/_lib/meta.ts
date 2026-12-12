@@ -33,6 +33,9 @@ export function isBatchLocked(status: string): boolean {
   return status === "CLOSED" || status === "CANCELLED";
 }
 
+export const TRANSPORT_MODES = ["CARRIER", "HAND_CARRY"] as const;
+export type TransportMode = (typeof TRANSPORT_MODES)[number];
+
 export const WEIGHT_BASES = ["actual", "volumetric", "max"] as const;
 export type WeightBasisCode = (typeof WEIGHT_BASES)[number];
 

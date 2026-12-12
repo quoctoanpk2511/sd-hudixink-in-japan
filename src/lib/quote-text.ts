@@ -10,6 +10,8 @@ export type QuoteLine = { name: string; qty: number; unitPriceVnd: number };
 export function buildQuoteMessage(input: {
   customerName: string;
   soNumber: string;
+  /** Loại chứng từ trong câu, mặc định "đơn". */
+  docLabel?: string;
   lines: readonly QuoteLine[];
 }): string {
   const parts = input.lines.map((l) => {
@@ -18,5 +20,5 @@ export function buildQuoteMessage(input: {
     return `${l.qty} ${l.name} — ${formatVND(amount)}${detail}`;
   });
   const total = input.lines.reduce((s, l) => s + l.qty * l.unitPriceVnd, 0);
-  return `${input.customerName} ơi, đơn ${input.soNumber}: ${parts.join("; ")}. Tổng ${formatVND(total)}.`;
+  return `${input.customerName} ơi, ${input.docLabel ?? "đơn"} ${input.soNumber}: ${parts.join("; ")}. Tổng ${formatVND(total)}.`;
 }

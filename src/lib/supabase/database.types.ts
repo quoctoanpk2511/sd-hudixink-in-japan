@@ -222,9 +222,12 @@ export type Database = {
           carrier_id: string | null;
           chargeable_weight_kg: number | null;
           code: string;
+          courier_name: string | null;
+          courier_phone: string | null;
           created_at: string;
           created_by: string | null;
           eta: string | null;
+          flight_no: string | null;
           fx_rate_jpy_vnd: number | null;
           id: string;
           min_fee: number | null;
@@ -237,6 +240,7 @@ export type Database = {
           shipping_calculated_vnd: number | null;
           status: string;
           tracking_no: string | null;
+          transport_mode: string;
           updated_at: string;
           volumetric_divisor: number;
           weight_basis: string;
@@ -248,9 +252,12 @@ export type Database = {
           carrier_id?: string | null;
           chargeable_weight_kg?: number | null;
           code: string;
+          courier_name?: string | null;
+          courier_phone?: string | null;
           created_at?: string;
           created_by?: string | null;
           eta?: string | null;
+          flight_no?: string | null;
           fx_rate_jpy_vnd?: number | null;
           id?: string;
           min_fee?: number | null;
@@ -263,6 +270,7 @@ export type Database = {
           shipping_calculated_vnd?: number | null;
           status?: string;
           tracking_no?: string | null;
+          transport_mode?: string;
           updated_at?: string;
           volumetric_divisor?: number;
           weight_basis?: string;
@@ -273,9 +281,12 @@ export type Database = {
           carrier_id?: string | null;
           chargeable_weight_kg?: number | null;
           code?: string;
+          courier_name?: string | null;
+          courier_phone?: string | null;
           created_at?: string;
           created_by?: string | null;
           eta?: string | null;
+          flight_no?: string | null;
           fx_rate_jpy_vnd?: number | null;
           id?: string;
           min_fee?: number | null;
@@ -288,6 +299,7 @@ export type Database = {
           shipping_calculated_vnd?: number | null;
           status?: string;
           tracking_no?: string | null;
+          transport_mode?: string;
           updated_at?: string;
           volumetric_divisor?: number;
           weight_basis?: string;
@@ -1305,6 +1317,7 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string;
+          email_verified_at: string | null;
           full_name: string;
           id: string;
           is_active: boolean;
@@ -1316,6 +1329,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          email_verified_at?: string | null;
           full_name?: string;
           id: string;
           is_active?: boolean;
@@ -1326,6 +1340,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          email_verified_at?: string | null;
           full_name?: string;
           id?: string;
           is_active?: boolean;
@@ -1493,6 +1508,186 @@ export type Database = {
           },
         ];
       };
+      quotation_items: {
+        Row: {
+          accepted: boolean | null;
+          est_unit_cost_jpy: number | null;
+          id: string;
+          line_no: number;
+          note: string | null;
+          qty: number;
+          quotation_id: string;
+          requested_text: string;
+          unit_price_vnd: number | null;
+          variant_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted?: boolean | null;
+          est_unit_cost_jpy?: number | null;
+          id?: string;
+          line_no: number;
+          note?: string | null;
+          qty?: number;
+          quotation_id: string;
+          requested_text: string;
+          unit_price_vnd?: number | null;
+          variant_id?: string | null;
+        };
+        Update: {
+          accepted?: boolean | null;
+          est_unit_cost_jpy?: number | null;
+          id?: string;
+          line_no?: number;
+          note?: string | null;
+          qty?: number;
+          quotation_id?: string;
+          requested_text?: string;
+          unit_price_vnd?: number | null;
+          variant_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "quotation_items_quotation_id_fkey";
+            columns: ["quotation_id"];
+            isOneToOne: false;
+            referencedRelation: "quotations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotation_items_quotation_id_fkey";
+            columns: ["quotation_id"];
+            isOneToOne: false;
+            referencedRelation: "v_quotation_summary";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotation_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotation_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
+          },
+        ];
+      };
+      quotations: {
+        Row: {
+          channel: string;
+          created_at: string;
+          created_by: string | null;
+          customer_id: string;
+          deposit_pct: number;
+          id: string;
+          note: string | null;
+          owner_id: string | null;
+          qt_number: string;
+          quote_date: string;
+          sales_order_id: string | null;
+          status: string;
+          status_at: string | null;
+          status_by: string | null;
+          status_note: string | null;
+          updated_at: string;
+          valid_until: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          channel?: string;
+          created_at?: string;
+          created_by?: string | null;
+          customer_id: string;
+          deposit_pct?: number;
+          id?: string;
+          note?: string | null;
+          owner_id?: string | null;
+          qt_number: string;
+          quote_date: string;
+          sales_order_id?: string | null;
+          status?: string;
+          status_at?: string | null;
+          status_by?: string | null;
+          status_note?: string | null;
+          updated_at?: string;
+          valid_until?: string | null;
+        };
+        Update: {
+          channel?: string;
+          created_at?: string;
+          created_by?: string | null;
+          customer_id?: string;
+          deposit_pct?: number;
+          id?: string;
+          note?: string | null;
+          owner_id?: string | null;
+          qt_number?: string;
+          quote_date?: string;
+          sales_order_id?: string | null;
+          status?: string;
+          status_at?: string | null;
+          status_by?: string | null;
+          status_note?: string | null;
+          updated_at?: string;
+          valid_until?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "quotations_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotations_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotations_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "v_customer_balance";
+            referencedColumns: ["customer_id"];
+          },
+          {
+            foreignKeyName: "quotations_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotations_sales_order_id_fkey";
+            columns: ["sales_order_id"];
+            isOneToOne: false;
+            referencedRelation: "sales_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotations_sales_order_id_fkey";
+            columns: ["sales_order_id"];
+            isOneToOne: false;
+            referencedRelation: "v_sales_order_summary";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotations_status_by_fkey";
+            columns: ["status_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       role_permissions: {
         Row: {
           permission_code: string;
@@ -1557,6 +1752,7 @@ export type Database = {
           address_id: string | null;
           channel: string;
           created_at: string;
+          created_by: string | null;
           customer_id: string;
           deposit_pct: number;
           id: string;
@@ -1572,6 +1768,7 @@ export type Database = {
           address_id?: string | null;
           channel?: string;
           created_at?: string;
+          created_by?: string | null;
           customer_id: string;
           deposit_pct?: number;
           id?: string;
@@ -1586,6 +1783,7 @@ export type Database = {
           address_id?: string | null;
           channel?: string;
           created_at?: string;
+          created_by?: string | null;
           customer_id?: string;
           deposit_pct?: number;
           id?: string;
@@ -1602,6 +1800,13 @@ export type Database = {
             columns: ["address_id"];
             isOneToOne: false;
             referencedRelation: "customer_addresses";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "sales_orders_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
           {
@@ -2254,6 +2459,110 @@ export type Database = {
           },
         ];
       };
+      v_quotation_items: {
+        Row: {
+          accepted: boolean | null;
+          est_unit_cost_jpy: number | null;
+          has_price: boolean | null;
+          id: string;
+          line_no: number;
+          note: string | null;
+          product_name: string | null;
+          qty: number;
+          quotation_id: string;
+          requested_text: string;
+          unit_price_vnd: number | null;
+          variant_id: string | null;
+          variant_label: string | null;
+          variant_sku: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "quotation_items_quotation_id_fkey";
+            columns: ["quotation_id"];
+            isOneToOne: false;
+            referencedRelation: "quotations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotation_items_quotation_id_fkey";
+            columns: ["quotation_id"];
+            isOneToOne: false;
+            referencedRelation: "v_quotation_summary";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotation_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotation_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "v_variant_prices";
+            referencedColumns: ["variant_id"];
+          },
+        ];
+      };
+      v_quotation_summary: {
+        Row: {
+          customer_id: string;
+          customer_name: string;
+          id: string;
+          line_count: number | null;
+          owner_id: string | null;
+          owner_name: string | null;
+          qt_number: string;
+          quote_date: string;
+          sales_order_id: string | null;
+          so_number: string | null;
+          status: string;
+          total_vnd: number | null;
+          valid_until: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "quotations_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotations_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "v_customer_balance";
+            referencedColumns: ["customer_id"];
+          },
+          {
+            foreignKeyName: "quotations_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotations_sales_order_id_fkey";
+            columns: ["sales_order_id"];
+            isOneToOne: false;
+            referencedRelation: "sales_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quotations_sales_order_id_fkey";
+            columns: ["sales_order_id"];
+            isOneToOne: false;
+            referencedRelation: "v_sales_order_summary";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       v_quote_queue: {
         Row: {
           accept_note: string | null;
@@ -2598,8 +2907,18 @@ export type Database = {
       cancel_payment: { Args: { p_payment_id: string; p_reason: string }; Returns: undefined };
       cancel_purchase: { Args: { p_purchase_id: string; p_reason: string }; Returns: undefined };
       close_batch: { Args: { p_batch_id: string }; Returns: undefined };
+      convert_quotation: {
+        Args: { p_id: string; p_item_ids?: string[]; p_note?: string };
+        Returns: string;
+      };
       create_batch: {
-        Args: { p_carrier_id: string; p_name: string; p_note: string };
+        Args: {
+          p_carrier_id: string;
+          p_courier_name?: string;
+          p_name: string;
+          p_note: string;
+          p_transport_mode?: string;
+        };
         Returns: string;
       };
       create_purchase: {
@@ -2615,17 +2934,27 @@ export type Database = {
           p_items: Json;
           p_note: string;
           p_order_date: string;
+          p_owner_id?: string;
         };
         Returns: string;
       };
       current_fx_rate: { Args: Record<PropertyKey, never>; Returns: number };
       current_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
       customer_group_markup: { Args: { p_group: string }; Returns: number };
+      delete_cancelled_order: { Args: { p_order_id: string }; Returns: string };
       has_permission: { Args: { perm: string }; Returns: boolean };
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       item_status_transition_allowed: { Args: { p_from: string; p_to: string }; Returns: boolean };
       next_document_number: { Args: { p_object: string }; Returns: string };
       order_is_fully_paid: { Args: { p_order_id: string }; Returns: boolean };
+      quotation_price_hint: {
+        Args: { p_cost_jpy?: number; p_customer_id: string; p_variant_id: string };
+        Returns: {
+          last_price_vnd: number;
+          ref_cost_jpy: number;
+          suggested_unit_price_vnd: number;
+        }[];
+      };
       quote_order_items: { Args: { p_items: Json }; Returns: number };
       recalculate_batch: { Args: { p_batch_id: string }; Returns: undefined };
       record_payment: {
@@ -2642,11 +2971,26 @@ export type Database = {
         Returns: string;
       };
       refresh_order_status: { Args: { p_order_id: string }; Returns: undefined };
+      reopen_item_price: { Args: { p_item_id: string }; Returns: undefined };
       require_any_permission: { Args: { perms: string[] }; Returns: undefined };
       require_permission: { Args: { perm: string }; Returns: undefined };
       respond_quote: {
         Args: { p_accepted: boolean; p_item_ids: string[]; p_note?: string };
         Returns: number;
+      };
+      save_quotation: {
+        Args: {
+          p_channel: string;
+          p_customer_id: string;
+          p_deposit_pct: number;
+          p_id: string;
+          p_items: Json;
+          p_note: string;
+          p_owner_id: string;
+          p_quote_date: string;
+          p_valid_until: string;
+        };
+        Returns: string;
       };
       search_variants: {
         Args: { p_limit?: number; p_query: string };
@@ -2671,6 +3015,10 @@ export type Database = {
       set_order_items_status: {
         Args: { p_item_ids: string[]; p_note?: string; p_status: string };
         Returns: number;
+      };
+      set_quotation_status: {
+        Args: { p_id: string; p_note?: string; p_status: string };
+        Returns: undefined;
       };
       setting_numeric: { Args: { p_key: string }; Returns: number };
       setting_text: { Args: { p_key: string }; Returns: string };

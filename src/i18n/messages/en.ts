@@ -3,6 +3,7 @@ import type { Messages } from "./vi";
 import { adminEn } from "./admin";
 import { batchesEn } from "./batches";
 import { dashboardEn } from "./dashboard";
+import { deliveriesEn } from "./deliveries";
 import { masterDataEn } from "./masterData";
 import { enumsEn } from "./enums";
 import { ordersEn } from "./orders";
@@ -57,8 +58,8 @@ export const en: MessageTree<Messages> = {
     switchTo: "Change language",
   },
   nav: {
-    groupSales: "Sales",
-    groupLogistics: "Purchasing & Logistics",
+    groupProcess: "Sales Process",
+    groupMonitoring: "Monitoring",
     groupMasterData: "Master Data",
     groupAdmin: "Administration",
     dashboard: "Overview",
@@ -69,6 +70,7 @@ export const en: MessageTree<Messages> = {
     receivables: "Receivables",
     purchases: "Purchase Orders",
     batches: "Shipments",
+    deliveries: "Deliveries",
     products: "Materials",
     customers: "Customers",
     vendors: "Vendors",
@@ -85,6 +87,37 @@ export const en: MessageTree<Messages> = {
     allItems: "All menu items",
   },
   auth: {
+    code: {
+      forgot: "Forgot password?",
+      forgotTitle: "Forgot password",
+      forgotDescription: "Enter your sign-in email to receive a 6-digit code for setting a new password.",
+      verifyTitle: "Verify your email",
+      verifyDescription: "To protect your account, enter the 6-digit code sent to {email}.",
+      send: "Send code",
+      resend: "Resend code",
+      sending: "Sending…",
+      sentTo: "If {email} has an account, a 6-digit code has been sent. Check your spam folder too.",
+      code: "6-digit code",
+      codeHint: "No email? Check your spam folder, or resend after a minute.",
+      confirm: "Verify",
+      checking: "Checking…",
+      newPassword: "New password",
+      passwordHint: "8 to 72 characters.",
+      resetSubmit: "Set new password",
+      backToLogin: "Back to sign in",
+      errors: {
+        invalidEmail: "Invalid email address",
+        codeFormat: "The code is exactly 6 digits.",
+        passwordLength: "The password must be 8 to 72 characters.",
+        weakPassword: "That password is too weak. Choose another one and resend the code.",
+        wrongCode: "The code is incorrect or has expired.",
+        rateLimited: "Too many requests. Please try again in a few minutes.",
+        sendFailed: "The email could not be sent. Ask your administrator to check the mail server.",
+        disabled: "This feature is not turned on. Ask your administrator to reset your password.",
+        locked: "This account is locked. Contact the Super Admin.",
+        unreachable: "Cannot reach the server. Please try again later.",
+      },
+    },
     signIn: "Sign in",
     signingIn: "Signing in…",
     subtitle: "Use the account issued by your administrator.",
@@ -159,6 +192,7 @@ export const en: MessageTree<Messages> = {
   batches: batchesEn,
   payments: paymentsEn,
   receivables: receivablesEn,
+  deliveries: deliveriesEn,
   masterData: masterDataEn,
   dashboard: dashboardEn,
   reports: reportsEn,

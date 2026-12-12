@@ -13,6 +13,7 @@ export const PERMISSIONS = [
   "order.create",
   "order.update",
   "order.cancel",
+  "order.delete",
   "purchase.write",
   "batch.write",
   "batch.close",

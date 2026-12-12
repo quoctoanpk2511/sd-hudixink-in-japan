@@ -34,8 +34,10 @@ function ItemRow({
   const t = useT();
   const [text, setText] = useState(init?.text ?? "");
   const [picked, setPicked] = useState<VariantHit | null>(init?.picked ?? null);
+  // Bấm X bỏ khớp thì ô nhập hiện lại và nhận con trỏ.
+  const [reopened, setReopened] = useState(false);
   const focusRef = (el: HTMLInputElement | null) => {
-    if (el && autoFocus) el.focus();
+    if (el && (autoFocus || reopened)) el.focus();
   };
   const ambiguous = !picked && (init?.hits.length ?? 0) > 1 && text === init?.text;
 
@@ -46,33 +48,47 @@ function ItemRow({
           {index + 1}
         </span>
         <div className="min-w-0 flex-1 space-y-2">
-          <VariantSearch
-            name="item_text"
-            inputRef={focusRef}
-            value={text}
-            onValueChange={(v) => {
-              setText(v);
-              onContentChange(Boolean(v.trim() || picked));
-            }}
-            enabled={!picked}
-            initialHits={init && !init.picked ? init.hits : undefined}
-            ariaLabel={t("orders.editor.requestAria", { n: index + 1 })}
-            onPick={(h) => {
-              setPicked(h);
-              if (!text.trim()) setText(variantTitle(h));
-              onContentChange(true);
-            }}
-          />
+          {/* Đã chọn SKU thì ẩn ô nhập cho khỏi nhầm; lời khách vẫn gửi kèm qua ô ẩn. */}
           {picked ? (
-            <PickedVariant
-              title={t("orders.editor.matched", { name: variantTitle(picked) })}
-              sub={[picked.brandName, picked.variantSku ?? picked.sku].filter(Boolean).join(" · ")}
-              onClear={() => {
-                setPicked(null);
-                onContentChange(Boolean(text.trim()));
+            <>
+              <input type="hidden" name="item_text" value={text} />
+              <PickedVariant
+                title={t("orders.editor.matched", { name: variantTitle(picked) })}
+                sub={[picked.brandName, picked.variantSku ?? picked.sku].filter(Boolean).join(" · ")}
+                onClear={() => {
+                  const typed = text === variantTitle(picked) ? "" : text;
+                  setText(typed);
+                  setPicked(null);
+                  setReopened(true);
+                  onContentChange(Boolean(typed.trim()));
+                }}
+              />
+              {text.trim() && text !== variantTitle(picked) ? (
+                <p className="text-xs break-words text-ink-muted">
+                  {t("orders.dialog.customerText")}
+                  {text}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <VariantSearch
+              name="item_text"
+              inputRef={focusRef}
+              value={text}
+              onValueChange={(v) => {
+                setText(v);
+                onContentChange(Boolean(v.trim()));
+              }}
+              initialHits={init && !init.picked && text === init.text ? init.hits : undefined}
+              ariaLabel={t("orders.editor.requestAria", { n: index + 1 })}
+              onPick={(h) => {
+                setPicked(h);
+                if (!text.trim()) setText(variantTitle(h));
+                onContentChange(true);
               }}
             />
-          ) : text.trim() ? (
+          )}
+          {!picked && text.trim() ? (
             <p className="text-xs text-yamabuki-ink">
               {ambiguous ? `${t("orders.editor.ambiguous")} ` : ""}
               {t("orders.editor.unmatchedNotice")}

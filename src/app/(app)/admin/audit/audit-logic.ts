@@ -1,6 +1,7 @@
 /** Logic thuần của nhật ký thao tác: so sánh bản ghi cũ / mới. */
 
 export const AUDIT_TABLES = [
+  "quotations",
   "sales_orders",
   "order_item_costs",
   "purchases",
@@ -21,6 +22,7 @@ const IGNORED = new Set(["id", "order_item_id", "created_at", "created_by", "upd
 
 /** Khi tạo / xoá chỉ hiện các trường chính, không đổ cả bản ghi. */
 const SUMMARY: Record<AuditTable, readonly string[]> = {
+  quotations: ["customer_id", "quote_date"],
   sales_orders: ["customer_id", "order_date", "deposit_pct"],
   order_item_costs: ["unit_cost_jpy", "fx_rate_jpy_vnd", "vendor_id"],
   purchases: ["vendor_id", "purchase_date", "fx_rate_jpy_vnd"],

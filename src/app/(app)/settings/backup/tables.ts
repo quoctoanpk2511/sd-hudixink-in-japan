@@ -17,6 +17,9 @@ export const BACKUP_TABLES: { name: string; key: string[]; columns?: string }[] 
   },
   { name: "v_variant_prices", key: ["variant_id"] },
   { name: "product_aliases", key: ["id"] },
+  { name: "quotations", key: ["id"] },
+  { name: "quotation_items", key: ["id"], columns: "id, quotation_id, line_no, requested_text, variant_id, qty, accepted, note" },
+  { name: "v_quotation_items", key: ["id"] },
   { name: "sales_orders", key: ["id"] },
   {
     name: "order_items",

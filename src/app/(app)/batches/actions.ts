@@ -59,6 +59,8 @@ export async function createBatchAction(_prev: State, fd: FormData): Promise<Sta
       p_name: parsed.data.name,
       p_carrier_id: parsed.data.carrierId as unknown as string, // RPC nhận NULL; kiểu sinh tự động chưa cho phép
       p_note: parsed.data.note as unknown as string,
+      p_transport_mode: parsed.data.transportMode,
+      p_courier_name: parsed.data.courierName ?? undefined,
     });
     if (error) throw error;
     return data as string;
@@ -76,14 +78,20 @@ export async function updateBatchAction(_prev: State, fd: FormData): Promise<Sta
   const parsed = batchSettingsSchema.safeParse(raw(fd));
   if (!parsed.success) return zodFail(parsed.error);
   const d = parsed.data;
+  const handCarry = d.transportMode === "HAND_CARRY";
   const res = await runAction(async () => {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("batches")
       .update({
         name: d.name,
-        carrier_id: d.carrierId,
-        tracking_no: d.trackingNo,
+        transport_mode: d.transportMode,
+        // Mỗi hình thức chỉ giữ thông tin của mình.
+        carrier_id: handCarry ? null : d.carrierId,
+        tracking_no: handCarry ? null : d.trackingNo,
+        courier_name: handCarry ? d.courierName : null,
+        courier_phone: handCarry ? d.courierPhone : null,
+        flight_no: handCarry ? d.flightNo : null,
         ship_date: d.shipDate,
         eta: d.eta,
         arrived_date: d.arrivedDate,
