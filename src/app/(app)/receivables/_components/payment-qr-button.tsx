@@ -102,7 +102,7 @@ export function PaymentQrButton({ customerId, customerName, balanceVnd, bankConf
             {canConfigure ? (
               <>
                 {t("receivables.qr.noBankBefore")}{" "}
-                <Link href="/settings" className="font-medium underline underline-offset-2">
+                <Link href="/settings?tab=payment" className="font-medium underline underline-offset-2">
                   {t("nav.settings")}
                 </Link>{" "}
                 {t("receivables.qr.noBankAfter")}

@@ -19,7 +19,7 @@ async function as(browser: Browser, role: Role): Promise<{ ctx: BrowserContext; 
 
 /** Xoá thông tin tài khoản nhận tiền (nếu đang có) bằng nút "Xoá thông tin". */
 async function clearBank(page: Page) {
-  await page.goto("/settings");
+  await page.goto("/settings?tab=payment");
   await expect(page.getByRole("heading", { name: /Tài khoản nhận tiền/ })).toBeVisible();
   const clear = page.getByRole("button", { name: "Xoá thông tin" });
   if (await clear.isVisible()) {
@@ -160,7 +160,7 @@ test("Chưa cấu hình ngân hàng: hộp thoại QR báo Chưa cấu hình", a
 
 test("Super Admin lưu ngân hàng, mã QR hiện SVG và nội dung bắt đầu bằng HDX", async ({ browser }) => {
   const { ctx, page } = await as(browser, "super");
-  await page.goto("/settings");
+  await page.goto("/settings?tab=payment");
   await page.getByLabel("Ngân hàng").selectOption("970436"); // Vietcombank
   await page.getByLabel("Số tài khoản").fill("0011001234567");
   await page.getByLabel("Tên chủ tài khoản").fill("Nguyen Van A");

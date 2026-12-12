@@ -2,6 +2,14 @@ import type { MessageTree } from "../translate";
 
 /** Từ điển module "settings". Khoá dùng: t("settings.<khoá>"). */
 export const settingsVi = {
+  tabs: {
+    label: "Nhóm cài đặt",
+    pricing: "Tỷ giá & lãi",
+    defaults: "Mặc định",
+    payment: "Thanh toán",
+    security: "Bảo mật",
+    data: "Dữ liệu",
+  },
   email: {
     title: "Xác minh email · メール認証",
     description:
@@ -242,6 +250,14 @@ export const settingsVi = {
 };
 
 export const settingsEn: MessageTree<typeof settingsVi> = {
+  tabs: {
+    label: "Settings groups",
+    pricing: "FX rate & markup",
+    defaults: "Defaults",
+    payment: "Payments",
+    security: "Security",
+    data: "Data",
+  },
   email: {
     title: "Email verification · メール認証",
     description:

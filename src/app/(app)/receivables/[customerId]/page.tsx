@@ -219,7 +219,7 @@ async function Detail({ params }: { params: Promise<{ customerId: string }> }) {
             {can(user, "settings.write") ? (
               <>
                 {t("receivables.detail.noBankBefore")}{" "}
-                <Link href="/settings" className="font-medium underline underline-offset-2">
+                <Link href="/settings?tab=payment" className="font-medium underline underline-offset-2">
                   {t("nav.settings")}
                 </Link>{" "}
                 {t("receivables.detail.noBankAfter")}
