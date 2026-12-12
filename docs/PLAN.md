@@ -659,8 +659,8 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 - [x] Nhật ký thao tác (`/admin/audit`, quyền `user.manage`; ghi cả thay đổi phân quyền và khoá tài khoản)
 - [x] Sao lưu toàn bộ dữ liệu ra Excel (nút ở `/settings`)
 - [x] Hướng dẫn triển khai và vận hành: [DEPLOY.md](DEPLOY.md)
-- [ ] Tạo Supabase Cloud + Vercel, tạo tài khoản thật, nhập dữ liệu (chủ dự án)
-- [ ] Thử trên điện thoại thật
+- [x] Tạo Supabase Cloud + Vercel (vùng Tokyo), tạo tài khoản thật, nhập dữ liệu (chủ dự án, 2026-12-12)
+- [x] Thử trên điện thoại thật
 - [ ] Tài khoản VietQR
 
 ---
