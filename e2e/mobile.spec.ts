@@ -101,7 +101,7 @@ test("trang tạo đơn dùng được trên mobile", async ({ page }) => {
   await hit.click();
   await expect(page.getByLabel("Đổi khách hàng")).toBeVisible();
 
-  await page.getByLabel("Lời khách đặt, mục 1").fill("kcn elixir");
+  await page.getByLabel("Mô tả, mục 1").fill("kcn elixir");
   const suggestion = page.getByRole("list", { name: "Gợi ý sản phẩm" }).getByRole("button", { name: /Elixir Tone up hồng/ }).first();
   await expect(suggestion).toBeVisible();
   expect((await suggestion.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -109,7 +109,7 @@ test("trang tạo đơn dùng được trên mobile", async ({ page }) => {
   await expect(page.getByText(/Đã khớp:/)).toBeVisible();
 
   await page.getByRole("button", { name: "Thêm mục" }).click();
-  await expect(page.getByLabel("Lời khách đặt, mục 2")).toBeFocused();
+  await expect(page.getByLabel("Mô tả, mục 2")).toBeFocused();
 
   // Nút gửi cuộn tới được, không bị bottom nav che. (Không gửi để không sinh thêm đơn.)
   const submit = page.getByRole("button", { name: "Tạo đơn", exact: true });
@@ -123,7 +123,7 @@ test("trang tạo đơn không tràn ngang sau khi chọn khách và SKU", async
   await page.goto("/orders/new");
   await page.getByLabel("Khách hàng").fill("Khách mẫu A");
   await page.getByRole("list", { name: "Kết quả tìm khách" }).getByRole("button", { name: /Khách mẫu A/ }).click();
-  await page.getByLabel("Lời khách đặt, mục 1").fill("kcn elixir");
+  await page.getByLabel("Mô tả, mục 1").fill("kcn elixir");
   await page.getByRole("list", { name: "Gợi ý sản phẩm" }).getByRole("button", { name: /Elixir Tone up hồng/ }).first().click();
   await expect(page.getByText(/Đã khớp:/)).toBeVisible();
   await expectNoHorizontalOverflow(page);

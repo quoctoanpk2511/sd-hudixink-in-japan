@@ -63,7 +63,7 @@ test("Dựng khách có công nợ dương (đơn -> mua -> báo giá -> giao)",
   await page.goto("/orders/new");
   await page.getByLabel("Khách hàng").fill(customerName);
   await page.getByRole("list", { name: "Kết quả tìm khách" }).getByRole("button", { name: new RegExp(customerName) }).click();
-  await page.getByLabel("Lời khách đặt, mục 1").fill("kcn elixir");
+  await page.getByLabel("Mô tả, mục 1").fill("kcn elixir");
   await page.getByRole("list", { name: "Gợi ý sản phẩm" }).getByRole("button", { name: /Elixir Tone up hồng/ }).first().click();
   await page.getByRole("button", { name: "Tạo đơn", exact: true }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]{36}$/);
