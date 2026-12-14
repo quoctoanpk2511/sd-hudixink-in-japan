@@ -28,6 +28,10 @@ const DB: readonly Entry[] = [
   ['Giá trị % không hợp lệ cho cài đặt "%"', 'Giá trị {1} không hợp lệ cho cài đặt "{2}".', '{1} is not a valid value for setting "{2}".'],
   ["default_weight_basis phải là actual / volumetric / max", "Cách tính cân mặc định không hợp lệ.", "The default weight basis is invalid."],
   ["default_allocation_method phải là by_weight / by_qty / manual", "Cách phân bổ mặc định không hợp lệ.", "The default allocation method is invalid."],
+  ["Tiền tệ không hợp lệ", "Tiền tệ không hợp lệ.", "Invalid currency."],
+  ['purchase_currency phải là "VND" hoặc "JPY"', "Tiền tệ giá mua phải là VND hoặc JPY.", "The purchase currency must be VND or JPY."],
+  ["Tiền tệ giá mua vừa được đổi; hãy tải lại trang và nhập lại giá", "Tiền tệ giá mua vừa được đổi. Hãy tải lại trang và nhập lại giá.", "The purchase cost currency has just changed. Refresh the page and re-enter the prices."],
+  ["Cần quyền xem giá vốn (finance.view_cost) để ghi giá vốn tham khảo", "Bạn không có quyền xem giá vốn nên không sửa được giá vốn tham khảo.", "You are not authorized to view costs, so you cannot change the reference cost."],
   ["Bạn cần đăng nhập để đổi ngôn ngữ giao diện", null, "Sign in to change the display language."],
   ['Ngôn ngữ không hợp lệ: "%". Chỉ chấp nhận vi hoặc en', "Ngôn ngữ không được hỗ trợ.", "This language is not supported."],
 
@@ -71,6 +75,17 @@ const DB: readonly Entry[] = [
   ["Đơn % còn khoản thu chưa huỷ nên không xoá được", "Đơn {1} còn phiếu thu chưa huỷ nên không xoá được.", "Order {1} has payments that are not cancelled, so it cannot be deleted."],
   ["Dòng % khách đã đồng ý giá, không đổi sản phẩm được; hãy huỷ mục này và thêm mục mới", "Khách đã đồng ý giá mục {1} nên không đổi sản phẩm được. Hãy huỷ mục này và thêm mục mới.", "The customer accepted the price of item {1}, so its material cannot be changed. Cancel it and add a new item."],
 
+  // Xoá dữ liệu gốc (sản phẩm, khách hàng, nhà cung cấp, đơn vị vận chuyển)
+  ["Không tìm thấy sản phẩm", "Không tìm thấy sản phẩm.", "Material not found."],
+  ['Sản phẩm "%" đã có trong chứng từ % nên không xoá được; hãy ngừng bán', 'Sản phẩm "{1}" đã có trong chứng từ {2} nên không xoá được. Hãy chuyển sang ngừng bán.', 'Material "{1}" is used in document {2}, so it cannot be deleted. Discontinue it instead.'],
+  ['Khách hàng "%" đã có trong chứng từ % nên không xoá được; hãy chuyển sang ngừng giao dịch', 'Khách hàng "{1}" đã có trong chứng từ {2} nên không xoá được. Hãy chuyển sang ngừng giao dịch.', 'Customer "{1}" is used in document {2}, so it cannot be deleted. Set it to inactive instead.'],
+  ['Khách hàng "%" đã có phiếu thu nên không xoá được; hãy chuyển sang ngừng giao dịch', 'Khách hàng "{1}" đã có phiếu thu nên không xoá được. Hãy chuyển sang ngừng giao dịch.', 'Customer "{1}" has incoming payments, so it cannot be deleted. Set it to inactive instead.'],
+  ['Người bán "%" đã có trong chứng từ % nên không xoá được; hãy chuyển sang ngừng dùng', 'Nhà cung cấp "{1}" đã có trong chứng từ {2} nên không xoá được. Hãy chuyển sang ngừng dùng.', 'Vendor "{1}" is used in document {2}, so it cannot be deleted. Set it to inactive instead.'],
+  ['Đơn vị vận chuyển "%" đang là đơn vị mặc định để ước tính cước; hãy chọn đơn vị mặc định khác trước khi xoá', 'Đơn vị vận chuyển "{1}" đang là đơn vị mặc định để ước tính cước. Hãy chọn đơn vị mặc định khác trước khi xoá.', 'Carrier "{1}" is the default carrier for freight estimates. Choose another default carrier before deleting it.'],
+  ['Đơn vị vận chuyển "%" đã có trong chuyến hàng % nên không xoá được; hãy chuyển sang ngừng dùng', 'Đơn vị vận chuyển "{1}" đã có trong chuyến hàng {2} nên không xoá được. Hãy chuyển sang ngừng dùng.', 'Carrier "{1}" is used in shipment {2}, so it cannot be deleted. Set it to inactive instead.'],
+  ["Dữ liệu này đang được chứng từ khác dùng nên không xoá được; hãy ngừng sử dụng thay vì xoá", "Dữ liệu này đang được chứng từ khác dùng nên không xoá được. Hãy chuyển sang ngừng sử dụng thay vì xoá.", "This record is used by other documents, so it cannot be deleted. Set it to inactive instead."],
+  ["Không xoá thẳng được dữ liệu gốc; hãy dùng chức năng Xoá (cần quyền %)", "Không xoá trực tiếp được dữ liệu gốc. Hãy dùng nút Xoá (cần quyền {1}).", "Master data cannot be deleted directly. Use the Delete function (requires permission {1})."],
+
   // Báo giá
   ["Không tìm thấy báo giá", "Không tìm thấy báo giá.", "Quotation not found."],
   ["Ngày hết hiệu lực phải từ ngày báo giá trở đi", "Ngày hết hiệu lực phải từ ngày báo giá trở đi.", "The valid-until date must be on or after the quotation date."],
@@ -96,6 +111,10 @@ const DB: readonly Entry[] = [
   ["Tỷ giá % không khớp tỷ giá hiện hành hay tỷ giá của phiếu mua", "Tỷ giá {1} không khớp tỷ giá hiện hành hoặc tỷ giá của đơn mua hàng.", "Exchange rate {1} does not match the current rate or the purchase order's rate."],
   ["Phiếu mua phải dùng tỷ giá hiện hành (%)", "Đơn mua hàng phải dùng tỷ giá hiện hành ({1}).", "The purchase order must use the current exchange rate ({1})."],
   ["Không sửa được tỷ giá đã chốt trên phiếu mua", "Không thể sửa tỷ giá đã chốt trên đơn mua hàng.", "The exchange rate on a purchase order is fixed and cannot be changed."],
+  ["Phiếu mua phải dùng tiền tệ giá vốn % với hệ số quy đổi %", "Đơn mua hàng phải dùng tiền tệ giá mua hiện hành ({1}) với hệ số quy đổi {2}.", "The purchase order must use the current purchase currency ({1}) with conversion factor {2}."],
+  ["Không sửa được tiền tệ / tỷ giá đã chốt trên phiếu mua", "Không thể sửa tiền tệ hoặc tỷ giá đã chốt trên đơn mua hàng.", "The currency and exchange rate on a purchase order are fixed and cannot be changed."],
+  ["Giá vốn phải theo tiền tệ giá vốn hiện hành (%) với hệ số quy đổi %", "Giá vốn phải theo tiền tệ giá mua hiện hành ({1}) với hệ số quy đổi {2}.", "The cost must use the current purchase currency ({1}) with conversion factor {2}."],
+  ["Dòng %: đơn giá mua phải là số nguyên ≥ 0", "Mục {1}: đơn giá mua phải là số nguyên, không âm.", "Item {1}: the purchase unit cost must be a whole number of 0 or more."],
   ["Dòng % còn nằm trong phiếu mua đang mở; hãy huỷ phiếu mua trước", "Mục {1} đang nằm trong một đơn mua hàng. Hãy huỷ đơn mua hàng đó trước.", "Item {1} is on an open purchase order. Cancel that purchase order first."],
   ["Dòng % chưa có giá vốn JPY và tỷ giá (phiếu mua) nên chưa chuyển Đã mua được", "Mục {1} chưa có giá vốn. Hãy tạo đơn mua hàng trước.", "Item {1} has no cost yet. Create a purchase order first."],
   ["Dòng % chưa nằm trong phiếu mua đang mở nên chưa chuyển Đã mua được", "Mục {1} chưa có đơn mua hàng nên chưa thể chuyển sang Đã mua.", "Item {1} is not on an open purchase order, so it cannot be set to Procured."],
@@ -271,7 +290,7 @@ const TERMS: readonly Entry[] = [
   ["số tiền phân bổ", null, "allocated amount"], ["loại thanh toán", "loại phiếu thu", "payment type"], ["phương thức", null, "payment method"],
   ["thời điểm thanh toán", "ngày thu", "payment date"], ["khoản thanh toán", "phiếu thu", "payment"], ["lý do", null, "a reason"],
   ["tên sản phẩm", null, "material name"], ["sản phẩm", null, "material"], ["tên biến thể", null, "variant name"],
-  ["giá vốn tham khảo", null, "reference cost"], ["bí danh", "tên gọi khác", "alias"], ["giá vốn (jpy)", null, "cost (JPY)"],
+  ["giá vốn tham khảo", null, "reference cost"], ["bí danh", "tên gọi khác", "alias"], ["giá vốn (jpy)", null, "cost (JPY)"], ["giá vốn", null, "cost"], ["giá mua", null, "purchase price"],
   ["người bán", "nhà cung cấp", "vendor"], ["tên người bán", "tên nhà cung cấp", "vendor name"], ["loại người bán", "loại nhà cung cấp", "vendor type"],
   ["ngày mua", null, "purchase date"], ["phiếu mua", "đơn mua hàng", "purchase order"], ["giá bán", null, "price"], ["tỷ giá", null, "exchange rate"],
   ["bước làm tròn", null, "rounding step"], ["đóng gói ước tính", "chi phí đóng gói ước tính", "estimated packing cost"],

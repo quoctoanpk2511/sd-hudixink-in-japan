@@ -7,6 +7,7 @@ import {
   customerSchema,
   fxRateSchema,
   quoteItemsSchema,
+  recordItemCostSchema,
   recordPaymentSchema,
   setItemsStatusSchema,
 } from "./index";
@@ -70,6 +71,18 @@ describe("tiền", () => {
         }).success,
       ).toBe(false);
     }
+  });
+  it("purchase: người bán là tuỳ chọn", () => {
+    const base = { purchaseDate: "2026-12-08", items: [{ orderItemId: U2, qty: 1, unitCostJpy: "250000" }] };
+    expect(createPurchaseSchema.safeParse(base).success).toBe(true);
+    expect(createPurchaseSchema.safeParse({ ...base, vendorId: "" }).success).toBe(true);
+    expect(createPurchaseSchema.safeParse({ ...base, vendorId: "x" }).success).toBe(false);
+  });
+  it("recordItemCost: người bán và ngày tuỳ chọn, giá bắt buộc", () => {
+    expect(recordItemCostSchema.safeParse({ orderItemId: U2, unitCost: "250000", vendorId: "", purchaseDate: "" }).success).toBe(true);
+    expect(recordItemCostSchema.safeParse({ orderItemId: U2, unitCost: "250000", purchaseDate: "2026-12-08" }).success).toBe(true);
+    expect(recordItemCostSchema.safeParse({ orderItemId: U2, unitCost: "" }).success).toBe(false);
+    expect(recordItemCostSchema.safeParse({ orderItemId: U2, unitCost: "-1" }).success).toBe(false);
   });
   it("quote: giá nguyên >= 0", () => {
     expect(quoteItemsSchema.safeParse({ items: [{ orderItemId: U1, unitPriceVnd: 455000 }] }).success).toBe(true);

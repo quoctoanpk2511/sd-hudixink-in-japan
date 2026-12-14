@@ -89,7 +89,9 @@ Session chính chạy **Opus** (đặt trong `.claude/settings.json`), đóng va
 1. Đọc PLAN, chia việc thành các gói **độc lập theo vùng file**, giao cho subagent phù hợp, có thể chạy song song.
 2. Mỗi gói giao việc phải ghi rõ: mục tiêu, file được sửa, file **không** được sửa, hợp đồng (type / hàm / bảng) với gói khác, và tiêu chí hoàn thành.
 3. Nhận kết quả, **tự kiểm chứng** (chạy lint/typecheck/test/build/db:check, đọc diff), gọi `code-reviewer` cho thay đổi lớn hoặc liên quan bảo mật, rồi mới báo người dùng.
-4. Quyết định nghiệp vụ chưa rõ thì hỏi người dùng, không để subagent tự quyết.
+4. Subagent gặp quyết định chưa rõ thì hỏi Orchestrator, không hỏi thẳng người dùng. Orchestrator tự đánh giá mức quan trọng:
+   - **Quan trọng → hỏi người dùng:** tiền bạc (công thức giá, giá vốn, tỷ giá, lợi nhuận, công nợ, thanh toán), dữ liệu và server production (Supabase Cloud, Vercel, migration lên prod, xoá dữ liệu thật), bảo mật / phân quyền, quyết định đã chốt trong PLAN §10, việc khó đảo ngược.
+   - **Không quan trọng → tự quyết** (đặt tên, bố cục, chữ hiển thị, cách cài đặt kỹ thuật bên trong), rồi ghi lại quyết định trong báo cáo cho người dùng.
 
 | Agent (`.claude/agents/`) | Model | Phụ trách | Vùng file |
 |---|---|---|---|
@@ -100,4 +102,4 @@ Session chính chạy **Opus** (đặt trong `.claude/settings.json`), đóng va
 | `code-reviewer` | opus | Review đúng/sai, bảo mật, RLS, khớp PLAN. Chỉ đọc, không sửa code | — |
 | `docs-writer` | haiku | README, PLAN (khi được giao), changelog | `README.md`, `docs/**` |
 
-Quy tắc chung cho subagent: chỉ sửa trong vùng file được giao; cần đổi file ngoài vùng thì **dừng và báo lại** Orchestrator; không commit; kết thúc bằng báo cáo ngắn gồm file đã đổi, lệnh kiểm tra đã chạy và kết quả, việc còn dở.
+Quy tắc chung cho subagent: gặp quyết định chưa rõ thì **dừng và hỏi Orchestrator** (nêu các phương án và đề xuất), không tự quyết việc quan trọng và không hỏi thẳng người dùng; chỉ sửa trong vùng file được giao; cần đổi file ngoài vùng thì **dừng và báo lại** Orchestrator; không commit; kết thúc bằng báo cáo ngắn gồm file đã đổi, lệnh kiểm tra đã chạy và kết quả, việc còn dở.

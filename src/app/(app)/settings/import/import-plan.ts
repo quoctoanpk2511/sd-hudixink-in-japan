@@ -4,7 +4,7 @@
  */
 import { MESSAGES, type Messages } from "@/i18n/messages";
 import { createTranslator, type Translator } from "@/i18n/translate";
-import type { ImportOrderRow, ImportProductRow } from "@/lib/excel/parse-import";
+import type { ImportCustomerRow, ImportOrderRow, ImportProductRow, ImportVendorRow } from "@/lib/excel/parse-import";
 import type { LegacyReportLine } from "@/lib/excel/parse-legacy-report";
 
 const defaultT = createTranslator(MESSAGES.vi);
@@ -81,6 +81,71 @@ export function findVariantExact(variants: readonly ExistingVariant[], text: str
   return variants.find((v) => normKey(`${v.productName} ${v.label}`) === key) ?? null;
 }
 
+/* ------------------------- Khách hàng / nhà cung cấp ----------------------- */
+
+export type MasterStatus = "new" | "update" | "duplicate" | "duplicate_in_file" | "ambiguous";
+export type PlannedCustomer = { row: ImportCustomerRow; status: MasterStatus; existing: ExistingCustomer | null };
+
+/**
+ * Khách trong sheet Khach_hang. Có mã → chỉ khớp theo mã (không có thì là khách mới).
+ * Không mã → khớp theo tên (không dấu); trùng tên nhiều khách thì "ambiguous", không cập nhật ai.
+ * Đã có → cập nhật thông tin.
+ */
+export function classifyCustomers(
+  rows: readonly ImportCustomerRow[],
+  customers: readonly ExistingCustomer[],
+): PlannedCustomer[] {
+  const seen = new Set<string>();
+  return rows.map((row) => {
+    let existing: ExistingCustomer | null = null;
+    const code = row.code?.trim().toLowerCase();
+    if (code) {
+      existing = customers.find((c) => c.code.toLowerCase() === code) ?? null;
+    } else {
+      const key = normKey(row.name);
+      const named = customers.filter((c) => normKey(c.name) === key);
+      if (named.length > 1) return { row, status: "ambiguous", existing: null };
+      existing = named[0] ?? null;
+    }
+    const key = existing ? `id:${existing.id}` : code ? `code:${code}` : `name:${normKey(row.name)}`;
+    if (seen.has(key)) return { row, status: "duplicate_in_file", existing };
+    seen.add(key);
+    return { row, status: existing ? "update" : "new", existing };
+  });
+}
+
+export type ExistingVendor = { id: string; code: string; name: string };
+export type PlannedVendor = { row: ImportVendorRow; status: MasterStatus };
+
+/** Nhà cung cấp: chỉ thêm mới; trùng mã hoặc tên (không dấu) với cái đã có thì bỏ qua. */
+export function classifyVendors(rows: readonly ImportVendorRow[], vendors: readonly ExistingVendor[]): PlannedVendor[] {
+  const codes = new Set(vendors.map((v) => v.code.toLowerCase()));
+  const names = new Set(vendors.map((v) => normKey(v.name)));
+  const seen = new Set<string>();
+  return rows.map((row) => {
+    const key = normKey(row.name);
+    if (seen.has(key) || (row.code && seen.has(`code:${row.code.toLowerCase()}`))) return { row, status: "duplicate_in_file" };
+    seen.add(key);
+    if (row.code) seen.add(`code:${row.code.toLowerCase()}`);
+    if (names.has(key) || (row.code && codes.has(row.code.toLowerCase()))) return { row, status: "duplicate" };
+    return { row, status: "new" };
+  });
+}
+
+export type OwnerProfile = { id: string; fullName: string; email: string | null };
+
+/** Người phụ trách theo tên hiển thị hoặc email (không dấu); trùng tên nhiều người thì coi như không khớp. */
+export function findOwner(owners: readonly OwnerProfile[], text: string | null): OwnerProfile | null {
+  const t = text?.trim();
+  if (!t) return null;
+  const lower = t.toLowerCase();
+  const byEmail = owners.find((o) => o.email?.toLowerCase() === lower);
+  if (byEmail) return byEmail;
+  const key = normKey(t);
+  const named = owners.filter((o) => normKey(o.fullName) === key);
+  return named.length === 1 ? named[0] : null;
+}
+
 /* ------------------------------- Sản phẩm --------------------------------- */
 
 export type ProductStatus = "new_product" | "new_variant" | "duplicate" | "duplicate_in_file";
@@ -147,19 +212,21 @@ export type OrderLine = {
 
 export type OrderGroup = {
   customerText: string;
+  /** Người phụ trách như trong file (Don_hang); null = người nhập. */
+  ownerText?: string | null;
   orderDate: string | null;
   channel: string;
   lines: OrderLine[];
 };
 
-/** Template: mỗi (khách, ngày, kênh) một đơn. */
+/** Template: mỗi (khách, ngày, kênh, người phụ trách) một đơn. */
 export function groupTemplateOrders(rows: readonly ImportOrderRow[]): OrderGroup[] {
   const groups = new Map<string, OrderGroup>();
   for (const r of rows) {
-    const key = `${normKey(r.customer)}|${r.orderDate ?? ""}|${r.channel}`;
+    const key = `${normKey(r.customer)}|${r.orderDate ?? ""}|${r.channel}|${normKey(r.owner ?? "")}`;
     let g = groups.get(key);
     if (!g) {
-      g = { customerText: r.customer, orderDate: r.orderDate, channel: r.channel, lines: [] };
+      g = { customerText: r.customer, ownerText: r.owner, orderDate: r.orderDate, channel: r.channel, lines: [] };
       groups.set(key, g);
     }
     g.lines.push({

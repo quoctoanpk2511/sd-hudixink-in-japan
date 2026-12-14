@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
+import { formCostCurrency } from "@/lib/cost-currency";
 import type { Permission } from "@/lib/permissions";
 import { cancelPurchaseSchema, createPurchaseSchema } from "@/lib/schemas/purchase";
 import { createClient } from "@/lib/supabase/server";
@@ -69,6 +70,7 @@ export async function purchaseFormAction(
         qty: i.qty,
         unit_cost_jpy: i.unitCostJpy,
       })),
+      p_currency: formCostCurrency(formData),
     });
     if (error) throw error;
     refresh();

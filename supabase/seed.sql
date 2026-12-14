@@ -48,6 +48,13 @@ from (values
 join public.roles r on r.code = d.role_code;
 
 -- -----------------------------------------------------------------------------
+-- Dữ liệu mẫu dùng giá mua bằng yên (ví dụ PLAN §3.8: ¥1.980 × 170). Production mặc định VND
+-- (migration 20261215000100); seed tạm chuyển sang JPY, cuối file chuyển lại VND.
+-- -----------------------------------------------------------------------------
+
+update public.app_settings set value = '"JPY"' where key = 'purchase_currency';
+
+-- -----------------------------------------------------------------------------
 -- Master data mẫu (lấy cảm hứng từ report-batch-1; giá là số minh hoạ)
 -- -----------------------------------------------------------------------------
 
@@ -140,10 +147,10 @@ items as (
   from so, b
   returning id, line_no
 )
-insert into public.order_item_costs (order_item_id, unit_cost_jpy, fx_rate_jpy_vnd, purchase_date,
+insert into public.order_item_costs (order_item_id, unit_cost_jpy, fx_rate_jpy_vnd, currency, purchase_date,
                                      est_unit_shipping_vnd, est_unit_packing_vnd, markup_pct,
                                      suggested_unit_price_vnd, unit_shipping_vnd, unit_packing_vnd)
-select items.id, 1980, 170, current_date, 30000, 10000, 20, 455000, 30000, 10000
+select items.id, 1980, 170, 'JPY', current_date, 30000, 10000, 20, 455000, 30000, 10000
 from items where items.line_no = 1;
 
 update public.order_items
@@ -157,3 +164,9 @@ where line_no = 2 and requested_text like 'mascara majorlica%';
 update public.app_settings
 set value = to_jsonb((select c.id::text from public.carriers c where c.name = 'Ký gửi mẫu (dữ liệu demo)'))
 where key = 'default_carrier_id';
+
+-- -----------------------------------------------------------------------------
+-- Chứng từ mẫu ở trên giữ giá yên (currency = 'JPY'). Từ đây trở đi dùng VND như production:
+-- e2e tạo phiếu mua mới bằng VND (hệ số 1).
+-- -----------------------------------------------------------------------------
+update public.app_settings set value = '"VND"' where key = 'purchase_currency';

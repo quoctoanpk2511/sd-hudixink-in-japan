@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
+import { formCostCurrency } from "@/lib/cost-currency";
 import type { Permission } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { convertQuotationSchema, priceHintSchema, quotationSchema, quotationStatusSchema } from "./_lib/schemas";
@@ -73,6 +74,7 @@ export async function saveQuotationAction(formData: FormData): Promise<ActionRes
         unit_price_vnd: i.unitPriceVnd,
         note: i.note,
       })),
+      p_currency: formCostCurrency(formData),
     });
     if (error) throw error;
     refresh(data);

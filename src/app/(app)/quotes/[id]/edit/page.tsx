@@ -7,6 +7,8 @@ import { AccessDenied } from "@/components/layout/access-denied";
 import { getSessionUser } from "@/components/layout/session";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
+import { recordCurrency } from "@/lib/cost-currency";
+import { getCostCurrency } from "@/lib/settings";
 import { notFound, redirect } from "next/navigation";
 import { loadOwners, loadProfileNames } from "@/lib/owners";
 import { FormSkeleton } from "../../../orders/_components/skeletons";
@@ -28,11 +30,12 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   if (!loaded) notFound();
   const { quotation: q, items } = loaded;
   if (!quotationActions(q.status).edit) redirect(`/quotes/${id}`);
-  const [owners, names] = await Promise.all([loadOwners(), loadProfileNames([q.owner_id])]);
+  const [owners, names, currency] = await Promise.all([loadOwners(), loadProfileNames([q.owner_id]), getCostCurrency()]);
   return (
     <QuotationForm
       owners={owners}
       showCost
+      currency={currency}
       initial={{
         id: q.id,
         customer: q.customers,
@@ -53,7 +56,11 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
               }
             : null,
           qty: String(i.qty ?? 1),
-          cost: i.est_unit_cost_jpy == null ? "" : String(i.est_unit_cost_jpy),
+          // Giá vốn nhập bằng tiền tệ khác với chế độ hiện hành thì bỏ trống để nhập lại, tránh hiểu nhầm đơn vị.
+          cost:
+            i.est_unit_cost_jpy == null || recordCurrency(i.cost_currency, currency) !== currency
+              ? ""
+              : String(i.est_unit_cost_jpy),
           price: i.unit_price_vnd == null ? "" : String(i.unit_price_vnd),
           note: i.note ?? "",
         })),

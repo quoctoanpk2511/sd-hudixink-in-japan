@@ -17,14 +17,68 @@ async function load(buf: ArrayBuffer) {
 }
 
 describe("import template", () => {
-  it("có 2 sheet, dòng ví dụ bị bỏ qua khi đọc lại", async () => {
+  it("có 4 sheet, dòng ví dụ bị bỏ qua khi đọc lại", async () => {
     const buf = await buildImportTemplate();
     const wb = await load(buf);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["San_pham", "Don_hang"]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Khach_hang", "Nha_cung_cap", "San_pham", "Don_hang"]);
     const r = await parseImportWorkbook(buf);
     expect(r.errors).toEqual([]);
+    expect(r.customers).toEqual([]);
+    expect(r.vendors).toEqual([]);
     expect(r.products).toEqual([]);
     expect(r.orders).toEqual([]);
+  });
+
+  it("cột giá vốn tham khảo ghi theo tiền tệ giá mua", async () => {
+    const vnd = await load(await buildImportTemplate());
+    expect(String(vnd.getWorksheet("San_pham")!.getCell("I1").value)).toBe("Giá vốn tham khảo (VND)");
+    const jpy = await load(await buildImportTemplate({ costCurrency: "JPY" }));
+    expect(String(jpy.getWorksheet("San_pham")!.getCell("I1").value)).toBe("Giá vốn tham khảo (JPY)");
+  });
+
+  it("tiêu đề giá vốn khác tiền tệ hiện hành thì bỏ giá vốn, báo một lỗi", async () => {
+    const wb = await load(await buildImportTemplate({ costCurrency: "JPY" }));
+    const p = wb.getWorksheet("San_pham")!;
+    p.addRow(["Kem A", "", "", "cosmetics", "", "", "", "", 1980]);
+    p.addRow(["Kem B", "", "", "cosmetics", "", "", "", "", 500]);
+    const buf = await workbookToArrayBuffer(wb);
+    const vnd = await parseImportWorkbook(buf, undefined, { costCurrency: "VND" });
+    expect(vnd.products.map((x) => x.refCostJpy)).toEqual([null, null]);
+    expect(vnd.errors).toHaveLength(1);
+    expect(vnd.errors[0]).toMatchObject({ sheet: "San_pham", row: 1 });
+    const jpy = await parseImportWorkbook(buf, undefined, { costCurrency: "JPY" });
+    expect(jpy.products.map((x) => x.refCostJpy)).toEqual([1980, 500]);
+    expect(jpy.errors).toEqual([]);
+  });
+
+  it("đọc sheet khách hàng, nhà cung cấp và cột người phụ trách", async () => {
+    const wb = await load(await buildImportTemplate());
+    const c = wb.getWorksheet("Khach_hang")!;
+    c.addRow(["", "Hà Ly (Hằng)", "0901", "0901", "", "Người nhà", 15, "Hà Ly", "0901", "Việt Trì", "vip"]);
+    c.addRow(["", "Su", "", "", "", "sỉ"]);
+    c.addRow(["", "", "0902"]);
+    c.addRow(["", "X", "", "", "", "vip"]);
+    c.addRow(["", "Y", "", "", "", "", null, "Người nhận"]);
+    const v = wb.getWorksheet("Nha_cung_cap")!;
+    v.addRow(["", "Donki", "Cửa hàng", "", "Shibuya", "có"]);
+    v.addRow(["", "Amazon", ""]);
+    v.addRow(["", "Z", "chợ"]);
+    wb.getWorksheet("Don_hang")!.addRow(["Su", "", "", "pocky", 2, "", "", "Diệu"]);
+    const r = await parseImportWorkbook(await workbookToArrayBuffer(wb));
+    expect(r.customers).toHaveLength(2);
+    expect(r.customers[0]).toMatchObject({ name: "Hà Ly (Hằng)", groupCode: "family", markupPct: 15, address: "Việt Trì", note: "vip" });
+    expect(r.customers[1]).toMatchObject({ name: "Su", groupCode: "wholesale", phone: null, address: null });
+    expect(r.vendors).toEqual([
+      expect.objectContaining({ name: "Donki", type: "store", taxFree: true, address: "Shibuya" }),
+      expect.objectContaining({ name: "Amazon", type: "store", taxFree: false }),
+    ]);
+    expect(r.orders[0]).toMatchObject({ customer: "Su", owner: "Diệu" });
+    expect(r.errors.map((e) => `${e.sheet}:${e.row}`).sort()).toEqual([
+      "Khach_hang:5",
+      "Khach_hang:6",
+      "Khach_hang:7",
+      "Nha_cung_cap:5",
+    ]);
   });
 
   it("đọc đúng dữ liệu thêm vào mẫu", async () => {

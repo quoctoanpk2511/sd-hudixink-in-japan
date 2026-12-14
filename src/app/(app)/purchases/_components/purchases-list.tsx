@@ -13,7 +13,9 @@ import { getT } from "@/i18n/server";
 import type { Messages } from "@/i18n/messages";
 import type { Translator } from "@/i18n/translate";
 import { can } from "@/lib/auth";
-import { formatDate, formatJPY, formatVND } from "@/lib/format";
+import { formatCost, recordCurrency, type CostCurrency } from "@/lib/cost-currency";
+import { formatDate, formatVND } from "@/lib/format";
+import { getCostCurrency } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { purchaseTotalJpy } from "../_lib/purchase-logic";
 
@@ -24,6 +26,7 @@ type PurchaseRow = {
   po_number: string;
   purchase_date: string;
   fx_rate_jpy_vnd: number;
+  currency: string | null;
   status: string;
   vendors: { name: string } | null;
   purchase_items: { id: string; qty: number }[];
@@ -51,9 +54,10 @@ export async function PurchasesList({
   const from = (page - 1) * PAGE_SIZE;
 
   const supabase = await createClient();
+  const mode: CostCurrency = await getCostCurrency();
   const { data, error, count } = await supabase
     .from("purchases")
-    .select("id, po_number, purchase_date, fx_rate_jpy_vnd, status, vendors(name), purchase_items(id, qty)", {
+    .select("id, po_number, purchase_date, fx_rate_jpy_vnd, currency, status, vendors(name), purchase_items(id, qty)", {
       count: "exact",
     })
     .order("purchase_date", { ascending: false })
@@ -79,7 +83,7 @@ export async function PurchasesList({
     );
   }
 
-  // Giá ¥ đọc qua view (cột đã khoá ở DB); thiếu finance.view_cost thì giá là NULL → không hiện tổng.
+  // Giá mua đọc qua view (cột đã khoá ở DB); thiếu finance.view_cost thì giá là NULL → không hiện tổng.
   const purchaseIds = rows.map((r) => r.id);
   const costs = new Map<string, number | null>();
   if (purchaseIds.length > 0) {
@@ -90,7 +94,9 @@ export async function PurchasesList({
     if (costError) return <Alert variant="error">{t("purchases.list.errCost")}</Alert>;
     for (const c of costRows ?? []) if (c.purchase_item_id) costs.set(c.purchase_item_id, c.unit_cost_jpy);
   }
-  const totalJpy = (r: PurchaseRow) =>
+  const rowCurrency = (r: PurchaseRow) => recordCurrency(r.currency, mode);
+  const showFx = rows.some((r) => rowCurrency(r) === "JPY");
+  const totalOf = (r: PurchaseRow) =>
     purchaseTotalJpy(r.purchase_items.map((i) => ({ qty: i.qty, unitCostJpy: costs.get(i.id) ?? null })));
 
   return (
@@ -115,20 +121,24 @@ export async function PurchasesList({
           },
           { key: "vendor", header: t("term.vendor"), cell: (r) => r.vendors?.name ?? "—" },
           { key: "date", header: t("purchases.list.colDate"), cell: (r) => formatDate(r.purchase_date) },
-          {
-            key: "fx",
-            header: t("purchases.list.colFx"),
-            align: "right",
-            cell: (r) => `1 ¥ = ${formatVND(r.fx_rate_jpy_vnd)}`,
-          },
+          ...(showFx
+            ? [
+                {
+                  key: "fx",
+                  header: t("purchases.list.colFx"),
+                  align: "right" as const,
+                  cell: (r: PurchaseRow) => (rowCurrency(r) === "JPY" ? `1 ¥ = ${formatVND(r.fx_rate_jpy_vnd)}` : "—"),
+                },
+              ]
+            : []),
           { key: "lines", header: t("purchases.list.colLines"), align: "right", cell: (r) => r.purchase_items.length },
           {
             key: "total",
-            header: t("purchases.list.colTotalJpy"),
+            header: t("purchases.list.colTotal"),
             align: "right",
             cell: (r) => {
-              const total = totalJpy(r);
-              return total == null ? <span className="text-ink-muted">{t("common.hidden")}</span> : formatJPY(total);
+              const total = totalOf(r);
+              return total == null ? <span className="text-ink-muted">{t("common.hidden")}</span> : formatCost(total, rowCurrency(r));
             },
           },
           { key: "status", header: t("purchases.list.colStatus"), cell: (r) => <PurchaseStatusBadge status={r.status} t={t} /> },

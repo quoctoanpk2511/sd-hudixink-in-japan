@@ -191,6 +191,19 @@ function reference(r: Row, ctx: Ctx): { label: string; href?: string } {
       return name("role_id");
     case "profiles":
       return { label: str("full_name") || "—" };
+    // Dữ liệu gốc chỉ có bản chụp khi xoá hẳn: hiện tên, không có liên kết.
+    case "products":
+      return { label: str("name_vi") || "—" };
+    case "product_variants":
+      return { label: str("label") || "—" };
+    case "product_aliases":
+      return { label: str("alias") || "—" };
+    case "customer_addresses":
+      return { label: [str("label"), str("address")].filter(Boolean).join(" · ") || "—" };
+    case "customers":
+    case "vendors":
+    case "carriers":
+      return { label: [str("code"), str("name")].filter(Boolean).join(" · ") || "—" };
   }
 }
 
@@ -218,7 +231,8 @@ function What({ row, ctx, t }: CellProps) {
 function Changes({ row, ctx, t }: CellProps) {
   const changes = auditChanges(row.table_name, row.action, row.old_data, row.new_data);
   if (changes.length === 0) return <span className="text-ink-muted">—</span>;
-  const show = (field: string, value: unknown) => formatValue(row.table_name, field, value, ctx, t);
+  const show = (field: string, value: unknown, record: AuditRecord | null) =>
+    formatValue(row.table_name, field, value, record, ctx, t);
   return (
     <ul className="min-w-0 space-y-0.5 max-lg:text-right lg:max-w-md lg:whitespace-normal">
       {changes.map((c) => (
@@ -226,26 +240,33 @@ function Changes({ row, ctx, t }: CellProps) {
           <span className="text-ink-muted">{fieldLabel(c.field, t)}: </span>
           {row.action === "UPDATE" ? (
             <>
-              <span>{show(c.field, c.from)}</span>
+              <span>{show(c.field, c.from, row.old_data)}</span>
               <span aria-hidden="true" className="mx-1.5 text-shu">
                 →
               </span>
               <span className="sr-only">{t("settings.history.changedTo")}</span>
             </>
           ) : null}
-          <span className="font-medium">{show(c.field, row.action === "DELETE" ? c.from : c.to)}</span>
+          <span className="font-medium">{show(c.field, row.action === "DELETE" ? c.from : c.to, row.action === "DELETE" ? row.old_data : row.new_data)}</span>
         </li>
       ))}
     </ul>
   );
 }
 
-function formatValue(table: AuditTable, field: string, value: unknown, ctx: Ctx, t: Translator<Messages>): string {
+function formatValue(
+  table: AuditTable,
+  field: string,
+  value: unknown,
+  record: AuditRecord | null,
+  ctx: Ctx,
+  t: Translator<Messages>,
+): string {
   if (value === null || value === undefined || value === "") return "—";
   if (field === "permission_code") return permissionLabel(String(value), String(value), t);
   const label = enumLabel(table, field, String(value), t);
   if (label) return label;
-  switch (valueKind(field, value)) {
+  switch (valueKind(field, value, record)) {
     case "vnd":
       return formatVND(Number(value));
     case "jpy":

@@ -32,7 +32,7 @@ export const BACKUP_TABLES: { name: string; key: string[]; columns?: string }[] 
     name: "order_item_costs",
     key: ["order_item_id"],
     columns:
-      "order_item_id, unit_cost_jpy, fx_rate_jpy_vnd, purchase_date, vendor_id, est_unit_shipping_vnd, est_unit_packing_vnd, markup_pct, unit_shipping_vnd, unit_packing_vnd, unit_other_vnd, shipping_override, updated_at",
+      "order_item_id, unit_cost_jpy, currency, fx_rate_jpy_vnd, purchase_date, vendor_id, est_unit_shipping_vnd, est_unit_packing_vnd, markup_pct, unit_shipping_vnd, unit_packing_vnd, unit_other_vnd, shipping_override, updated_at",
   },
   { name: "v_order_item_suggested_prices", key: ["order_item_id"] },
   { name: "order_item_expiries", key: ["order_item_id"] },

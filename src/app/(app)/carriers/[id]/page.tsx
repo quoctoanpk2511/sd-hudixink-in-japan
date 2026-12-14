@@ -11,10 +11,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { DeleteRecordDialog } from "../../products/_components/delete-record-dialog";
 import { DetailSkeleton } from "../../products/_components/skeletons";
 import { isUuid } from "../../products/_lib/form-data";
 import { getNavItem } from "../../products/_lib/nav-item";
-import { saveCarrierAction } from "../actions";
+import { deleteCarrierAction, saveCarrierAction } from "../actions";
 import { CarrierForm } from "../_components/carrier-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -63,10 +64,20 @@ async function CarrierDetail({ params }: { params: Promise<{ id: string }> }) {
           </span>
         }
         actions={
-          <Link href="/carriers" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {t("masterData.shared.backToList")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/carriers" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              {t("masterData.shared.backToList")}
+            </Link>
+            {can(user, "carrier.delete") ? (
+              <DeleteRecordDialog
+                id={c.id}
+                action={deleteCarrierAction}
+                title={t("masterData.carrier.delete.title", { name: c.name })}
+                warning={t("masterData.carrier.delete.warning", { name: c.name })}
+              />
+            ) : null}
+          </div>
         }
       />
       <Card>

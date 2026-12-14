@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/i18n/client";
+import { COST_CURRENCY_FIELD, costSymbol, type CostCurrency } from "@/lib/cost-currency";
 import { formatVND } from "@/lib/format";
 import type { OwnerOption } from "@/lib/owners";
 import { OwnerSelect } from "@/components/data/owner-select";
@@ -41,6 +42,7 @@ function ItemRow({
   index,
   customerId,
   showCost,
+  currency,
   canRemove,
   onChange,
   onRemove,
@@ -49,6 +51,7 @@ function ItemRow({
   index: number;
   customerId: string;
   showCost: boolean;
+  currency: CostCurrency;
   canRemove: boolean;
   onChange: (patch: Partial<QuotationRow>) => void;
   onRemove: () => void;
@@ -113,7 +116,7 @@ function ItemRow({
                       sub: [h.brandName, h.variantSku ?? h.sku].filter(Boolean).join(" · "),
                     },
                     text: row.text.trim() || title,
-                    ...(showCost && !row.cost && h.refCostJpy != null ? { cost: String(h.refCostJpy) } : {}),
+                    ...(showCost && !row.cost && h.refCostJpy != null && h.refCostCurrency === currency ?{ cost: String(h.refCostJpy) } : {}),
                   });
                   setVersion((v) => v + 1);
                 }}
@@ -139,7 +142,7 @@ function ItemRow({
               <Field label={t("quotes.qt.estCost")}>
                 <MoneyInput
                   name={`row_cost_${row.key}`}
-                  suffix="¥"
+                  suffix={costSymbol(currency)}
                   defaultValue={num(row.cost)}
                   onValueChange={(v) => onChange({ cost: v == null ? "" : String(v) })}
                   aria-label={t("quotes.qt.estCostAria", { n })}
@@ -218,10 +221,13 @@ export function QuotationForm({
   initial,
   owners,
   showCost,
+  currency,
 }: {
   initial: QuotationFormValues;
   owners: OwnerOption[];
   showCost: boolean;
+  /** Tiền tệ nhập giá vốn dự kiến (cài đặt giá mua). */
+  currency: CostCurrency;
 }) {
   const t = useT();
   const router = useRouter();
@@ -248,6 +254,7 @@ export function QuotationForm({
     <form onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
       <input type="hidden" name="quotationId" value={initial.id ?? ""} />
       <input type="hidden" name="items" value={JSON.stringify(items)} />
+      <input type="hidden" name={COST_CURRENCY_FIELD} value={currency} />
       <Card>
         <CardHeader>
           <CardTitle>{t("quotes.qt.info")}</CardTitle>
@@ -313,6 +320,7 @@ export function QuotationForm({
                 index={i}
                 customerId={customerId}
                 showCost={showCost}
+                currency={currency}
                 canRemove={rows.length > 1}
                 onChange={(patch) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, ...patch } : x)))}
                 onRemove={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}

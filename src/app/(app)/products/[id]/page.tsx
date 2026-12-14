@@ -10,8 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
+import { recordCurrency, type CostCurrency } from "@/lib/cost-currency";
+import { getCostCurrency } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
-import { addAliasAction, deleteAliasAction, saveProductAction, saveVariantAction } from "../actions";
+import { addAliasAction, deleteAliasAction, deleteProductAction, saveProductAction, saveVariantAction } from "../actions";
+import { DeleteRecordDialog } from "../_components/delete-record-dialog";
 import { DetailSkeleton } from "../_components/skeletons";
 import { ProductForm } from "../_components/product-form";
 import { VariantCard, type VariantView } from "../_components/variant-card";
@@ -50,6 +53,7 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
   const canWrite = can(user, "product.write");
   const canCost = can(user, "finance.view_cost");
   const supabase = await createClient();
+  const costCurrency = await getCostCurrency();
 
   // Giá vốn tham khảo và giá bán gần nhất bị khoá theo cột ở DB: giá vốn đọc qua variant_ref_costs()
   // (finance.view_cost), giá bán qua view v_variant_prices (null khi thiếu finance.view_price).
@@ -72,10 +76,15 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
   if (pricesRes.error) throw pricesRes.error;
   const lastPrice = new Map((pricesRes.data ?? []).map((p) => [p.variant_id, p.last_price_vnd]));
   const refCost = new Map<string, number | null>();
+  const refCostCurrency = new Map<string, CostCurrency>();
   const variantIds = ((variantsRes.data ?? []) as unknown as VariantRow[]).map((v) => v.id);
   if (canCost && variantIds.length > 0) {
     const { data } = await supabase.rpc("variant_ref_costs", { p_variant_ids: variantIds });
-    for (const c of data ?? []) refCost.set(c.variant_id, c.ref_cost_jpy);
+    for (const c of data ?? []) {
+      refCost.set(c.variant_id, c.ref_cost_jpy);
+      // Giá tham khảo cũ chưa có tiền tệ riêng được hiểu là JPY (như DB).
+      refCostCurrency.set(c.variant_id, recordCurrency(c.ref_cost_currency, "JPY"));
+    }
   }
 
   const variants: VariantView[] = ((variantsRes.data ?? []) as unknown as VariantRow[]).map((v) => ({
@@ -85,6 +94,7 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
     janCode: v.jan_code,
     weightG: v.weight_g,
     refCostJpy: canCost ? (refCost.get(v.id) ?? null) : undefined,
+    refCostCurrency: refCostCurrency.get(v.id),
     lastPriceVnd: lastPrice.get(v.id) ?? null,
     isActive: v.is_active,
     aliases: [...v.product_aliases].sort((a, b) => a.alias.localeCompare(b.alias, "vi")),
@@ -107,10 +117,20 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
           </span>
         }
         actions={
-          <Link href="/products" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {t("masterData.shared.backToList")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/products" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              {t("masterData.shared.backToList")}
+            </Link>
+            {can(user, "product.delete") ? (
+              <DeleteRecordDialog
+                id={product.id}
+                action={deleteProductAction}
+                title={t("masterData.product.delete.title", { name: product.name_vi })}
+                warning={t("masterData.product.delete.warning", { name: product.name_vi })}
+              />
+            ) : null}
+          </div>
         }
       />
       <div className="space-y-6">
@@ -171,6 +191,7 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
                 variant={v}
                 canWrite={canWrite}
                 canCost={canCost}
+                costCurrency={costCurrency}
                 saveAction={saveVariantAction}
                 addAliasAction={addAliasAction}
                 deleteAliasAction={deleteAliasAction}
@@ -187,6 +208,7 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
                     productId={product.id}
                     canWrite
                     canCost={canCost}
+                    costCurrency={costCurrency}
                     saveAction={saveVariantAction}
                     addAliasAction={addAliasAction}
                     deleteAliasAction={deleteAliasAction}

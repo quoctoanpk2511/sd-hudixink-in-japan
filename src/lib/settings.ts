@@ -1,5 +1,6 @@
 import "server-only";
 import { findBank, type Bank } from "@/lib/banks";
+import { parseCostCurrency, type CostCurrency } from "@/lib/cost-currency";
 import { createClient } from "@/lib/supabase/server";
 
 export type BankSettings = {
@@ -10,6 +11,13 @@ export type BankSettings = {
   bank: Bank | null;
   configured: boolean;
 };
+
+/** Tiền tệ nhập giá mua hiện hành (request-time: gọi trong <Suspense> hoặc Server Action). Mặc định VND. */
+export async function getCostCurrency(): Promise<CostCurrency> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("app_settings").select("value").eq("key", "purchase_currency").maybeSingle();
+  return parseCostCurrency(data?.value);
+}
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
 

@@ -20,8 +20,10 @@ async function ImportContent() {
   const user = await getSessionUser();
   const canProduct = can(user, "product.write");
   const canOrder = can(user, "order.create") && can(user, "customer.write");
-  if (!canProduct && !canOrder) return <AccessDenied />;
-  return <ImportWizard canProduct={canProduct} canOrder={canOrder} />;
+  // File mẫu còn có sheet khách hàng / nhà cung cấp: chỉ cần một trong các quyền nhập.
+  const canMaster = can(user, "customer.write") || can(user, "vendor.write");
+  if (!canProduct && !canOrder && !canMaster) return <AccessDenied />;
+  return <ImportWizard canTemplate={canProduct || canOrder || canMaster} canOrder={canOrder} />;
 }
 
 function ImportSkeleton() {

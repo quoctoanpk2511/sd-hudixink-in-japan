@@ -9,6 +9,7 @@ import { id as idSchema } from "@/lib/schemas/common";
 import { addressSchema, customerSchema } from "@/lib/schemas/customer";
 import { createClient } from "@/lib/supabase/server";
 import { UserError } from "@/lib/user-error";
+import { deleteRecordSchema } from "../products/_lib/delete";
 import { formToObject } from "../products/_lib/form-data";
 import { guard } from "../products/_lib/guard";
 
@@ -146,5 +147,23 @@ export async function deleteAddressAction(fd: FormData): Promise<ActionResult> {
     }
   }, t("masterData.customer.action.addressDeleted"));
   if (res.ok) revalidatePath(`/customers/${parsed.data.customerId}`);
+  return res;
+}
+
+/** Xoá hẳn khách hàng chưa có chứng từ nào dùng (RPC delete_customer), xong về danh sách. Quyền: customer.delete. */
+export async function deleteCustomerAction(fd: FormData): Promise<ActionResult> {
+  const auth = await guard("customer.delete");
+  if (!auth.ok) return auth;
+  const parsed = deleteRecordSchema("khách hàng").safeParse(formToObject(fd));
+  if (!parsed.success) return zodFail(parsed.error);
+  const res = await runAction(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("delete_customer", { p_id: parsed.data.id });
+    if (error) throw error;
+  });
+  if (res.ok) {
+    revalidatePath("/customers");
+    redirect("/customers");
+  }
   return res;
 }

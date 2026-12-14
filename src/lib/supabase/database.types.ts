@@ -578,6 +578,7 @@ export type Database = {
       };
       order_item_costs: {
         Row: {
+          currency: string | null;
           est_unit_packing_vnd: number | null;
           est_unit_shipping_vnd: number | null;
           fx_rate_jpy_vnd: number | null;
@@ -595,6 +596,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          currency?: string | null;
           est_unit_packing_vnd?: number | null;
           est_unit_shipping_vnd?: number | null;
           fx_rate_jpy_vnd?: number | null;
@@ -611,6 +613,7 @@ export type Database = {
           vendor_id?: string | null;
         };
         Update: {
+          currency?: string | null;
           est_unit_packing_vnd?: number | null;
           est_unit_shipping_vnd?: number | null;
           fx_rate_jpy_vnd?: number | null;
@@ -1202,6 +1205,7 @@ export type Database = {
           label: string;
           last_price_vnd: number | null;
           product_id: string;
+          ref_cost_currency: string | null;
           ref_cost_jpy: number | null;
           updated_at: string;
           variant_sku: string;
@@ -1452,6 +1456,7 @@ export type Database = {
       };
       purchases: {
         Row: {
+          currency: string;
           created_at: string;
           created_by: string | null;
           fx_rate_jpy_vnd: number;
@@ -1466,6 +1471,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          currency?: string;
           created_at?: string;
           created_by?: string | null;
           fx_rate_jpy_vnd?: number;
@@ -1479,6 +1485,7 @@ export type Database = {
           vendor_id?: string | null;
         };
         Update: {
+          currency?: string;
           created_at?: string;
           created_by?: string | null;
           fx_rate_jpy_vnd?: number;
@@ -2131,6 +2138,7 @@ export type Database = {
       };
       v_order_item_details: {
         Row: {
+          cost_currency: string | null;
           accept_note: string | null;
           accepted_at: string | null;
           batch_code: string | null;
@@ -2240,6 +2248,7 @@ export type Database = {
       };
       v_order_item_financials: {
         Row: {
+          cost_currency: string | null;
           batch_id: string | null;
           customer_id: string;
           fx_rate_jpy_vnd: number | null;
@@ -2434,6 +2443,7 @@ export type Database = {
       };
       v_purchase_item_costs: {
         Row: {
+          cost_currency: string | null;
           purchase_id: string;
           purchase_item_id: string;
           unit_cost_jpy: number | null;
@@ -2461,6 +2471,7 @@ export type Database = {
       };
       v_quotation_items: {
         Row: {
+          cost_currency: string | null;
           accepted: boolean | null;
           est_unit_cost_jpy: number | null;
           has_price: boolean | null;
@@ -2565,6 +2576,7 @@ export type Database = {
       };
       v_quote_queue: {
         Row: {
+          cost_currency: string | null;
           accept_note: string | null;
           accepted_at: string | null;
           batch_code: string | null;
@@ -2675,6 +2687,7 @@ export type Database = {
       };
       v_quote_waiting: {
         Row: {
+          cost_currency: string | null;
           accept_note: string | null;
           accepted_at: string | null;
           batch_code: string | null;
@@ -2847,6 +2860,7 @@ export type Database = {
       };
       v_variant_vendor_history: {
         Row: {
+          cost_currency: string | null;
           last_purchase_date: string;
           last_unit_cost_jpy: number | null;
           times_bought: number | null;
@@ -2922,7 +2936,13 @@ export type Database = {
         Returns: string;
       };
       create_purchase: {
-        Args: { p_items: Json; p_note: string; p_purchase_date: string; p_vendor_id: string };
+        Args: {
+          p_currency?: string;
+          p_items: Json;
+          p_note: string | null;
+          p_purchase_date: string;
+          p_vendor_id: string | null;
+        };
         Returns: string;
       };
       create_sales_order: {
@@ -2938,10 +2958,16 @@ export type Database = {
         };
         Returns: string;
       };
+      cost_currency: { Args: Record<PropertyKey, never>; Returns: string };
+      cost_fx_rate: { Args: Record<PropertyKey, never>; Returns: number };
       current_fx_rate: { Args: Record<PropertyKey, never>; Returns: number };
       current_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
       customer_group_markup: { Args: { p_group: string }; Returns: number };
       delete_cancelled_order: { Args: { p_order_id: string }; Returns: string };
+      delete_carrier: { Args: { p_id: string }; Returns: string };
+      delete_customer: { Args: { p_id: string }; Returns: string };
+      delete_product: { Args: { p_id: string }; Returns: string };
+      delete_vendor: { Args: { p_id: string }; Returns: string };
       has_permission: { Args: { perm: string }; Returns: boolean };
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       item_status_transition_allowed: { Args: { p_from: string; p_to: string }; Returns: boolean };
@@ -2951,6 +2977,7 @@ export type Database = {
         Args: { p_cost_jpy?: number; p_customer_id: string; p_variant_id: string };
         Returns: {
           last_price_vnd: number;
+          ref_cost_currency: string | null;
           ref_cost_jpy: number;
           suggested_unit_price_vnd: number;
         }[];
@@ -2981,6 +3008,7 @@ export type Database = {
       save_quotation: {
         Args: {
           p_channel: string;
+          p_currency?: string;
           p_customer_id: string;
           p_deposit_pct: number;
           p_id: string;
@@ -2998,6 +3026,7 @@ export type Database = {
           brand_name: string;
           product_id: string;
           product_name: string;
+          ref_cost_currency: string | null;
           ref_cost_jpy: number;
           score: number;
           sku: string;
@@ -3047,6 +3076,7 @@ export type Database = {
       variant_ref_costs: {
         Args: { p_variant_ids: string[] };
         Returns: {
+          ref_cost_currency: string | null;
           ref_cost_jpy: number;
           variant_id: string;
         }[];

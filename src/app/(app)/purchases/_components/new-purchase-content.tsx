@@ -7,6 +7,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { DEFAULT_FX_RATE } from "@/lib/finance";
+import { recordCurrency } from "@/lib/cost-currency";
+import { getCostCurrency } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { lineDisplayName } from "../../quotes/_lib/quote-logic";
 import { groupByProduct, parsePurchasePreset, type PurchasableLine } from "../_lib/purchase-logic";
@@ -21,7 +23,8 @@ export async function NewPurchaseContent({ searchParams }: { searchParams: Searc
   if (!can(user, "purchase.write")) return <AccessDenied />;
 
   const supabase = await createClient();
-  const [itemsRes, vendorsRes, fxRes] = await Promise.all([
+  const [currency, itemsRes, vendorsRes, fxRes] = await Promise.all([
+    getCostCurrency(),
     supabase
       .from("v_order_item_details")
       .select("id, so_number, customer_name, product_name, variant_label, requested_text, variant_id, qty, line_no")
@@ -41,19 +44,23 @@ export async function NewPurchaseContent({ searchParams }: { searchParams: Searc
   if (variantIds.length > 0) {
     // Giá vốn tham khảo chỉ đọc qua hàm có kiểm tra finance.view_cost (cột bị khoá ở DB).
     const { data } = await supabase.rpc("variant_ref_costs", { p_variant_ids: variantIds });
-    for (const v of data ?? []) refCost.set(v.variant_id, v.ref_cost_jpy);
+    // Chỉ điền sẵn khi giá tham khảo cùng tiền tệ với chế độ hiện hành (giá cũ không có tiền tệ = JPY).
+    for (const v of data ?? []) {
+      if (recordCurrency(v.ref_cost_currency, "JPY") === currency) refCost.set(v.variant_id, v.ref_cost_jpy);
+    }
   }
 
-  // Giá ¥ lần gần nhất ở cửa hàng được chọn sẵn (từ Danh sách đi mua) ưu tiên hơn giá tham khảo.
+  // Giá lần gần nhất ở cửa hàng được chọn sẵn (từ Danh sách đi mua) ưu tiên hơn giá tham khảo.
   const lastAtVendor = new Map<string, number>();
   if (preset.vendorId && variantIds.length > 0 && can(user, "finance.view_cost")) {
     const { data } = await supabase
       .from("v_variant_vendor_history")
-      .select("variant_id, last_unit_cost_jpy")
+      .select("variant_id, last_unit_cost_jpy, cost_currency")
       .eq("vendor_id", preset.vendorId)
       .in("variant_id", variantIds);
     for (const r of data ?? []) {
-      if (r.variant_id && r.last_unit_cost_jpy != null) lastAtVendor.set(r.variant_id, r.last_unit_cost_jpy);
+      // Chỉ điền sẵn khi cùng tiền tệ với chế độ hiện hành, tránh điền 1.980 ¥ vào ô ₫.
+      if (r.variant_id && r.last_unit_cost_jpy != null && recordCurrency(r.cost_currency, currency) === currency) lastAtVendor.set(r.variant_id, r.last_unit_cost_jpy);
     }
   }
 
@@ -92,6 +99,7 @@ export async function NewPurchaseContent({ searchParams }: { searchParams: Searc
       groups={groupByProduct(lines)}
       vendors={vendorsRes.data ?? []}
       fxRate={fxRate}
+      currency={currency}
       today={today}
       canSettings={can(user, "settings.fx")}
       canMarkOutOfStock={can(user, "status.jp")}

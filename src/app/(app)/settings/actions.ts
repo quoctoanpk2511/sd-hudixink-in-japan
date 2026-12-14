@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { can, getCurrentUser, PermissionError } from "@/lib/auth";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import type { Permission } from "@/lib/permissions";
-import { bankSettingsSchema, fxRateSchema } from "@/lib/schemas";
+import { bankSettingsSchema, fxRateSchema, purchaseCurrencySchema } from "@/lib/schemas";
 import { getT } from "@/i18n/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -79,6 +79,32 @@ export async function updateDefaultsAction(_prev: ActionResult | null, formData:
     }
   }, t("settings.defaults.saved"));
   if (result.ok) revalidatePath("/settings");
+  return result;
+}
+
+/** Tiền tệ nhập giá mua: cần settings.write. Chỉ áp dụng cho lần ghi giá mua mới. */
+export async function updatePurchaseCurrencyAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
+  const allowed = await gate(["settings.write"]);
+  if (!allowed.ok) return allowed;
+  const parsed = purchaseCurrencySchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return zodFail(parsed.error);
+
+  const result = await runAction(async () => {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("app_settings")
+      .update({ value: parsed.data.purchaseCurrency })
+      .eq("key", "purchase_currency")
+      .select("key");
+    if (error) throw error;
+    if (!data?.length) throw new PermissionError("settings.write");
+  }, t("settings.costCurrency.saved"));
+  if (result.ok) {
+    revalidatePath("/settings");
+    revalidatePath("/purchases");
+    revalidatePath("/orders");
+  }
   return result;
 }
 

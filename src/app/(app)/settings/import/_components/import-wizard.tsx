@@ -20,10 +20,10 @@ const STATUS_VARIANT: Record<ProductStatus, "matcha" | "indigo" | "neutral" | "y
   duplicate_in_file: "yamabuki",
 };
 
-export function ImportWizard({ canProduct, canOrder }: { canProduct: boolean; canOrder: boolean }) {
+export function ImportWizard({ canTemplate, canOrder }: { canTemplate: boolean; canOrder: boolean }) {
   const t = useT();
   const formRef = useRef<HTMLFormElement>(null);
-  const [mode, setMode] = useState<ImportMode>(canProduct ? "template" : "legacy");
+  const [mode, setMode] = useState<ImportMode>(canTemplate ? "template" : "legacy");
   const [fileName, setFileName] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
@@ -75,7 +75,11 @@ export function ImportWizard({ canProduct, canOrder }: { canProduct: boolean; ca
 
   const hasWork =
     preview &&
-    (preview.newProducts + preview.newVariants > 0 || preview.orders.length > 0 || preview.customersToCreate.length > 0);
+    (preview.newProducts + preview.newVariants > 0 ||
+      preview.orders.length > 0 ||
+      preview.customersToCreate.length > 0 ||
+      preview.customersNew + preview.customersUpdated > 0 ||
+      preview.vendorsNew > 0);
 
   return (
     <div className="space-y-6">
@@ -90,7 +94,7 @@ export function ImportWizard({ canProduct, canOrder }: { canProduct: boolean; ca
               <legend className="sr-only">{t("settings.import.wizard.modeLegend")}</legend>
               {(
                 [
-                  { value: "template", title: t("settings.import.wizard.modeTemplate"), desc: t("settings.import.wizard.modeTemplateDesc"), ok: canProduct || canOrder },
+                  { value: "template", title: t("settings.import.wizard.modeTemplate"), desc: t("settings.import.wizard.modeTemplateDesc"), ok: canTemplate },
                   { value: "legacy", title: t("settings.import.wizard.modeLegacy"), desc: t("settings.import.wizard.modeLegacyDesc"), ok: canOrder },
                 ] as const
               ).map((o) => (
@@ -193,6 +197,9 @@ function PreviewCard({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {!legacy ? (
             <>
+              <Count label={t("settings.import.wizard.customersNew")} value={preview.customersNew} />
+              <Count label={t("settings.import.wizard.customersUpdated")} value={preview.customersUpdated} />
+              <Count label={t("settings.import.wizard.vendorsNew")} value={preview.vendorsNew} />
               <Count label={t("settings.import.wizard.newProducts")} value={preview.newProducts} />
               <Count label={t("settings.import.wizard.newVariants")} value={preview.newVariants} />
               <Count label={t("settings.import.wizard.duplicates")} value={preview.duplicateProducts} />
@@ -308,6 +315,7 @@ function PreviewCard({
               <THead>
                 <tr>
                   <THeadCell>{t("settings.import.wizard.colCustomer")}</THeadCell>
+                  {!legacy ? <THeadCell>{t("settings.import.wizard.colOwner")}</THeadCell> : null}
                   <THeadCell>{t("settings.import.wizard.colDate")}</THeadCell>
                   <THeadCell align="right">{t("settings.import.wizard.colItems")}</THeadCell>
                   <THeadCell>{t("settings.import.wizard.colNote")}</THeadCell>
@@ -317,6 +325,7 @@ function PreviewCard({
                 {preview.orders.slice(0, 200).map((o, i) => (
                   <TRow key={i}>
                     <TCell>{o.customer}</TCell>
+                    {!legacy ? <TCell>{o.owner ?? t("settings.import.wizard.ownerSelf")}</TCell> : null}
                     <TCell>{o.date ?? t("settings.import.wizard.today")}</TCell>
                     <TCell align="right">{o.lineCount}</TCell>
                     <TCell className="space-x-2">
@@ -358,6 +367,8 @@ function OutcomeCard({ outcome }: { outcome: ImportOutcome }) {
         </Alert>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Count label={t("settings.import.wizard.customersCreated")} value={outcome.customersCreated} />
+          <Count label={t("settings.import.wizard.customersUpdatedDone")} value={outcome.customersUpdated} />
+          <Count label={t("settings.import.wizard.vendorsCreated")} value={outcome.vendorsCreated} />
           <Count label={t("settings.import.wizard.productsCreated")} value={outcome.productsCreated} />
           <Count label={t("settings.import.wizard.variantsCreated")} value={outcome.variantsCreated} />
           <Count label={t("settings.import.wizard.ordersCreated")} value={outcome.ordersCreated} />

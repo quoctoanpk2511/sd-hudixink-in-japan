@@ -61,3 +61,8 @@ export const bankSettingsSchema = z
     };
   });
 export type BankSettingsInput = z.infer<typeof bankSettingsSchema>;
+
+/** Tiền tệ nhập giá mua (chỉ Super Admin). */
+export const purchaseCurrencySchema = z.object({
+  purchaseCurrency: z.enum(["VND", "JPY"], { error: "Tiền tệ không hợp lệ" }),
+});

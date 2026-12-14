@@ -11,10 +11,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { DeleteRecordDialog } from "../../products/_components/delete-record-dialog";
 import { DetailSkeleton } from "../../products/_components/skeletons";
 import { isUuid } from "../../products/_lib/form-data";
 import { getNavItem } from "../../products/_lib/nav-item";
-import { saveVendorAction } from "../actions";
+import { deleteVendorAction, saveVendorAction } from "../actions";
 import { VendorForm } from "../_components/vendor-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -57,10 +58,20 @@ async function VendorDetail({ params }: { params: Promise<{ id: string }> }) {
           </span>
         }
         actions={
-          <Link href="/vendors" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {t("masterData.shared.backToList")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/vendors" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              {t("masterData.shared.backToList")}
+            </Link>
+            {can(user, "vendor.delete") ? (
+              <DeleteRecordDialog
+                id={v.id}
+                action={deleteVendorAction}
+                title={t("masterData.vendor.delete.title", { name: v.name })}
+                warning={t("masterData.vendor.delete.warning", { name: v.name })}
+              />
+            ) : null}
+          </div>
         }
       />
       <Card>

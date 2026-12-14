@@ -9,11 +9,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { BACKUP_RULE } from "@/lib/permissions";
+import { parseCostCurrency } from "@/lib/cost-currency";
 import { getBankSettings } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { jsonNumber, jsonString } from "../settings-meta";
 import { pickTab, visibleTabs, type SettingsTab } from "../settings-tabs";
 import { BankForm } from "./bank-form";
+import { CostCurrencyForm } from "./cost-currency-form";
 import { DefaultsForm, type DefaultsValues } from "./defaults-form";
 import { EmailForm } from "./email-form";
 import { FxForm } from "./fx-form";
@@ -85,6 +87,8 @@ export async function SettingsContent({ searchParams }: { searchParams: SP }) {
     defaultAllocationMethod: jsonString(settings.get("default_allocation_method")) ?? "by_weight",
   };
 
+  const costCurrency = parseCostCurrency(settings.get("purchase_currency"));
+
   const markup: MarkupValues = {
     defaultPct: jsonNumber(settings.get("default_markup_pct")) ?? 20,
     retail: jsonNumber(settings.get("markup_pct_retail")),
@@ -136,6 +140,18 @@ export async function SettingsContent({ searchParams }: { searchParams: SP }) {
             <h3 className="px-5 pt-4 pb-2 text-sm font-semibold text-ink">{t("settings.markup.history")}</h3>
             <HistoryTable rows={markupHistory} caption={t("settings.markup.history")} showKey />
           </div>
+        </Card>
+      ) : null}
+
+      {tab === "defaults" && canWrite ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("settings.costCurrency.title")}</CardTitle>
+            <CardDescription>{t("settings.costCurrency.description")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <CostCurrencyForm current={costCurrency} />
+          </CardContent>
         </Card>
       ) : null}
 

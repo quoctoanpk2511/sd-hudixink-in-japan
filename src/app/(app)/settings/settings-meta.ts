@@ -17,6 +17,7 @@ const SETTING_KEYS = [
   "default_allocation_method",
   "quote_reminder_days",
   "email_enabled",
+  "purchase_currency",
 ] as const;
 type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -82,6 +83,8 @@ export function formatSettingValue(
           : value === "manual"
             ? t("settings.defaults.allocManual")
             : String(value);
+    case "purchase_currency":
+      return value === "JPY" ? t("settings.costCurrency.optionJpy") : t("settings.costCurrency.optionVnd");
     case "email_enabled":
       return value === true ? t("settings.email.on") : t("settings.email.off");
     default:

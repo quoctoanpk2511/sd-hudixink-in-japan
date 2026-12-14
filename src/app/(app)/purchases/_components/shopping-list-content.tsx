@@ -6,6 +6,8 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
+import { recordCurrency } from "@/lib/cost-currency";
+import { getCostCurrency } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { lineDisplayName } from "../../quotes/_lib/quote-logic";
 import { buildShoppingList, type PurchaseHistoryEntry } from "../_lib/purchase-logic";
@@ -18,6 +20,7 @@ export async function ShoppingListContent() {
   const canCost = can(user, "finance.view_cost");
 
   const supabase = await createClient();
+  const mode = await getCostCurrency();
   const itemsRes = await supabase
     .from("v_order_item_details")
     .select("id, so_number, customer_name, product_name, variant_label, requested_text, variant_id, qty")
@@ -43,10 +46,10 @@ export async function ShoppingListContent() {
   const history: PurchaseHistoryEntry[] = [];
   if (variantIds.length > 0) {
     // Gom sẵn ở DB (mỗi biến thể × người bán một dòng): không bị cắt ở giới hạn 1000 dòng của PostgREST.
-    // Giá ¥ đã là NULL ở DB khi thiếu finance.view_cost.
+    // Giá đã là NULL ở DB khi thiếu finance.view_cost.
     const { data, error } = await supabase
       .from("v_variant_vendor_history")
-      .select("variant_id, vendor_id, vendor_name, last_unit_cost_jpy, last_purchase_date, times_bought")
+      .select("variant_id, vendor_id, vendor_name, last_unit_cost_jpy, cost_currency, last_purchase_date, times_bought")
       .in("variant_id", variantIds);
     if (error) return <Alert variant="error">{t("purchases.shopping.errHistory")}</Alert>;
     for (const r of data ?? []) {
@@ -56,6 +59,7 @@ export async function ShoppingListContent() {
         vendorId: r.vendor_id,
         vendorName: r.vendor_name ?? t("term.vendor"),
         unitCostJpy: canCost ? r.last_unit_cost_jpy : null,
+        currency: recordCurrency(r.cost_currency, mode),
         purchaseDate: r.last_purchase_date,
         timesBought: r.times_bought ?? 1,
       });

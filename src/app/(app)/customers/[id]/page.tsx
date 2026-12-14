@@ -16,10 +16,11 @@ import { can } from "@/lib/auth";
 import { BALANCE_RULE } from "@/lib/permissions";
 import { formatDate, formatVND } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { DeleteRecordDialog } from "../../products/_components/delete-record-dialog";
 import { DetailSkeleton } from "../../products/_components/skeletons";
 import { isUuid } from "../../products/_lib/form-data";
 import { getNavItem } from "../../products/_lib/nav-item";
-import { deleteAddressAction, saveAddressAction, saveCustomerAction } from "../actions";
+import { deleteAddressAction, deleteCustomerAction, saveAddressAction, saveCustomerAction } from "../actions";
 import { AddressSection } from "../_components/address-section";
 import { CustomerForm } from "../_components/customer-form";
 import { isCustomerGroup, ORDER_STATUS_TONE } from "../_lib/labels";
@@ -133,10 +134,20 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
           </span>
         }
         actions={
-          <Link href="/customers" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {t("masterData.shared.backToList")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/customers" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              {t("masterData.shared.backToList")}
+            </Link>
+            {can(user, "customer.delete") ? (
+              <DeleteRecordDialog
+                id={c.id}
+                action={deleteCustomerAction}
+                title={t("masterData.customer.delete.title", { name: c.name })}
+                warning={t("masterData.customer.delete.warning", { name: c.name })}
+              />
+            ) : null}
+          </div>
         }
       />
       <div className="space-y-6">

@@ -12,6 +12,7 @@ export type PreviewProductRow = {
 
 export type PreviewOrder = {
   customer: string;
+  owner: string | null;
   isNewCustomer: boolean;
   date: string | null;
   lineCount: number;
@@ -27,6 +28,10 @@ export type PreviewLegacyProduct = {
 export type ImportPreview = {
   mode: ImportMode;
   batchLabel: string | null;
+  customersNew: number;
+  customersUpdated: number;
+  vendorsNew: number;
+  vendorsSkipped: number;
   products: PreviewProductRow[];
   newProducts: number;
   newVariants: number;
@@ -41,6 +46,8 @@ export type ImportPreview = {
 
 export type ImportOutcome = {
   customersCreated: number;
+  customersUpdated: number;
+  vendorsCreated: number;
   productsCreated: number;
   variantsCreated: number;
   ordersCreated: number;

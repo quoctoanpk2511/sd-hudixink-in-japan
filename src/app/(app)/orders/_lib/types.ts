@@ -1,3 +1,5 @@
+import type { CostCurrency } from "@/lib/cost-currency";
+
 export type VariantHit = {
   variantId: string;
   productId: string;
@@ -7,7 +9,9 @@ export type VariantHit = {
   variantLabel: string | null;
   brandName: string | null;
   weightG: number | null;
+  /** Giá vốn tham khảo, theo tiền tệ giá mua hiện hành (tên cột giữ _jpy ở DB). */
   refCostJpy: number | null;
+  refCostCurrency: CostCurrency;
 };
 
 /** Một dòng tách từ danh sách dán vào, kèm gợi ý SKU và SKU tự khớp (nếu không mơ hồ). */

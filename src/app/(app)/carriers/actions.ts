@@ -8,6 +8,7 @@ import { id as idSchema } from "@/lib/schemas/common";
 import { carrierSchema } from "@/lib/schemas/carrier";
 import { createClient } from "@/lib/supabase/server";
 import { UserError } from "@/lib/user-error";
+import { deleteRecordSchema } from "../products/_lib/delete";
 import { formToObject } from "../products/_lib/form-data";
 import { guard } from "../products/_lib/guard";
 
@@ -55,6 +56,24 @@ export async function saveCarrierAction(fd: FormData): Promise<ActionResult<{ id
     revalidatePath("/carriers");
     revalidatePath(`/carriers/${res.data.id}`);
     if (!carrierId) redirect("/carriers");
+  }
+  return res;
+}
+
+/** Xoá hẳn đơn vị vận chuyển chưa có chứng từ nào dùng (RPC delete_carrier), xong về danh sách. Quyền: carrier.delete. */
+export async function deleteCarrierAction(fd: FormData): Promise<ActionResult> {
+  const auth = await guard("carrier.delete");
+  if (!auth.ok) return auth;
+  const parsed = deleteRecordSchema("đơn vị vận chuyển").safeParse(formToObject(fd));
+  if (!parsed.success) return zodFail(parsed.error);
+  const res = await runAction(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("delete_carrier", { p_id: parsed.data.id });
+    if (error) throw error;
+  });
+  if (res.ok) {
+    revalidatePath("/carriers");
+    redirect("/carriers");
   }
   return res;
 }
