@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { MESSAGES } from "@/i18n/messages";
 import { createTranslator } from "@/i18n/translate";
-import type { ImportOrderRow, ImportProductRow } from "@/lib/excel/parse-import";
+import type { ImportCustomerRow, ImportOrderRow, ImportProductRow } from "@/lib/excel/parse-import";
 import {
   buildRpcItems,
   chunk,
+  classifyCustomers,
   classifyProducts,
+  classifyVendors,
   findCustomer,
+  findOwner,
   findVariantExact,
   groupTemplateOrders,
   normKey,
@@ -115,6 +118,7 @@ describe("groupTemplateOrders", () => {
     qty: 1,
     matchText: null,
     note: null,
+    owner: null,
     ...over,
   });
   it("gom theo khách + ngày + kênh", () => {
@@ -125,6 +129,71 @@ describe("groupTemplateOrders", () => {
       row({ row: 5, customer: "Hoa" }),
     ]);
     expect(groups.map((g) => g.lines.length)).toEqual([2, 1, 1]);
+  });
+  it("tách đơn theo người phụ trách", () => {
+    const groups = groupTemplateOrders([row({ row: 2, owner: "Hằng" }), row({ row: 3, owner: "hang" }), row({ row: 4, owner: "Diệu" })]);
+    expect(groups.map((g) => [g.ownerText, g.lines.length])).toEqual([
+      ["Hằng", 2],
+      ["Diệu", 1],
+    ]);
+  });
+});
+
+describe("khách hàng / nhà cung cấp / người phụ trách", () => {
+  const cRow = (over: Partial<ImportCustomerRow>): ImportCustomerRow => ({
+    row: 2,
+    code: null,
+    name: "Lan",
+    phone: null,
+    zalo: null,
+    facebook: null,
+    groupCode: null,
+    markupPct: null,
+    recipient: null,
+    recipientPhone: null,
+    address: null,
+    note: null,
+    ...over,
+  });
+  it("khách đã có (theo mã hoặc tên không dấu) thì cập nhật, trùng trong file thì bỏ", () => {
+    const existing = [{ id: "c1", code: "C0001", name: "Chị Lâm Hoa (Hằng)" }];
+    const planned = classifyCustomers(
+      [cRow({ name: "chi lam hoa (hang)" }), cRow({ row: 3, name: "Khác", code: "C0001" }), cRow({ row: 4, name: "Xuân" }), cRow({ row: 5, name: "xuan" })],
+      existing,
+    );
+    expect(planned.map((p) => p.status)).toEqual(["update", "duplicate_in_file", "new", "duplicate_in_file"]);
+  });
+  it("có mã thì chỉ khớp theo mã; trùng tên nhiều khách thì ambiguous", () => {
+    const existing = [
+      { id: "c3", code: "KH0003", name: "Chị Lan" },
+      { id: "c17", code: "KH0017", name: "chi lan" },
+    ];
+    const planned = classifyCustomers(
+      [cRow({ name: "Chị Lan", code: "KH0099" }), cRow({ row: 3, name: "Chị Lan" }), cRow({ row: 4, name: "Tên khác", code: "kh0017" })],
+      existing,
+    );
+    expect(planned.map((p) => p.status)).toEqual(["new", "ambiguous", "update"]);
+    expect(planned[2].existing?.id).toBe("c17");
+  });
+  it("nhà cung cấp trùng tên / mã thì bỏ qua", () => {
+    const vRow = (name: string, code: string | null = null) => ({
+      row: 2, code, name, type: "online" as const, url: null, address: null, taxFree: false, note: null,
+    });
+    const planned = classifyVendors([vRow("Amazon"), vRow("Donki"), vRow("donki"), vRow("Khác", "V1")], [
+      { id: "v1", code: "V1", name: "amazon" },
+    ]);
+    expect(planned.map((p) => p.status)).toEqual(["duplicate", "new", "duplicate_in_file", "duplicate"]);
+  });
+  it("người phụ trách theo tên không dấu; trùng tên thì không khớp", () => {
+    const owners = [
+      { id: "u1", fullName: "Hằng", email: null },
+      { id: "u2", fullName: "Diệu", email: null },
+      { id: "u3", fullName: "Diệu", email: null },
+    ];
+    expect(findOwner(owners, "hang")?.id).toBe("u1");
+    expect(findOwner(owners, "Diệu")).toBeNull();
+    expect(findOwner(owners, "")).toBeNull();
+    expect(findOwner(owners, null)).toBeNull();
   });
 });
 

@@ -4,7 +4,7 @@ import { Loader2, PackageSearch, X } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useT } from "@/i18n/client";
 import { Input } from "@/components/ui/input";
-import { formatJPY } from "@/lib/format";
+import { formatCost } from "@/lib/cost-currency";
 import { searchVariantsAction } from "../actions";
 import type { VariantHit } from "../_lib/types";
 
@@ -103,7 +103,7 @@ export function VariantSearch({
                   <span className="block text-sm font-medium text-ink">{variantTitle(h)}</span>
                   <span className="block text-xs text-ink-muted">
                     {[h.brandName, h.variantSku ?? h.sku].filter(Boolean).join(" · ")}
-                    {h.refCostJpy != null ? ` · ${t("orders.variant.refPrice", { price: formatJPY(h.refCostJpy) })}` : ""}
+                    {h.refCostJpy != null ? ` · ${t("orders.variant.refPrice", { price: formatCost(h.refCostJpy, h.refCostCurrency) })}` : ""}
                   </span>
                 </span>
               </button>

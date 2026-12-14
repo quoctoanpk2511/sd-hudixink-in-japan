@@ -10,7 +10,8 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useT } from "@/i18n/client";
 import type { ActionResult } from "@/lib/action-result";
-import { formatJPY, formatVND } from "@/lib/format";
+import { costSymbol, formatCost, type CostCurrency } from "@/lib/cost-currency";
+import { formatVND } from "@/lib/format";
 import { ConfirmActionButton } from "./confirm-action-button";
 import { JanInput } from "./jan-input";
 import { useEntityAction } from "./use-entity-action";
@@ -23,6 +24,8 @@ export type VariantView = {
   weightG: number | null;
   /** undefined = người dùng không có quyền xem giá vốn (không được gửi xuống client). */
   refCostJpy?: number | null;
+  /** Tiền tệ của refCostJpy (DB lưu riêng); thiếu = theo chế độ hiện hành. */
+  refCostCurrency?: CostCurrency;
   lastPriceVnd: number | null;
   isActive: boolean;
   aliases: { id: string; alias: string }[];
@@ -35,6 +38,7 @@ export function VariantCard({
   variant,
   canWrite,
   canCost,
+  costCurrency,
   saveAction,
   addAliasAction,
   deleteAliasAction,
@@ -43,11 +47,15 @@ export function VariantCard({
   variant?: VariantView;
   canWrite: boolean;
   canCost: boolean;
+  /** Tiền tệ của giá vốn tham khảo (cài đặt tiền tệ giá mua). */
+  costCurrency: CostCurrency;
   saveAction: Action;
   addAliasAction: Action;
   deleteAliasAction: Action;
 }) {
   const t = useT();
+  // Giá tham khảo đã lưu có thể ở tiền tệ khác chế độ hiện hành; sửa số thì DB ghi lại theo chế độ hiện hành.
+  const storedCurrency: CostCurrency = variant?.refCostJpy != null ? (variant.refCostCurrency ?? costCurrency) : costCurrency;
   const f = useEntityAction(saveAction, { resetOnSuccess: !variant });
   const a = useEntityAction(addAliasAction, { resetOnSuccess: true });
 
@@ -65,7 +73,7 @@ export function VariantCard({
           {canCost ? (
             <Info
               label={t("masterData.product.variant.refCost")}
-              value={variant.refCostJpy != null ? formatJPY(variant.refCostJpy) : null}
+              value={variant.refCostJpy != null ? formatCost(variant.refCostJpy, variant.refCostCurrency ?? costCurrency) : null}
             />
           ) : null}
           <Info label={t("masterData.product.variant.lastPrice")} value={variant.lastPriceVnd != null ? formatVND(variant.lastPriceVnd) : null} />
@@ -104,8 +112,16 @@ export function VariantCard({
             <Input name="weightG" inputMode="numeric" defaultValue={f.val("weightG", variant?.weightG)} />
           </Field>
           {canCost ? (
-            <Field label={t("masterData.product.variant.refCost")} error={f.error("refCostJpy")}>
-              <MoneyInput name="refCostJpy" suffix="¥" defaultValue={variant?.refCostJpy ?? null} />
+            <Field
+              label={t("masterData.product.variant.refCost")}
+              hint={
+                storedCurrency !== costCurrency
+                  ? t("masterData.product.variant.refCostOther", { from: costSymbol(storedCurrency), to: costSymbol(costCurrency) })
+                  : undefined
+              }
+              error={f.error("refCostJpy")}
+            >
+              <MoneyInput name="refCostJpy" suffix={costSymbol(costCurrency)} defaultValue={variant?.refCostJpy ?? null} />
             </Field>
           ) : null}
         </div>

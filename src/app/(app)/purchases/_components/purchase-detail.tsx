@@ -8,7 +8,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { costVndPerUnit } from "@/lib/finance";
-import { formatDate, formatJPY, formatVND } from "@/lib/format";
+import { costFactor, formatCost, recordCurrency } from "@/lib/cost-currency";
+import { formatDate, formatVND } from "@/lib/format";
+import { getCostCurrency } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { purchaseTotalJpy } from "../_lib/purchase-logic";
 import { lineDisplayName } from "../../quotes/_lib/quote-logic";
@@ -34,7 +36,7 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
   const supabase = await createClient();
   const { data: purchase, error } = await supabase
     .from("purchases")
-    .select("id, po_number, purchase_date, fx_rate_jpy_vnd, status, note, vendors(name), purchase_items(id, order_item_id, qty)")
+    .select("id, po_number, purchase_date, fx_rate_jpy_vnd, currency, status, note, vendors(name), purchase_items(id, order_item_id, qty)")
     .eq("id", id)
     .maybeSingle();
   if (error) return <Alert variant="error">{t("purchases.detail.errLoad")}</Alert>;
@@ -42,7 +44,7 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
 
   const vendor = (purchase.vendors as unknown as { name: string } | null)?.name ?? "—";
   const items = purchase.purchase_items as { id: string; order_item_id: string | null; qty: number }[];
-  // Giá ¥ đọc qua view (cột đã khoá ở DB); NULL khi thiếu finance.view_cost.
+  // Giá mua đọc qua view (cột đã khoá ở DB); NULL khi thiếu finance.view_cost.
   const { data: costRows, error: costError } = await supabase
     .from("v_purchase_item_costs")
     .select("purchase_item_id, unit_cost_jpy")
@@ -77,7 +79,9 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
       unitCostJpy: costs.get(i.id) ?? null,
     };
   });
-  const fx = purchase.fx_rate_jpy_vnd;
+  const currency = recordCurrency(purchase.currency, await getCostCurrency());
+  const isJpy = currency === "JPY";
+  const fx = costFactor(currency, purchase.fx_rate_jpy_vnd);
   const totalJpy = purchaseTotalJpy(lines);
   const totalVnd =
     totalJpy == null ? null : lines.reduce((s, l) => s + l.qty * costVndPerUnit(l.unitCostJpy ?? 0, fx), 0);
@@ -105,10 +109,12 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
               <dt className="text-xs text-ink-muted">{t("purchases.detail.date")}</dt>
               <dd className="font-medium">{formatDate(purchase.purchase_date)}</dd>
             </div>
-            <div>
-              <dt className="text-xs text-ink-muted">{t("purchases.detail.fxLocked")}</dt>
-              <dd className="font-medium tabular-nums">1 ¥ = {formatVND(fx)}</dd>
-            </div>
+            {isJpy ? (
+              <div>
+                <dt className="text-xs text-ink-muted">{t("purchases.detail.fxLocked")}</dt>
+                <dd className="font-medium tabular-nums">1 ¥ = {formatVND(fx)}</dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-xs text-ink-muted">{t("purchases.detail.total")}</dt>
               <dd className="font-medium tabular-nums">
@@ -116,7 +122,8 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
                   <span className="text-ink-muted">{t("purchases.detail.hiddenCost")}</span>
                 ) : (
                   <>
-                    {formatJPY(totalJpy)} <span className="text-ink-muted">≈ {formatVND(totalVnd)}</span>
+                    {formatCost(totalJpy, currency)}
+                    {isJpy ? <span className="text-ink-muted"> ≈ {formatVND(totalVnd)}</span> : null}
                   </>
                 )}
               </dd>
@@ -135,13 +142,17 @@ export async function PurchaseDetail({ params }: { params: Promise<{ id: string 
           { key: "so", header: t("purchases.detail.colOrder"), cell: (l) => <span className="tabular-nums">{l.soNumber ?? "—"}</span> },
           { key: "cust", header: t("term.customer"), cell: (l) => l.customerName ?? "—" },
           { key: "qty", header: t("purchases.detail.colQty"), align: "right", cell: (l) => l.qty },
-          { key: "jpy", header: t("purchases.detail.colPrice"), align: "right", cell: (l) => (l.unitCostJpy == null ? "—" : formatJPY(l.unitCostJpy)) },
-          {
-            key: "vnd",
-            header: t("purchases.detail.colVnd"),
-            align: "right",
-            cell: (l) => (l.unitCostJpy == null ? "—" : formatVND(l.qty * costVndPerUnit(l.unitCostJpy, fx))),
-          },
+          { key: "jpy", header: t("purchases.detail.colPrice"), align: "right", cell: (l) => (l.unitCostJpy == null ? "—" : formatCost(l.unitCostJpy, currency)) },
+          ...(isJpy
+            ? [
+                {
+                  key: "vnd",
+                  header: t("purchases.detail.colVnd"),
+                  align: "right" as const,
+                  cell: (l: Line) => (l.unitCostJpy == null ? "—" : formatVND(l.qty * costVndPerUnit(l.unitCostJpy, fx))),
+                },
+              ]
+            : []),
         ]}
       />
     </div>

@@ -52,6 +52,9 @@
 | freight | Freight | Cước | Cước vận chuyển | ✱ | |
 | packing_cost | Packing cost | Đóng gói | Chi phí đóng gói | ✱ | |
 | exchange_rate | Exchange rate | Tỷ giá | Tỷ giá | | |
+| cost_currency | Purchase cost currency | Tiền tệ giá mua | Tiền tệ giá mua | | Cài đặt chỉ Super Admin thấy; mặc định VND |
+| record_cost | Record purchase cost | Ghi giá mua | Ghi giá mua | | Nút trên dòng đơn, tạo phiếu mua một dòng |
+| bought_at | Bought at | Nơi mua | Nơi mua | | Người bán trong hộp Ghi giá mua, không bắt buộc |
 | balance | Balance | Số dư / Còn nợ | Số dư công nợ | ✱ | |
 | incompletion | Incomplete (Incompletion log) | Cần xác nhận | Chưa hoàn chỉnh | ✱ | Cờ thiếu SKU / giá vốn / giá bán |
 

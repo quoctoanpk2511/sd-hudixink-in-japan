@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { Pencil } from "lucide-react";
 import { getT } from "@/i18n/server";
 import { can, type CurrentUser } from "@/lib/auth";
-import { formatDate, formatJPY, formatPercent, formatVND } from "@/lib/format";
+import { formatCost, recordCurrency } from "@/lib/cost-currency";
+import { formatDate, formatPercent, formatVND } from "@/lib/format";
+import { getCostCurrency } from "@/lib/settings";
 import { loadProfileNames } from "@/lib/owners";
 import { Alert } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -27,7 +29,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 export async function QuotationDetail({ user, id }: { user: CurrentUser; id: string }) {
-  const t = await getT();
+  const [t, mode] = await Promise.all([getT(), getCostCurrency()]);
   const loaded = await loadQuotation(id);
   if (!loaded) notFound();
   const { quotation: q, items } = loaded;
@@ -80,7 +82,7 @@ export async function QuotationDetail({ user, id }: { user: CurrentUser; id: str
             key: "cost",
             header: t("quotes.qt.estCost"),
             align: "right" as const,
-            cell: (r: Item) => (r.est_unit_cost_jpy != null ? formatJPY(r.est_unit_cost_jpy) : "—"),
+            cell: (r: Item) => (r.est_unit_cost_jpy != null ? formatCost(r.est_unit_cost_jpy, recordCurrency(r.cost_currency, mode)) : "—"),
           },
         ]
       : []),

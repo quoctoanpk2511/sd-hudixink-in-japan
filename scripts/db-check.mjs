@@ -95,6 +95,11 @@ async function main() {
   try {
     await db.exec(await readFile(path.join(root, "supabase", "seed.sql"), "utf8"));
     console.log("  ✓ seed.sql");
+    // Seed dev kết thúc ở chế độ VND (như production, e2e dựa vào đó). Các kịch bản cũ bên dưới
+    // tính theo yên × tỷ giá, nên db-check chuyển về JPY trước khi chạy; purchaseCurrencyChecks thử cả hai.
+    const seedCur = (await db.query("select value #>> '{}' as v from public.app_settings where key = 'purchase_currency'")).rows[0]?.v;
+    if (seedCur !== "VND") throw new Error(`seed phải kết thúc ở purchase_currency = VND, đang là ${seedCur}`);
+    await db.exec("update public.app_settings set value = '\"JPY\"' where key = 'purchase_currency'");
   } catch (err) {
     console.error(`  ✗ seed.sql\n    ${err.message}`);
     process.exit(1);
@@ -372,6 +377,7 @@ async function main() {
   await markupExpiryChecks(db, as, rejects);
   await auditChecks(db, as);
   await processChecks(db, as, rejects);
+  await purchaseCurrencyChecks(db, as, rejects);
 
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
@@ -2488,4 +2494,229 @@ async function processChecks(db, as, rejects) {
   check("chỉ settings.write bật được gửi email",
     (await as(USERS.vn, "update public.app_settings set value = 'true' where key = 'email_enabled' returning key")).rows.length === 0
       && (await as(USERS.super, "update public.app_settings set value = 'true' where key = 'email_enabled' returning key")).rows.length === 1);
+}
+
+/**
+ * Tiền tệ giá mua (migration 20261215000100_purchase_currency.sql): số tiền giá vốn theo tiền tệ của
+ * chứng từ, hệ số quy đổi chốt vào fx_rate_jpy_vnd (VND → 1, JPY → tỷ giá). Cước JPY luôn dùng tỷ giá thật.
+ */
+async function purchaseCurrencyChecks(db, as, rejects) {
+  const sys = async (sql, p = []) => {
+    await db.query("select set_config('request.jwt.claim.sub', '', false)");
+    return (await db.query(sql, p)).rows;
+  };
+  const val = async (u, sql, p = []) => Object.values((await as(u, sql, p)).rows[0] ?? {})[0];
+  const row = async (u, sql, p = []) => (await as(u, sql, p)).rows[0];
+  const N = (v) => (v === null || v === undefined ? null : Number(v));
+  const J = JSON.stringify;
+  const setCur = async (u, v) =>
+    (await as(u, "update public.app_settings set value = $1::jsonb where key = 'purchase_currency' returning key", [J(v)])).rows.length;
+
+  console.log("Tiền tệ giá mua · cài đặt:");
+  check("chế độ JPY (db-check đặt sau seed): cost_currency() / cost_fx_rate() theo đó",
+    (await val(USERS.vn, "select public.cost_currency()")) === "JPY"
+      && N(await val(USERS.vn, "select public.cost_fx_rate()")) === N(await val(USERS.vn, "select public.current_fx_rate()")));
+  check("anon không gọi được cost_currency / cost_fx_rate",
+    await rejects(() => as(null, "select public.cost_currency()")) && await rejects(() => as(null, "select public.cost_fx_rate()")));
+  check("admin_jp (settings.fx, không có settings.write) không đổi được purchase_currency",
+    (await setCur(USERS.jp, "VND")) === 0
+      && (await sys("select value #>> '{}' as v from public.app_settings where key = 'purchase_currency'"))[0].v === "JPY");
+  check("admin_vn (settings.markup) không đổi được purchase_currency", (await setCur(USERS.vn, "VND")) === 0);
+  check("giá trị lạ bị từ chối (USD, số)",
+    await rejects(() => setCur(USERS.super, "USD"))
+      && await rejects(() => as(USERS.super, "update public.app_settings set value = '1' where key = 'purchase_currency'")));
+  check("Super Admin đổi được purchase_currency, có lịch sử", (await setCur(USERS.super, "VND")) === 1
+    && (await sys("select new_value #>> '{}' as v, changed_by from public.app_settings_history where key = 'purchase_currency' order by id desc limit 1"))[0]?.changed_by === USERS.super);
+  await sys("delete from public.app_settings where key = 'purchase_currency'");
+  const missingCur = await val(USERS.vn, "select public.cost_currency()");
+  const missingFx = N(await val(USERS.vn, "select public.cost_fx_rate()"));
+  await sys("insert into public.app_settings (key, value) values ('purchase_currency', '\"VND\"')");
+  check("thiếu cài đặt thì coi là VND (hệ số 1)", missingCur === "VND" && missingFx === 1, `${missingCur} ${missingFx}`);
+
+  // Chuẩn bị: tỷ giá 170, đơn vị vận chuyển mặc định tính cước bằng JPY, sản phẩm 100 g, khách lãi 20%.
+  await sys("update public.app_settings set value = '170' where key = 'fx_rate_jpy_vnd'");
+  const oldCarrier = (await sys("select value from public.app_settings where key = 'default_carrier_id'"))[0].value;
+  const carrier = (await sys("insert into public.carriers (name, rate_per_kg, rate_currency) values ('Cước yên', 2000, 'JPY') returning id"))[0].id;
+  await sys("update public.app_settings set value = to_jsonb($1::text) where key = 'default_carrier_id'", [carrier]);
+  const product = (await sys("insert into public.products (name_vi) values ('Sản phẩm thử tiền tệ') returning id"))[0].id;
+  const variant = (await sys("insert into public.product_variants (product_id, weight_g) values ($1, 100) returning id", [product]))[0].id;
+  const cust = (await sys("insert into public.customers (code, name, markup_pct) values ('CUR-CUST', 'Khách tiền tệ', 20) returning id"))[0].id;
+  const vendor = (await sys("select id from public.vendors where is_active order by name limit 1"))[0].id;
+  const settings = (await sys(`select public.setting_numeric('default_packing_per_unit_vnd') as pack,
+                                      public.setting_numeric('price_rounding_vnd') as step`))[0];
+  const pack = N(settings.pack) ?? 10000;
+  const step = N(settings.step) ?? 5000;
+  const ship = Math.round(0.1 * 2000 * 170); // cước JPY × tỷ giá thật = 34.000 ₫
+  const expected = (costVnd) => Math.ceil(((costVnd + ship + pack) * 1.2) / step) * step;
+  const newItem = async () => {
+    const so = await val(USERS.vn, "select public.create_sales_order($1, null, null, 'zalo', null, null, $2::jsonb)",
+      [cust, J([{ requested_text: "thử tiền tệ", variant_id: variant, qty: 1 }])]);
+    const it = (await sys("select id, status from public.order_items where sales_order_id = $1", [so]))[0];
+    if (it.status === "WISHLIST") await as(USERS.vn, "select public.set_order_items_status($1::uuid[], 'CONFIRMED')", [`{${it.id}}`]);
+    return it.id;
+  };
+  const costOf = async (id) =>
+    (await sys(`select c.unit_cost_jpy, c.fx_rate_jpy_vnd, c.currency, c.suggested_unit_price_vnd, c.est_unit_shipping_vnd
+                from public.order_item_costs c where c.order_item_id = $1`, [id]))[0];
+
+  console.log("Tiền tệ giá mua · chế độ VND:");
+  const itV = await newItem();
+  const poV = await val(USERS.jp, "select public.create_purchase($1, null, 'mua VND', $2::jsonb)",
+    [vendor, J([{ order_item_id: itV, unit_cost: 300000 }])]);
+  const headV = (await sys("select fx_rate_jpy_vnd, currency from public.purchases where id = $1", [poV]))[0];
+  check("phiếu mua VND: hệ số 1, currency VND", N(headV?.fx_rate_jpy_vnd) === 1 && headV?.currency === "VND", J(headV));
+  const cV = await costOf(itV);
+  check("giá vốn dòng: 300.000, hệ số 1, currency VND",
+    N(cV?.unit_cost_jpy) === 300000 && N(cV?.fx_rate_jpy_vnd) === 1 && cV?.currency === "VND", J(cV));
+  check("cước ước tính từ đơn vị JPY vẫn dùng tỷ giá thật (34.000 ₫)", N(cV?.est_unit_shipping_vnd) === ship, J(cV));
+  check(`giá gợi ý = ceil((300.000 + ${ship} + ${pack}) × 1,2 / ${step}) × ${step}`,
+    N(cV?.suggested_unit_price_vnd) === expected(300000), `${cV?.suggested_unit_price_vnd} ≠ ${expected(300000)}`);
+  const detV = await row(USERS.vn, "select unit_cost_vnd, cost_currency from public.v_order_item_details where id = $1", [itV]);
+  check("v_order_item_details: giá vốn VND = 300.000, cost_currency VND",
+    N(detV?.unit_cost_vnd) === 300000 && detV?.cost_currency === "VND", J(detV));
+  const viewerDet = await row(USERS.viewer, "select unit_cost_jpy, cost_currency from public.v_order_item_details where id = $1", [itV]);
+  check("thiếu finance.view_cost: cost_currency NULL như giá vốn",
+    viewerDet?.unit_cost_jpy === null && viewerDet?.cost_currency === null, J(viewerDet));
+  const pic = await row(USERS.jp, "select c.unit_cost_jpy, c.cost_currency from public.v_purchase_item_costs c where c.purchase_id = $1", [poV]);
+  check("v_purchase_item_costs: cost_currency VND", N(pic?.unit_cost_jpy) === 300000 && pic?.cost_currency === "VND", J(pic));
+  const hist = await row(USERS.jp, "select last_unit_cost_jpy, cost_currency from public.v_variant_vendor_history where variant_id = $1 and vendor_id = $2", [variant, vendor]);
+  check("v_variant_vendor_history: cost_currency VND", N(hist?.last_unit_cost_jpy) === 300000 && hist?.cost_currency === "VND", J(hist));
+  const ref = await row(USERS.jp, "select ref_cost_jpy, ref_cost_currency from public.variant_ref_costs($1::uuid[])", [`{${variant}}`]);
+  check("giá vốn tham khảo ghi kèm tiền tệ VND", N(ref?.ref_cost_jpy) === 300000 && ref?.ref_cost_currency === "VND", J(ref));
+  const hintV = await row(USERS.vn, "select * from public.quotation_price_hint($1, $2, 300000)", [cust, variant]);
+  const hintRef = await row(USERS.vn, "select * from public.quotation_price_hint($1, $2)", [cust, variant]);
+  check("gợi ý giá báo giá (VND): giá nhập và giá tham khảo cùng công thức, cước tỷ giá thật",
+    N(hintV?.suggested_unit_price_vnd) === expected(300000) && N(hintRef?.suggested_unit_price_vnd) === expected(300000)
+      && hintRef?.ref_cost_currency === "VND", J({ hintV, hintRef }));
+  const saveQt = (cost) => val(USERS.vn, "select public.save_quotation(null, $1, null, null, null, 'zalo', 0, null, $2::jsonb)",
+    [cust, J([{ requested_text: "báo giá tiền tệ", variant_id: variant, qty: 1, est_unit_cost_jpy: cost }])]);
+  const qtCur = async (qt) =>
+    (await row(USERS.vn, "select est_unit_cost_jpy, cost_currency from public.v_quotation_items where quotation_id = $1", [qt]));
+  const qtV = await qtCur(await saveQt(250000));
+  check("mục báo giá lưu ở chế độ VND: cost_currency VND", N(qtV?.est_unit_cost_jpy) === 250000 && qtV?.cost_currency === "VND", J(qtV));
+  check("báo giá: giá vốn dự kiến lẻ bị từ chối bằng thông báo không gắn JPY", await rejects(() => saveQt(1.5)));
+  console.log("Tiền tệ giá mua · chặn giá nhập theo tiền tệ cũ (p_currency):");
+  const staleMsg = "Tiền tệ giá mua vừa được đổi; hãy tải lại trang và nhập lại giá";
+  const errMsg = async (fn) => {
+    try { await fn(); return null; } catch (e) { return String(e?.message ?? e); }
+  };
+  const itS = await newItem();
+  const stalePo = await errMsg(() => as(USERS.jp, "select public.create_purchase(null, null, null, $1::jsonb, 'JPY')",
+    [J([{ order_item_id: itS, unit_cost: 1000 }])]));
+  check("create_purchase: p_currency JPY khi đang ở chế độ VND bị từ chối, dòng vẫn Đã chốt",
+    stalePo?.includes(staleMsg) === true
+      && (await sys("select status from public.order_items where id = $1", [itS]))[0]?.status === "CONFIRMED", stalePo ?? "không lỗi");
+  const okPoCur = await val(USERS.jp, "select public.create_purchase(null, null, null, $1::jsonb, 'VND')",
+    [J([{ order_item_id: itS, unit_cost: 1000 }])]);
+  check("create_purchase: p_currency VND khớp chế độ thì tạo được phiếu VND",
+    (await sys("select currency from public.purchases where id = $1", [okPoCur]))[0]?.currency === "VND");
+  const qtItems = J([{ requested_text: "báo giá p_currency", variant_id: variant, qty: 1, est_unit_cost_jpy: 1000 }]);
+  const staleQt = await errMsg(() => as(USERS.vn,
+    "select public.save_quotation(null, $1, null, null, null, 'zalo', 0, null, $2::jsonb, 'JPY')", [cust, qtItems]));
+  check("save_quotation: p_currency JPY khi đang ở chế độ VND bị từ chối", staleQt?.includes(staleMsg) === true, staleQt ?? "không lỗi");
+  const okQt = await val(USERS.vn,
+    "select public.save_quotation(null, $1, null, null, null, 'zalo', 0, null, $2::jsonb, 'VND')", [cust, qtItems]);
+  check("save_quotation: p_currency VND khớp chế độ thì lưu được, mục ghi VND",
+    (await qtCur(okQt))?.cost_currency === "VND");
+  check("chỉ còn một bản create_purchase / save_quotation (bản cũ đã drop)",
+    N((await sys(`select count(*) as c from pg_proc
+                  where pronamespace = 'public'::regnamespace and proname in ('create_purchase', 'save_quotation')`))[0].c) === 2);
+
+  // Mục để thử chuyển hàng tồn: mua ở chế độ VND, chuyển sau khi đã đổi sang JPY.
+  const itT = await newItem();
+  await as(USERS.jp, "select public.create_purchase(null, null, null, $1::jsonb)", [J([{ order_item_id: itT, unit_cost: 120000 }])]);
+
+  console.log("Tiền tệ giá mua · chế độ VND · chặn ghi lệch:");
+  check("admin_jp chèn thẳng phiếu mua tiền tệ JPY khi đang ở chế độ VND: bị từ chối",
+    await rejects(() => as(USERS.jp, "insert into public.purchases (vendor_id, currency) values ($1, 'JPY')", [vendor])));
+  check("admin_jp chèn phiếu VND với hệ số 170: bị từ chối",
+    await rejects(() => as(USERS.jp, "insert into public.purchases (vendor_id, currency, fx_rate_jpy_vnd) values ($1, 'VND', 170)", [vendor])));
+  const okPo = await row(USERS.jp, "insert into public.purchases (vendor_id, currency) values ($1, 'VND') returning id, fx_rate_jpy_vnd", [vendor]);
+  check("phiếu VND để mặc định hệ số: hệ số 1, được chấp nhận", N(okPo?.fx_rate_jpy_vnd) === 1, J(okPo));
+  check("không sửa được tiền tệ đã chốt trên phiếu",
+    await rejects(() => as(USERS.jp, "update public.purchases set currency = 'JPY' where id = $1", [poV])));
+  check("không ghi thẳng được tiền tệ giá vốn dòng đơn",
+    await rejects(() => as(USERS.jp, "update public.order_item_costs set currency = 'JPY' where order_item_id = $1", [itV])));
+
+  console.log("Tiền tệ giá mua · chế độ JPY (như trước):");
+  check("Super Admin chuyển về JPY", (await setCur(USERS.super, "JPY")) === 1);
+  const itJ = await newItem();
+  const poJ = await val(USERS.jp, "select public.create_purchase($1, null, 'mua JPY', $2::jsonb)",
+    [vendor, J([{ order_item_id: itJ, unit_cost_jpy: 2000 }])]);
+  const headJ = (await sys("select fx_rate_jpy_vnd, currency from public.purchases where id = $1", [poJ]))[0];
+  check("phiếu mua JPY: chốt tỷ giá 170, currency JPY", N(headJ?.fx_rate_jpy_vnd) === 170 && headJ?.currency === "JPY", J(headJ));
+  const cJ = await costOf(itJ);
+  check("giá vốn dòng JPY: ¥2.000 × 170, currency JPY, giá gợi ý cùng công thức",
+    N(cJ?.unit_cost_jpy) === 2000 && N(cJ?.fx_rate_jpy_vnd) === 170 && cJ?.currency === "JPY"
+      && N(cJ?.suggested_unit_price_vnd) === expected(340000), J(cJ));
+  const detJ = await row(USERS.vn, "select unit_cost_vnd, cost_currency from public.v_order_item_details where id = $1", [itJ]);
+  check("v_order_item_details JPY: giá vốn VND = 340.000", N(detJ?.unit_cost_vnd) === 340000 && detJ?.cost_currency === "JPY", J(detJ));
+  check("dòng mua ở chế độ VND giữ nguyên số đã chốt sau khi đổi chế độ",
+    N((await row(USERS.vn, "select unit_cost_vnd from public.v_order_item_details where id = $1", [itV]))?.unit_cost_vnd) === 300000);
+  const hintJ = await row(USERS.vn, "select * from public.quotation_price_hint($1, $2, 2000)", [cust, variant]);
+  check("gợi ý giá báo giá (JPY): ¥ × tỷ giá", N(hintJ?.suggested_unit_price_vnd) === expected(340000), J(hintJ));
+  check("admin_jp chèn thẳng phiếu VND khi đang ở chế độ JPY: bị từ chối",
+    await rejects(() => as(USERS.jp, "insert into public.purchases (vendor_id, currency, fx_rate_jpy_vnd) values ($1, 'VND', 1)", [vendor])));
+  const qtJ = await qtCur(await saveQt(1500));
+  check("mục báo giá lưu ở chế độ JPY: cost_currency JPY", N(qtJ?.est_unit_cost_jpy) === 1500 && qtJ?.cost_currency === "JPY", J(qtJ));
+
+  console.log("Tiền tệ giá mua · chuyển hàng tồn:");
+  await as(USERS.vn, "select public.quote_order_items($1::jsonb)", [J([{ order_item_id: itT, unit_price_vnd: 200000 }])]);
+  await as(USERS.vn, "select public.respond_quote($1::uuid[], false, 'đắt')", [`{${itT}}`]);
+  const other = (await sys("insert into public.customers (code, name) values ('CUR-OTHER', 'Khách nhận tiền tệ') returning id"))[0].id;
+  const moved = await val(USERS.vn, "select public.transfer_stock_item($1, 1, null, $2, null)", [itT, other]);
+  const cT = await costOf(moved);
+  check("chuyển hàng tồn mua bằng VND khi đang ở chế độ JPY: dòng mới giữ currency VND, hệ số 1",
+    N(cT?.unit_cost_jpy) === 120000 && N(cT?.fx_rate_jpy_vnd) === 1 && cT?.currency === "VND", J(cT));
+  check("giá gợi ý dòng mới dùng hệ số đã chốt (không dùng tỷ giá hiện hành)",
+    N(cT?.suggested_unit_price_vnd) === expected(120000), `${cT?.suggested_unit_price_vnd} ≠ ${expected(120000)}`);
+
+  console.log("Tiền tệ giá mua · huỷ phiếu:");
+  await as(USERS.jp, "select public.cancel_purchase($1, 'thử huỷ')", [poV]);
+  const cleared = await costOf(itV);
+  check("huỷ phiếu mua xoá cả tiền tệ giá vốn", cleared?.unit_cost_jpy === null && cleared?.currency === null, J(cleared));
+
+  console.log("Tiền tệ giá mua · ghi giá vốn tham khảo cần finance.view_cost:");
+  const refOf = async () =>
+    (await sys("select ref_cost_jpy, ref_cost_currency from public.product_variants where id = $1", [variant]))[0];
+  const hasPermJp = async (p) => (await val(USERS.jp, "select public.has_permission($1)", [p])) === true;
+  await sys("update public.product_variants set ref_cost_jpy = 1000, ref_cost_currency = 'JPY' where id = $1", [variant]);
+  await sys(`delete from public.role_permissions where permission_code = 'finance.view_cost'
+             and role_id = (select id from public.roles where code = 'admin_jp')`);
+  try {
+    check("gỡ quyền: admin_jp có product.write, không còn finance.view_cost",
+      (await hasPermJp("product.write")) && !(await hasPermJp("finance.view_cost")));
+    check("thiếu view_cost: không sửa được ref_cost_jpy",
+      (await errMsg(() => as(USERS.jp, "update public.product_variants set ref_cost_jpy = 5 where id = $1", [variant])))?.includes("finance.view_cost") === true);
+    check("thiếu view_cost: không sửa được ref_cost_currency",
+      (await errMsg(() => as(USERS.jp, "update public.product_variants set ref_cost_currency = 'VND' where id = $1", [variant])))?.includes("finance.view_cost") === true);
+    check("thiếu view_cost: không xoá được ref_cost_jpy",
+      (await errMsg(() => as(USERS.jp, "update public.product_variants set ref_cost_jpy = null where id = $1", [variant])))?.includes("finance.view_cost") === true);
+    check("thiếu view_cost: không tạo được biến thể có giá vốn tham khảo",
+      (await errMsg(() => as(USERS.jp, "insert into public.product_variants (product_id, label, ref_cost_jpy) values ($1, 'thử gv', 10)", [product])))?.includes("finance.view_cost") === true);
+    check("thiếu view_cost: vẫn sửa được cột khác của biến thể (cân nặng)",
+      (await as(USERS.jp, "update public.product_variants set weight_g = 120 where id = $1 returning id", [variant])).rows.length === 1);
+    const r0 = await refOf();
+    check("giá vốn tham khảo giữ nguyên sau các lần bị từ chối",
+      N(r0?.ref_cost_jpy) === 1000 && r0?.ref_cost_currency === "JPY", J(r0));
+  } finally {
+    await sys(`insert into public.role_permissions (role_id, permission_code)
+               select id, 'finance.view_cost' from public.roles where code = 'admin_jp' on conflict do nothing`);
+  }
+  check("có view_cost: sửa được ref_cost_jpy, tiền tệ đóng dấu theo chế độ hiện hành (JPY)",
+    (await as(USERS.jp, "update public.product_variants set ref_cost_jpy = 1200 where id = $1 returning id", [variant])).rows.length === 1
+      && (await refOf())?.ref_cost_currency === "JPY");
+  check("có view_cost: sửa được ref_cost_currency",
+    (await as(USERS.jp, "update public.product_variants set ref_cost_currency = 'VND' where id = $1 returning id", [variant])).rows.length === 1
+      && (await refOf())?.ref_cost_currency === "VND");
+  await as(USERS.jp, "update public.product_variants set weight_g = 100 where id = $1", [variant]);
+  check("sửa cột khác không đóng dấu lại tiền tệ giá vốn tham khảo (giữ VND dù đang ở chế độ JPY)",
+    (await refOf())?.ref_cost_currency === "VND");
+  await as(USERS.jp, "update public.product_variants set ref_cost_currency = null where id = $1", [variant]);
+  check("xoá tiền tệ mà số tiền không đổi: giữ tiền tệ cũ", (await refOf())?.ref_cost_currency === "VND");
+  await as(USERS.jp, "update public.product_variants set ref_cost_jpy = 1300 where id = $1", [variant]);
+  check("số tiền đổi không ghi kèm tiền tệ: đóng dấu chế độ hiện hành (JPY)", (await refOf())?.ref_cost_currency === "JPY");
+
+  // Trả lại trạng thái cho các kiểm tra khác (seed dev dùng JPY).
+  await sys("update public.app_settings set value = $1::jsonb where key = 'default_carrier_id'", [J(oldCarrier)]);
 }

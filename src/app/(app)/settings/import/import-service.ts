@@ -4,14 +4,18 @@ import { translateError } from "@/i18n/error-catalog";
 import type { Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
 import type { Translator } from "@/i18n/translate";
-import { parseImportWorkbook } from "@/lib/excel/parse-import";
+import { parseImportWorkbook, type ImportCustomerRow, type ImportVendorRow } from "@/lib/excel/parse-import";
 import { parseLegacyBatchReport } from "@/lib/excel/parse-legacy-report";
 import { createClient } from "@/lib/supabase/server";
+import { getCostCurrency } from "@/lib/settings";
 import {
   buildRpcItems,
   chunk,
+  classifyCustomers,
   classifyProducts,
+  classifyVendors,
   findCustomer,
+  findOwner,
   findVariantExact,
   groupTemplateOrders,
   MATCH_SCORE_THRESHOLD,
@@ -19,13 +23,22 @@ import {
   planLegacy,
   type ExistingCustomer,
   type ExistingVariant,
+  type ExistingVendor,
   type OrderGroup,
+  type OwnerProfile,
 } from "./import-plan";
 import type { ImportMode, ImportOutcome, ImportPreview } from "./import-types";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-export type ImportCaps = { product: boolean; order: boolean };
+export type ImportCaps = {
+  product: boolean;
+  order: boolean;
+  customer: boolean;
+  vendor: boolean;
+  /** finance.view_cost: được ghi giá vốn tham khảo. */
+  cost: boolean;
+};
 
 const MAX_ROWS = 2000;
 
@@ -46,16 +59,28 @@ type RawVariant = {
   products: { sku: string; name_vi: string } | null;
 };
 
-async function loadCatalog(supabase: Supabase): Promise<{ customers: ExistingCustomer[]; variants: ExistingVariant[] }> {
-  const [cRes, vRes] = await Promise.all([
+type Catalog = {
+  customers: ExistingCustomer[];
+  variants: ExistingVariant[];
+  vendors: ExistingVendor[];
+  owners: OwnerProfile[];
+};
+
+async function loadCatalog(supabase: Supabase): Promise<Catalog> {
+  const [cRes, vRes, venRes, oRes] = await Promise.all([
     supabase.from("customers").select("id, code, name").limit(5000),
     supabase
       .from("product_variants")
       .select("id, product_id, variant_sku, label, jan_code, products(sku, name_vi)")
       .limit(5000),
+    supabase.from("vendors").select("id, code, name").limit(5000),
+    supabase.from("profiles").select("id, full_name").eq("is_active", true).limit(500),
   ]);
   if (cRes.error) throw cRes.error;
   if (vRes.error) throw vRes.error;
+  // Không đọc được danh sách nhà cung cấp / người dùng thì coi như trống (bước sau báo rõ).
+  const vendors = (venRes.data ?? []) as ExistingVendor[];
+  const owners = (oRes.data ?? []).map((o) => ({ id: o.id, fullName: o.full_name, email: null }));
   const variants = ((vRes.data ?? []) as unknown as RawVariant[])
     .filter((v) => v.products)
     .map((v) => ({
@@ -67,7 +92,7 @@ async function loadCatalog(supabase: Supabase): Promise<{ customers: ExistingCus
       variantSku: v.variant_sku,
       janCode: v.jan_code,
     }));
-  return { customers: (cRes.data ?? []) as ExistingCustomer[], variants };
+  return { customers: (cRes.data ?? []) as ExistingCustomer[], variants, vendors, owners };
 }
 
 type Resolved = { variantId: string; productName: string } | null;
@@ -110,10 +135,14 @@ async function resolveNames(
 export async function buildPreview(buf: ArrayBuffer, mode: ImportMode, caps: ImportCaps): Promise<ImportPreview> {
   const { t } = await makeCtx();
   const supabase = await createClient();
-  const { customers, variants } = await loadCatalog(supabase);
+  const { customers, variants, vendors, owners } = await loadCatalog(supabase);
   const base: ImportPreview = {
     mode,
     batchLabel: null,
+    customersNew: 0,
+    customersUpdated: 0,
+    vendorsNew: 0,
+    vendorsSkipped: 0,
     products: [],
     newProducts: 0,
     newVariants: 0,
@@ -150,13 +179,40 @@ export async function buildPreview(buf: ArrayBuffer, mode: ImportMode, caps: Imp
     return base;
   }
 
-  const parsed = await parseImportWorkbook(buf, t);
+  const parsed = await parseImportWorkbook(buf, t, { costCurrency: await getCostCurrency() });
   base.errors = parsed.errors;
-  if (parsed.products.length > MAX_ROWS || parsed.orders.length > MAX_ROWS) {
+  if ([parsed.customers, parsed.vendors, parsed.products, parsed.orders].some((rows) => rows.length > MAX_ROWS)) {
     base.errors.push({ sheet: "", row: 0, message: t("settings.import.service.tooManyRowsPerSheet", { max: MAX_ROWS }) });
     return base;
   }
+  const customerNames = new Set<string>();
+  if (parsed.customers.length > 0) {
+    if (!caps.customer) {
+      base.notes.push(t("settings.import.service.noCustomerPerm"));
+    } else {
+      const planned = classifyCustomers(parsed.customers, customers);
+      base.customersNew = planned.filter((c) => c.status === "new").length;
+      base.customersUpdated = planned.filter((c) => c.status === "update").length;
+      for (const c of planned) if (c.status === "new") customerNames.add(normKey(c.row.name));
+      const ambiguous = planned.filter((c) => c.status === "ambiguous").map((c) => c.row.name);
+      if (ambiguous.length) {
+        base.notes.push(t("settings.import.service.ambiguousCustomers", { names: ambiguous.join(", ") }));
+      }
+    }
+  }
+  if (parsed.vendors.length > 0) {
+    if (!caps.vendor) {
+      base.notes.push(t("settings.import.service.noVendorPerm"));
+    } else {
+      const planned = classifyVendors(parsed.vendors, vendors);
+      base.vendorsNew = planned.filter((v) => v.status === "new").length;
+      base.vendorsSkipped = planned.length - base.vendorsNew;
+    }
+  }
   if (parsed.products.length > 0) {
+    if (caps.product && !caps.cost && parsed.products.some((p) => p.refCostJpy != null)) {
+      base.notes.push(t("settings.import.service.noCostPerm"));
+    }
     if (!caps.product) {
       base.notes.push(t("settings.import.service.noProductPerm"));
     } else {
@@ -181,8 +237,15 @@ export async function buildPreview(buf: ArrayBuffer, mode: ImportMode, caps: Imp
       base.orders = describeGroups(groups, customers);
       base.orderLineCount = parsed.orders.length;
       const missing = new Map<string, string>();
-      for (const g of groups) if (!findCustomer(customers, g.customerText)) missing.set(normKey(g.customerText), g.customerText);
+      for (const g of groups) {
+        const key = normKey(g.customerText);
+        if (!findCustomer(customers, g.customerText) && !customerNames.has(key)) missing.set(key, g.customerText);
+      }
       base.customersToCreate = [...missing.values()];
+      const unknownOwners = [...new Set(groups.map((g) => g.ownerText).filter((o): o is string => !!o && !findOwner(owners, o)))];
+      if (unknownOwners.length) {
+        base.notes.push(t("settings.import.service.unknownOwners", { names: unknownOwners.join(", ") }));
+      }
     }
   }
   return base;
@@ -191,6 +254,7 @@ export async function buildPreview(buf: ArrayBuffer, mode: ImportMode, caps: Imp
 function describeGroups(groups: OrderGroup[], customers: readonly ExistingCustomer[]) {
   return groups.map((g) => ({
     customer: g.customerText,
+    owner: g.ownerText ?? null,
     isNewCustomer: !findCustomer(customers, g.customerText),
     date: g.orderDate,
     lineCount: g.lines.length,
@@ -203,6 +267,8 @@ function describeGroups(groups: OrderGroup[], customers: readonly ExistingCustom
 function emptyOutcome(): ImportOutcome {
   return {
     customersCreated: 0,
+    customersUpdated: 0,
+    vendorsCreated: 0,
     productsCreated: 0,
     variantsCreated: 0,
     ordersCreated: 0,
@@ -234,6 +300,7 @@ async function createOrders(
   variantFor: (text: string | null) => string | null,
   out: ImportOutcome,
   orderNote: string | null,
+  owners: readonly OwnerProfile[] = [],
 ) {
   for (const g of groups) {
     try {
@@ -252,6 +319,8 @@ async function createOrders(
         p_deposit_pct: null,
         p_note: orderNote,
         p_items: items,
+        // Không khớp người phụ trách: để trống, đơn thuộc người nhập.
+        p_owner_id: findOwner(owners, g.ownerText ?? null)?.id ?? null,
       };
       const { data: orderId, error } = await supabase.rpc("create_sales_order", args as never);
       if (error) throw error;
@@ -320,19 +389,29 @@ export async function runImport(buf: ArrayBuffer, mode: ImportMode, caps: Import
     return out;
   }
 
-  const parsed = await parseImportWorkbook(buf, t);
-  if (parsed.products.length > MAX_ROWS || parsed.orders.length > MAX_ROWS) {
+  const parsed = await parseImportWorkbook(buf, t, { costCurrency: await getCostCurrency() });
+  if ([parsed.customers, parsed.vendors, parsed.products, parsed.orders].some((rows) => rows.length > MAX_ROWS)) {
     out.errors.push(t("settings.import.service.tooManyRowsPerSheet", { max: MAX_ROWS }));
     return out;
   }
   if (parsed.errors.length) out.notes.push(t("settings.import.service.rowsSkipped", { n: parsed.errors.length }));
   out.skipped += parsed.errors.length;
 
+  // Thứ tự: khách hàng → nhà cung cấp → sản phẩm → đơn (đơn dùng khách / sản phẩm vừa tạo).
+  if (caps.customer && parsed.customers.length) {
+    await importCustomers(supabase, ctx, parsed.customers, catalog.customers, out);
+  }
+  if (caps.vendor && parsed.vendors.length) {
+    await importVendors(supabase, ctx, parsed.vendors, catalog.vendors, out);
+  }
   if (caps.product && parsed.products.length) {
-    await importProducts(supabase, ctx, parsed.products, catalog.variants, out);
+    // Giá vốn tham khảo chỉ ghi khi có finance.view_cost (DB cũng chặn).
+    const rows = caps.cost ? parsed.products : parsed.products.map((p) => ({ ...p, refCostJpy: null }));
+    await importProducts(supabase, ctx, rows, catalog.variants, out);
   }
   if (caps.order && parsed.orders.length) {
-    const fresh = out.productsCreated + out.variantsCreated > 0 ? await loadCatalog(supabase) : catalog;
+    const changed = out.productsCreated + out.variantsCreated + out.customersCreated > 0;
+    const fresh = changed ? await loadCatalog(supabase) : catalog;
     const groups = groupTemplateOrders(parsed.orders);
     const texts = [...new Set(groups.flatMap((g) => g.lines.map((l) => l.matchText).filter((m): m is string => !!m)))];
     const resolved = await resolveNames(supabase, texts, fresh.variants);
@@ -344,9 +423,110 @@ export async function runImport(buf: ArrayBuffer, mode: ImportMode, caps: Import
       (text) => (text ? (resolved.get(normKey(text))?.variantId ?? null) : null),
       out,
       "Nhập từ file Excel",
+      fresh.owners,
     );
   }
   return out;
+}
+
+/* --------------------------- Khách hàng / nhà cung cấp -------------------------- */
+
+/** Bỏ trường trống: cập nhật khách cũ không xoá thông tin đang có. */
+function filled<T extends Record<string, unknown>>(obj: T): { [K in keyof T]?: Exclude<T[K], null> } {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== null && v !== undefined && v !== "")) as {
+    [K in keyof T]?: Exclude<T[K], null>;
+  };
+}
+
+async function importCustomers(
+  supabase: Supabase,
+  ctx: Ctx,
+  rows: readonly ImportCustomerRow[],
+  customers: readonly ExistingCustomer[],
+  out: ImportOutcome,
+) {
+  for (const item of classifyCustomers(rows, customers)) {
+    const r = item.row;
+    if (item.status === "duplicate_in_file" || item.status === "duplicate" || item.status === "ambiguous") {
+      out.skipped++;
+      continue;
+    }
+    const fields = filled({
+      name: r.name.trim(),
+      phone: r.phone,
+      zalo: r.zalo,
+      facebook: r.facebook,
+      group_code: r.groupCode,
+      markup_pct: r.markupPct,
+      note: r.note,
+    });
+    try {
+      let customerId: string;
+      if (item.existing) {
+        const { name: _name, ...rest } = fields;
+        void _name;
+        if (Object.keys(rest).length) {
+          const { error } = await supabase.from("customers").update(rest).eq("id", item.existing.id);
+          if (error) throw error;
+        }
+        customerId = item.existing.id;
+        out.customersUpdated++;
+      } else {
+        // code = '' được trigger thay bằng số chứng từ.
+        const { data, error } = await supabase
+          .from("customers")
+          .insert({ ...fields, name: r.name.trim(), code: r.code ?? "" })
+          .select("id")
+          .single();
+        if (error) throw error;
+        customerId = data.id;
+        out.customersCreated++;
+      }
+      if (r.address) {
+        const { data: addrs } = await supabase.from("customer_addresses").select("address").eq("customer_id", customerId);
+        const has = (addrs ?? []).some((a) => normKey(a.address) === normKey(r.address!));
+        if (!has) {
+          const { error } = await supabase.from("customer_addresses").insert({
+            customer_id: customerId,
+            recipient: r.recipient,
+            phone: r.recipientPhone,
+            address: r.address,
+            is_default: (addrs ?? []).length === 0,
+          });
+          if (error) throw error;
+        }
+      }
+    } catch (e) {
+      out.errors.push(ctx.t("settings.import.service.customerFailed", { row: r.row, name: r.name, error: errMsg(e, ctx) }));
+    }
+  }
+}
+
+async function importVendors(
+  supabase: Supabase,
+  ctx: Ctx,
+  rows: readonly ImportVendorRow[],
+  vendors: readonly ExistingVendor[],
+  out: ImportOutcome,
+) {
+  for (const item of classifyVendors(rows, vendors)) {
+    const r = item.row;
+    if (item.status !== "new") {
+      out.skipped++;
+      continue;
+    }
+    const { error } = await supabase.from("vendors").insert({
+      code: r.code ?? "",
+      name: r.name.trim(),
+      type: r.type,
+      url: r.url,
+      address: r.address,
+      tax_free: r.taxFree,
+      note: r.note,
+    });
+    if (error) out.errors.push(ctx.t("settings.import.service.vendorFailed", { row: r.row, name: r.name, error: errMsg(error, ctx) }));
+    else out.vendorsCreated++;
+  }
 }
 
 /* -------------------------------- Sản phẩm --------------------------------- */

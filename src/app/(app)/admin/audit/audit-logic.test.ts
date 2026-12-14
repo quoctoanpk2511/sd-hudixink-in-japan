@@ -33,6 +33,9 @@ describe("valueKind", () => {
     expect(valueKind("amount_vnd", 1)).toBe("vnd");
     expect(valueKind("fx_rate_jpy_vnd", 170)).toBe("plain");
     expect(valueKind("unit_cost_jpy", 1)).toBe("jpy");
+    expect(valueKind("unit_cost_jpy", 1, { currency: "JPY" })).toBe("jpy");
+    expect(valueKind("unit_cost_jpy", 250000, { currency: "VND" })).toBe("vnd");
+    expect(valueKind("ref_cost_jpy", 250000, { ref_cost_currency: "VND" })).toBe("vnd");
     expect(valueKind("deposit_pct", 1)).toBe("percent");
     expect(valueKind("ship_date", "2026-12-10")).toBe("date");
     expect(valueKind("paid_at", "2026-12-10T06:30:00+00:00")).toBe("datetime");

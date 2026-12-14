@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useT } from "@/i18n/client";
-import { formatDate, formatJPY } from "@/lib/format";
+import { formatCost } from "@/lib/cost-currency";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { shoppingToPurchaseHref, type ShoppingVendor } from "../_lib/purchase-logic";
 
@@ -146,12 +147,12 @@ export function ShoppingList({ vendors }: { vendors: ShoppingVendor<ShoppingLine
                     {i.lastDate ? (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                         <span className="text-ink-muted">
-                          {t("purchases.shopping.last")} {i.lastCostJpy != null ? <strong className="text-ink tabular-nums">{formatJPY(i.lastCostJpy)}</strong> : null}{" "}
+                          {t("purchases.shopping.last")} {i.lastCostJpy != null ? <strong className="text-ink tabular-nums">{formatCost(i.lastCostJpy, i.lastCurrency)}</strong> : null}{" "}
                           {t("purchases.shopping.lastMeta", { date: formatDate(i.lastDate), n: i.timesBought })}
                         </span>
                         {i.cheaperAt ? (
                           <Badge variant="yamabuki">
-                            {t("purchases.shopping.cheaper", { vendor: i.cheaperAt.vendorName, price: formatJPY(i.cheaperAt.costJpy) })}
+                            {t("purchases.shopping.cheaper", { vendor: i.cheaperAt.vendorName, price: formatCost(i.cheaperAt.costJpy, i.lastCurrency) })}
                           </Badge>
                         ) : null}
                       </div>

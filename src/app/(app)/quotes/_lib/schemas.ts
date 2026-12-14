@@ -6,7 +6,7 @@ export const quotationItemSchema = z.object({
   requestedText: requiredText("lời khách đặt", 500),
   variantId: optionalId,
   qty: quantity,
-  estUnitCostJpy: optionalMoney("Giá vốn (JPY)"),
+  estUnitCostJpy: optionalMoney("Giá vốn"),
   unitPriceVnd: optionalMoney("Giá bán"),
   note: optionalText(1000),
 });
@@ -46,5 +46,5 @@ export const convertQuotationSchema = z.object({
 export const priceHintSchema = z.object({
   customerId: id("khách hàng"),
   variantId: id("sản phẩm"),
-  costJpy: optionalMoney("Giá vốn (JPY)"),
+  costJpy: optionalMoney("Giá vốn"),
 });

@@ -8,7 +8,9 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { can } from "@/lib/auth";
-import { formatDate, formatJPY } from "@/lib/format";
+import { formatCost, recordCurrency, type CostCurrency } from "@/lib/cost-currency";
+import { formatDate } from "@/lib/format";
+import { getCostCurrency } from "@/lib/settings";
 import { ITEM_STATUS_TONE, STOCK_ITEM_STATUSES, isItemStatus } from "@/lib/order-status";
 import { getT } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
@@ -24,6 +26,7 @@ type Row = StockLine & {
   batchCode: string | null;
   rejectedAt: string | null;
   unitCostJpy: number | null;
+  costCurrency: CostCurrency;
 };
 
 function first(v: string | string[] | undefined): string | undefined {
@@ -47,10 +50,11 @@ export async function StockContent({
   const movedSo = first(sp.so);
 
   const supabase = await createClient();
+  const mode = await getCostCurrency();
   const { data, error } = await supabase
     .from("v_order_item_details")
     .select(
-      "id, sales_order_id, so_number, line_no, customer_id, customer_name, requested_text, product_name, variant_label, qty, status, batch_id, batch_code, accepted_at, unit_cost_jpy",
+      "id, sales_order_id, so_number, line_no, customer_id, customer_name, requested_text, product_name, variant_label, qty, status, batch_id, batch_code, accepted_at, unit_cost_jpy, cost_currency",
     )
     .eq("price_status", "REJECTED")
     .in("status", [...STOCK_ITEM_STATUSES])
@@ -107,6 +111,7 @@ export async function StockContent({
     batchCode: r.batch_code ?? null,
     rejectedAt: r.accepted_at ?? null,
     unitCostJpy: canCost ? (r.unit_cost_jpy ?? null) : null,
+    costCurrency: recordCurrency(r.cost_currency, mode),
   }));
 
   const movedLink = movedOrder && /^[0-9a-f-]{36}$/i.test(movedOrder);
@@ -180,7 +185,7 @@ export async function StockContent({
                   key: "cost",
                   header: t("stock.col.unitCost"),
                   align: "right" as const,
-                  cell: (r: Row) => (r.unitCostJpy == null ? "—" : formatJPY(r.unitCostJpy)),
+                  cell: (r: Row) => (r.unitCostJpy == null ? "—" : formatCost(r.unitCostJpy, r.costCurrency)),
                 },
               ]
             : []),

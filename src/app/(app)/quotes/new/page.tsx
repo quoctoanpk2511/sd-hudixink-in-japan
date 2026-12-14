@@ -8,6 +8,7 @@ import { getSessionUser } from "@/components/layout/session";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/auth";
 import { loadOwners } from "@/lib/owners";
+import { getCostCurrency } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
 import { FormSkeleton } from "../../orders/_components/skeletons";
 import { todayISO } from "../../orders/_lib/order-logic";
@@ -22,15 +23,17 @@ async function Content() {
   const user = await getSessionUser();
   if (!can(user, { allOf: ["quote.write", "order.read"] })) return <AccessDenied />;
   const supabase = await createClient();
-  const [{ data }, owners] = await Promise.all([
+  const [{ data }, owners, currency] = await Promise.all([
     supabase.from("app_settings").select("value").eq("key", "default_deposit_pct").maybeSingle(),
     loadOwners(),
+    getCostCurrency(),
   ]);
   const pct = Number(data?.value ?? 0);
   return (
     <QuotationForm
       owners={owners}
       showCost={can(user, "finance.view_cost")}
+      currency={currency}
       initial={{
         id: null,
         customer: null,

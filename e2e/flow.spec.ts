@@ -12,8 +12,9 @@ const run = uid();
 const customerName = `Khách E2E ${run}`;
 const unmatchedText = `hàng lạ chưa có trong danh mục ${run}`;
 const batchName = `Đợt E2E ${run}`;
-const UNIT_COST_JPY = 1980; // ví dụ PLAN §3.8: ¥1.980 × 170 = 336.600 ₫
-const FX = 170;
+// Chế độ giá mua mặc định là VND (cài đặt purchase_currency): nhập thẳng 336.600 ₫ (= ví dụ PLAN §3.8, ¥1.980 × 170), hệ số quy đổi 1.
+const UNIT_COST_VND = 336_600;
+const FACTOR = 1;
 const DEPOSIT_VND = 100_000;
 
 let orderId = "";
@@ -79,10 +80,11 @@ test("Admin VN tạo đơn: một dòng khớp SKU, một dòng tự do bị g�
   await ctx.close();
 });
 
-test("Admin JP tạo phiếu mua với giá JPY, tỷ giá 170 được chốt", async ({ browser }) => {
+test("Admin JP tạo phiếu mua với giá VND, không có tỷ giá", async ({ browser }) => {
   const { ctx, page } = await as(browser, "jp");
   await page.goto("/purchases/new");
-  await expect(page.getByText(new RegExp(`Tỷ giá hiện hành: 1 ¥ = ${FX}\\s₫`))).toBeVisible();
+  // Chế độ VND: người dùng không thấy khái niệm tỷ giá trên form.
+  await expect(page.getByText(/Tỷ giá hiện hành/)).toHaveCount(0);
 
   // Chỉ chọn dòng của khách vừa tạo (các lần chạy trước có thể còn dòng "Đã chốt").
   const row = page.getByRole("listitem").filter({ hasText: customerName });
@@ -95,18 +97,16 @@ test("Admin JP tạo phiếu mua với giá JPY, tỷ giá 170 được chốt",
   // Dòng tự do (chưa khớp SKU) chưa ở trạng thái Đã chốt nên không xuất hiện để mua.
   await expect(page.getByText(unmatchedText)).toHaveCount(0);
 
-  await row.getByLabel("Giá ¥ / đơn vị").fill(String(UNIT_COST_JPY));
-  await expect(page.getByText(/¥1,980/).first()).toBeVisible(); // tổng tạm tính cập nhật theo giá vừa nhập
+  await row.getByLabel("Giá mua / đơn vị (₫)").fill(String(UNIT_COST_VND));
+  await expect(page.getByText(vndRe(UNIT_COST_VND)).first()).toBeVisible(); // tổng tạm tính cập nhật theo giá vừa nhập
   await page.getByRole("button", { name: "Tạo đơn mua hàng" }).click();
 
   await expect(page).toHaveURL(/\/purchases\/[0-9a-f-]{36}$/);
   await expect(page.getByText(/^PO-/).first()).toBeVisible();
   await expect(page.getByText("Matsumoto Kiyoshi").first()).toBeVisible();
-  // Snapshot tỷ giá trên phiếu.
-  await expect(page.getByText("Tỷ giá đã chốt", { exact: true }).locator("xpath=following-sibling::dd")).toHaveText(
-    new RegExp(`1 ¥ = ${FX}\\s₫`),
-  );
-  await expect(page.getByText("¥1,980").first()).toBeVisible();
+  // Phiếu VND không hiện tỷ giá đã chốt; giá hiện bằng ₫.
+  await expect(page.getByText("Tỷ giá đã chốt", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(vndRe(UNIT_COST_VND)).first()).toBeVisible();
   await expectNoKFormat(page);
   await ctx.close();
 });
@@ -129,8 +129,8 @@ test("Báo giá: giá gợi ý khớp công thức PLAN §3.8, rồi ghi nhận 
   const packText = await stat("Chi phí đóng gói ước tính").innerText();
   const suggestedText = await stat("Giá đề xuất").innerText();
 
-  // Giá vốn VND = ¥1.980 × 170 = 336.600 ₫ (ví dụ PLAN §3.8).
-  expect(costVndPerUnit(UNIT_COST_JPY, FX)).toBe(336_600);
+  // Giá vốn VND = 336.600 × hệ số 1 (ví dụ PLAN §3.8).
+  expect(costVndPerUnit(UNIT_COST_VND, FACTOR)).toBe(336_600);
   expect(digits(costText)).toBe(336_600);
   expect(costText).toMatch(vndRe(336_600));
 
@@ -138,7 +138,7 @@ test("Báo giá: giá gợi ý khớp công thức PLAN §3.8, rồi ghi nhận 
   const ship = digits(shipText); // "—" (chưa chọn đơn vị vận chuyển mặc định) = 0
   const pack = digits(packText) || 10_000;
   expectedPrice = Math.ceil(((336_600 + ship + pack) * 1.2) / 5_000) * 5_000;
-  expect(suggestedPrice({ unitCostJpy: UNIT_COST_JPY, fxRate: FX, estShipping: ship, estPacking: pack })).toBe(expectedPrice);
+  expect(suggestedPrice({ unitCostJpy: UNIT_COST_VND, fxRate: FACTOR, estShipping: ship, estPacking: pack })).toBe(expectedPrice);
   expect(digits(suggestedText)).toBe(expectedPrice);
   expect(suggestedText).toMatch(vndRe(expectedPrice));
 

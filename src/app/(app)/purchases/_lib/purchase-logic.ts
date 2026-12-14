@@ -1,6 +1,7 @@
 /**
  * Logic thuần cho module Phiếu mua (không phụ thuộc next / supabase) để test bằng Vitest.
  */
+import type { CostCurrency } from "@/lib/cost-currency";
 import { costVndPerUnit } from "@/lib/finance";
 
 export type PurchasableLine = {
@@ -11,7 +12,7 @@ export type PurchasableLine = {
   groupKey: string;
   name: string;
   qty: number;
-  /** Giá vốn tham khảo của biến thể (JPY / đv). */
+  /** Giá vốn tham khảo của biến thể (theo tiền tệ giá mua / đv). */
   refCostJpy: number | null;
 };
 
@@ -36,12 +37,15 @@ export function groupByProduct<T extends { groupKey: string; name: string; qty: 
 
 export type PurchaseSelection = { qty: number; unitCostJpy: number | null };
 
-/** Tổng JPY và VND (theo tỷ giá hiện hành, làm tròn từng đơn vị như SQL) của các dòng đã chọn. */
+/**
+ * Tổng theo tiền tệ giá mua (amount) và quy ra VND (làm tròn từng đơn vị như SQL) của các dòng đã chọn.
+ * `factor` là hệ số quy ra VND: 1 ở chế độ VND, tỷ giá ở chế độ JPY (xem costFactor).
+ */
 export function purchaseTotals(
   lines: readonly PurchaseSelection[],
-  fxRate: number,
-): { jpy: number; vnd: number; missingCost: number } {
-  let jpy = 0;
+  factor: number,
+): { amount: number; vnd: number; missingCost: number } {
+  let amount = 0;
   let vnd = 0;
   let missingCost = 0;
   for (const l of lines) {
@@ -49,10 +53,10 @@ export function purchaseTotals(
       missingCost += 1;
       continue;
     }
-    jpy += l.qty * l.unitCostJpy;
-    vnd += l.qty * costVndPerUnit(l.unitCostJpy, fxRate);
+    amount += l.qty * l.unitCostJpy;
+    vnd += l.qty * costVndPerUnit(l.unitCostJpy, factor);
   }
-  return { jpy, vnd, missingCost };
+  return { amount, vnd, missingCost };
 }
 
 export type PurchaseFormParse = {
@@ -64,7 +68,7 @@ export type PurchaseFormParse = {
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : undefined);
 
-/** FormData -> input của createPurchaseSchema. Đơn giá `cost:<id>` (¥/đv), số lượng `qty:<id>`. Thiếu -> undefined. */
+/** FormData -> input của createPurchaseSchema. Đơn giá `cost:<id>` (theo tiền tệ giá mua, /đv), số lượng `qty:<id>`. Thiếu -> undefined. */
 export function parsePurchaseForm(fd: FormData): PurchaseFormParse {
   const ids = fd.getAll("ids").map(String);
   return {
@@ -90,7 +94,7 @@ export function parseOutOfStockIntent(fd: FormData): string | null {
 
 // -----------------------------------------------------------------------------
 // Danh sách đi mua theo người bán (PLAN §3.4 P1, §6). Gom theo lịch sử mua (§10 quyết định 2026-12-09):
-// món từng mua ở cửa hàng nào thì hiện trong danh sách của cửa hàng đó, kèm giá ¥ lần gần nhất ở đó.
+// món từng mua ở cửa hàng nào thì hiện trong danh sách của cửa hàng đó, kèm giá lần gần nhất ở đó.
 // Món chưa từng mua (hoặc chưa khớp sản phẩm) nằm ở nhóm "Chưa rõ nơi mua".
 // -----------------------------------------------------------------------------
 
@@ -101,6 +105,8 @@ export type PurchaseHistoryEntry = {
   vendorName: string;
   /** null khi người xem thiếu finance.view_cost. */
   unitCostJpy: number | null;
+  /** Tiền tệ của giá trên (phiếu có thể nhập bằng VND hoặc JPY); thiếu = VND. */
+  currency?: CostCurrency;
   purchaseDate: string;
   /** Số lần mua mà mục này đại diện (dữ liệu đã gom sẵn ở DB); mặc định 1. */
   timesBought?: number;
@@ -112,11 +118,13 @@ export type ShoppingItem<T> = {
   name: string;
   totalQty: number;
   lines: T[];
-  /** Giá ¥ / đv lần gần nhất ở cửa hàng này. */
+  /** Giá / đv lần gần nhất ở cửa hàng này (theo tiền tệ giá mua). */
   lastCostJpy: number | null;
+  /** Tiền tệ của lastCostJpy. */
+  lastCurrency: CostCurrency;
   lastDate: string | null;
   timesBought: number;
-  /** Cửa hàng khác từng bán rẻ hơn (giá lần gần nhất ở đó), nếu có. */
+  /** Cửa hàng khác từng bán rẻ hơn (giá lần gần nhất ở đó, cùng tiền tệ), nếu có. */
   cheaperAt: { vendorName: string; costJpy: number } | null;
 };
 
@@ -127,7 +135,14 @@ export type ShoppingVendor<T> = {
   items: ShoppingItem<T>[];
 };
 
-type VendorStat = { vendorId: string; vendorName: string; lastCostJpy: number | null; lastDate: string; times: number };
+type VendorStat = {
+  vendorId: string;
+  vendorName: string;
+  lastCostJpy: number | null;
+  currency: CostCurrency;
+  lastDate: string;
+  times: number;
+};
 
 /** Lần mua gần nhất theo (biến thể, người bán). */
 function statsByVariant(history: readonly PurchaseHistoryEntry[]): Map<string, Map<string, VendorStat>> {
@@ -141,6 +156,7 @@ function statsByVariant(history: readonly PurchaseHistoryEntry[]): Map<string, M
         vendorId: h.vendorId,
         vendorName: h.vendorName,
         lastCostJpy: h.unitCostJpy,
+        currency: h.currency ?? "VND",
         lastDate: h.purchaseDate,
         times: h.timesBought ?? 1,
       });
@@ -149,6 +165,7 @@ function statsByVariant(history: readonly PurchaseHistoryEntry[]): Map<string, M
       if (h.purchaseDate > s.lastDate) {
         s.lastDate = h.purchaseDate;
         s.lastCostJpy = h.unitCostJpy;
+        s.currency = h.currency ?? "VND";
       }
     }
   }
@@ -173,20 +190,20 @@ export function buildShoppingList<T extends { groupKey: string; name: string; qt
     const byVendor = variantId ? stats.get(variantId) : undefined;
     const base = { key: g.key, name: g.name, totalQty: g.totalQty, lines: g.lines };
     if (!byVendor || byVendor.size === 0) {
-      unknown.items.push({ ...base, lastCostJpy: null, lastDate: null, timesBought: 0, cheaperAt: null });
+      unknown.items.push({ ...base, lastCostJpy: null, lastCurrency: "VND", lastDate: null, timesBought: 0, cheaperAt: null });
       continue;
     }
     for (const s of byVendor.values()) {
       let cheaperAt: ShoppingItem<T>["cheaperAt"] = null;
       if (s.lastCostJpy != null) {
         for (const o of byVendor.values()) {
-          if (o.vendorId === s.vendorId || o.lastCostJpy == null || o.lastCostJpy >= s.lastCostJpy) continue;
+          if (o.vendorId === s.vendorId || o.currency !== s.currency || o.lastCostJpy == null || o.lastCostJpy >= s.lastCostJpy) continue;
           if (!cheaperAt || o.lastCostJpy < cheaperAt.costJpy) cheaperAt = { vendorName: o.vendorName, costJpy: o.lastCostJpy };
         }
       }
       let v = vendors.get(s.vendorId);
       if (!v) vendors.set(s.vendorId, (v = { vendorId: s.vendorId, vendorName: s.vendorName, items: [] }));
-      v.items.push({ ...base, lastCostJpy: s.lastCostJpy, lastDate: s.lastDate, timesBought: s.times, cheaperAt });
+      v.items.push({ ...base, lastCostJpy: s.lastCostJpy, lastCurrency: s.currency, lastDate: s.lastDate, timesBought: s.times, cheaperAt });
     }
   }
 
@@ -222,7 +239,7 @@ export function parsePurchasePreset(sp: { vendor?: string | string[]; items?: st
 }
 
 /**
- * Tổng tiền ¥ của các dòng phiếu mua. Giá vốn bị ẩn (thiếu finance.view_cost) ở bất kỳ dòng nào
+ * Tổng tiền của các dòng phiếu mua. Giá vốn bị ẩn (thiếu finance.view_cost) ở bất kỳ dòng nào
  * thì trả null: không cộng thiếu thành một con số sai.
  */
 export function purchaseTotalJpy(lines: readonly { qty: number; unitCostJpy: number | null }[]): number | null {

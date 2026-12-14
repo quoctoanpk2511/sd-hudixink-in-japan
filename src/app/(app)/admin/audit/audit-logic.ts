@@ -61,12 +61,19 @@ export function auditChanges(
 
 export type ValueKind = "vnd" | "jpy" | "percent" | "date" | "datetime" | "id" | "boolean" | "plain";
 
-/** Kiểu hiển thị của giá trị. fx_rate_jpy_vnd là tỷ giá, không phải tiền. */
-export function valueKind(field: string, value: unknown): ValueKind {
+/**
+ * Kiểu hiển thị của giá trị. fx_rate_jpy_vnd là tỷ giá (hoặc hệ số 1 ở chế độ VND), không phải tiền.
+ * Cột giá vốn tên `*_jpy` giữ tiền theo tiền tệ của chứng từ (`currency` / `ref_cost_currency` / `cost_currency`
+ * trong cùng bản ghi): ghi VND thì hiện ₫.
+ */
+export function valueKind(field: string, value: unknown, record?: AuditRecord | null): ValueKind {
   if (typeof value === "boolean") return "boolean";
   if (field === "fx_rate_jpy_vnd") return "plain";
   if (field.endsWith("_vnd")) return "vnd";
-  if (field.endsWith("_jpy")) return "jpy";
+  if (field.endsWith("_jpy")) {
+    const cur = record?.currency ?? record?.ref_cost_currency ?? record?.cost_currency;
+    return cur === "VND" ? "vnd" : "jpy";
+  }
   if (field.endsWith("_pct")) return "percent";
   if (typeof value === "string") {
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return "id";

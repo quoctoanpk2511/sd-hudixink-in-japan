@@ -18,11 +18,14 @@ async function prepare(formData: FormData): Promise<{ buf: ArrayBuffer; mode: Im
   const caps: ImportCaps = {
     product: can(user, "product.write"),
     order: can(user, "order.create") && can(user, "customer.write"),
+    customer: can(user, "customer.write"),
+    vendor: can(user, "vendor.write"),
+    cost: can(user, "finance.view_cost"),
   };
   const modeParsed = modeSchema.safeParse(formData.get("mode"));
   if (!modeParsed.success) throw new UserError(t("settings.import.modeInvalid"));
   const mode = modeParsed.data;
-  if (mode === "legacy" ? !caps.order : !caps.product && !caps.order) {
+  if (mode === "legacy" ? !caps.order : !caps.product && !caps.order && !caps.customer && !caps.vendor) {
     throw new PermissionError(mode === "legacy" ? "order.create" : "product.write");
   }
 
@@ -47,7 +50,7 @@ export async function commitImportAction(formData: FormData): Promise<ActionResu
     return runImport(buf, mode, caps);
   });
   if (result.ok) {
-    for (const p of ["/products", "/customers", "/orders"]) revalidatePath(p);
+    for (const p of ["/products", "/customers", "/vendors", "/orders"]) revalidatePath(p);
   }
   return result;
 }

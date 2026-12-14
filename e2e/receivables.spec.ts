@@ -75,7 +75,7 @@ test("Dựng khách có công nợ dương (đơn -> mua -> báo giá -> giao)",
   await expect(row).toHaveCount(1);
   await page.getByLabel("Nhà cung cấp").selectOption({ label: "Matsumoto Kiyoshi" });
   await row.getByRole("checkbox").check();
-  await row.getByLabel("Giá ¥ / đơn vị").fill("1980");
+  await row.getByLabel("Giá mua / đơn vị (₫)").fill("336600");
   await page.getByRole("button", { name: "Tạo đơn mua hàng" }).click();
   await expect(page).toHaveURL(/\/purchases\/[0-9a-f-]{36}$/);
 

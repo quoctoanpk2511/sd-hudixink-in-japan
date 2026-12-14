@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getT } from "@/i18n/server";
 import { requirePermission } from "@/lib/auth";
+import { formCostCurrency, recordCurrency } from "@/lib/cost-currency";
 import { UserError } from "@/lib/user-error";
 import { runAction, zodFail, type ActionResult } from "@/lib/action-result";
 import { STATUS_PERMISSION, type ItemStatusCode } from "@/lib/order-status";
@@ -11,6 +12,7 @@ import {
   assignBatchSchema,
   createOrderSchema,
   id as idSchema,
+  recordItemCostSchema,
   setItemsStatusSchema,
 } from "@/lib/schemas";
 import type { TablesUpdate } from "@/lib/supabase/database.types";
@@ -47,6 +49,7 @@ type VariantRow = {
   brand_name: string | null;
   weight_g: number | null;
   ref_cost_jpy: number | null;
+  ref_cost_currency: string | null;
 };
 
 function toVariantHit(r: VariantRow): VariantHit {
@@ -60,6 +63,8 @@ function toVariantHit(r: VariantRow): VariantHit {
     brandName: r.brand_name ?? null,
     weightG: r.weight_g ?? null,
     refCostJpy: r.ref_cost_jpy ?? null,
+    // Giá vốn tham khảo cũ chưa có tiền tệ riêng được hiểu là JPY (như DB).
+    refCostCurrency: recordCurrency(r.ref_cost_currency, "JPY"),
   };
 }
 
@@ -371,6 +376,47 @@ export async function setItemExpiryAction(formData: FormData): Promise<ActionRes
     },
     expiryDate ? t("orders.expiry.saved") : t("orders.expiry.removed"),
   );
+}
+
+/**
+ * Ghi nhanh giá mua cho một dòng Đã xác nhận đặt, không cần mở phiếu mua (RPC create_purchase với đúng một dòng).
+ * Quyền: purchase.write. Số lượng lấy từ DB, tiền tệ và tỷ giá do DB chốt theo cài đặt hiện hành.
+ */
+export async function recordItemCostAction(formData: FormData): Promise<ActionResult> {
+  const denied = await guard("purchase.write");
+  if (denied) return denied;
+  const t = await getT();
+  const parsed = recordItemCostSchema.safeParse({
+    orderItemId: str(formData, "itemId"),
+    unitCost: str(formData, "unitCost"),
+    vendorId: str(formData, "vendorId"),
+    purchaseDate: str(formData, "purchaseDate"),
+  });
+  if (!parsed.success) return zodFail(parsed.error);
+  const v = parsed.data;
+
+  return runAction(async () => {
+    const supabase = await createClient();
+    const { data: item, error: itemError } = await supabase
+      .from("v_order_item_details")
+      .select("id, qty, status, sales_order_id")
+      .eq("id", v.orderItemId)
+      .maybeSingle();
+    if (itemError) throw itemError;
+    if (!item || item.status !== "CONFIRMED") throw new UserError(t("orders.recordCost.notConfirmed"));
+    const { error } = await supabase.rpc("create_purchase", {
+      p_vendor_id: v.vendorId,
+      // Ngày mua mặc định theo giờ Nhật, như form Đi mua.
+      p_purchase_date: v.purchaseDate ?? new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" }),
+      p_note: null,
+      p_items: [{ order_item_id: item.id, qty: item.qty, unit_cost: v.unitCost }],
+      p_currency: formCostCurrency(formData),
+    });
+    if (error) throw error;
+    refresh(item.sales_order_id ?? undefined);
+    revalidatePath("/purchases");
+    revalidatePath("/quotes");
+  }, t("orders.recordCost.saved"));
 }
 
 /** Gán dòng vào đợt hoặc gỡ (batchId rỗng). Quyền: batch.write. */

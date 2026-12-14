@@ -26,7 +26,7 @@ File báo cáo Đợt 1 cho thấy cách làm hiện tại và các điểm đau
 ## 2. Phạm vi & nguyên tắc
 
 - **Người dùng:** 1 Super Admin (chủ hệ thống), 1 Admin phía Nhật, 2 Admin phía VN. Sau này có thể thêm vai trò khác, nên phân quyền được thiết kế theo **vai trò + quyền cấu hình được** (xem §7).
-- **Tiền tệ:** giá mua ở Nhật nhập bằng **JPY**. Mọi khoản thu của khách là **VND**, nên không có phí quẹt thẻ hay phí đổi tiền phía khách. Giá vốn JPY được quy đổi sang VND theo **một tỷ giá hiện hành** trong cài đặt: mặc định **1 ¥ = 170 ₫** cho mọi ngày; Admin JP sửa được (§3.7).
+- **Tiền tệ:** giá mua ở Nhật do Admin JP nhập bằng **VND** (mặc định, §10 #27). Mọi khoản thu của khách là **VND**, nên không có phí quẹt thẻ hay phí đổi tiền phía khách. Chế độ dự phòng **JPY** (chỉ Super Admin bật, người dùng không thấy lựa chọn này): giá mua nhập bằng yên và quy đổi theo **một tỷ giá hiện hành** trong cài đặt, mặc định **1 ¥ = 170 ₫**; Admin JP sửa được (§3.7). Cước của đơn vị vận chuyển tính bằng JPY luôn quy đổi theo tỷ giá này.
 - **Giá bán:** **báo giá sau khi biết giá vốn**. App gợi ý giá theo công thức (giá vốn + cước ước tính + 10.000 ₫ đóng gói) × 120%, làm tròn lên 5.000 ₫. Admin chốt giá, báo cho khách, và ghi nhận riêng khi khách đồng ý (§3.8). Cũng có thể **báo giá trước khi mua** bằng chứng từ Báo giá `QT-` (§10 #22).
 - **Hiển thị:** mọi số tiền dùng **VND đầy đủ** (`1.250.000 ₫`).
 - **Responsive:** ưu tiên mobile, vì phần lớn thao tác diễn ra trên điện thoại khi đang đi mua ở Nhật hoặc đi giao ở VN.
@@ -186,6 +186,8 @@ Người bán là cửa hàng hoặc kênh mua ở Nhật: Matsumoto Kiyoshi, Do
 | Chương trình thẻ thành viên, tích điểm | P2 |
 
 **Phiếu mua** (`PO-2026-0001`): mỗi lần thanh toán ở một cửa hàng là một phiếu.
+
+Phiếu mua là **tuỳ chọn**: Admin JP có thể bấm **Ghi giá mua** ngay trên dòng đơn đã chốt; app tự tạo một phiếu một dòng ở nền. Người bán không bắt buộc. Mỗi phiếu lưu cố định **tiền tệ** (`currency`) và **hệ số quy đổi** (`fx_rate_jpy_vnd`): tỷ giá thật ở chế độ JPY, **1** ở chế độ VND. Giá vốn VND = đơn giá × hệ số, nên công thức giá gợi ý giữ nguyên cho cả hai chế độ.
 
 | Trường | Ghi chú |
 |---|---|
@@ -695,6 +697,8 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 | 24 | Hình thức chuyến hàng | Đơn vị vận chuyển hoặc xách tay | `batches.transport_mode` (§3.6) |
 | 25 | Xoá đơn | Admin chỉ huỷ. Super Admin xoá hẳn được đơn **đã huỷ** | Quyền `order.delete`; ngoại lệ duy nhất của quy tắc không xoá cứng |
 | 26 | Xác minh email | Có, **mặc định tắt**; bật khi đã có SMTP | `/verify-email`, `/forgot-password`; Cài đặt → Xác minh email ([DEPLOY.md](DEPLOY.md)) |
+| 27 | Tiền tệ giá mua | **VND** mặc định: Admin JP nhập giá mua bằng ₫. Chế độ **JPY** giữ lại dự phòng, chỉ Super Admin đổi, người dùng không thấy. Hai chế độ cùng quy cách: chứng từ lưu tiền tệ + hệ số (tỷ giá hoặc 1). Phiếu mua tuỳ chọn (nút Ghi giá mua). Thay quyết định cũ "giá mua nhập bằng JPY" | `app_settings.purchase_currency`, `cost_currency()`, `cost_fx_rate()`; migration `20261215000100` |
+| 28 | Import Excel | Thêm sheet **Khach_hang**, **Nha_cung_cap** và cột **Người phụ trách** ở Don_hang. Thứ tự: khách → nhà cung cấp → sản phẩm → đơn. Giá vốn tham khảo theo tiền tệ giá mua hiện hành | `src/lib/excel/*`, `settings/import/*` |
 
 ## 11. Câu hỏi còn mở
 

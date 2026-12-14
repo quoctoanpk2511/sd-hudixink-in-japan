@@ -5,6 +5,7 @@ import { getT } from "@/i18n/server";
 import type { Messages } from "@/i18n/messages";
 import type { Translator } from "@/i18n/translate";
 import { can, type CurrentUser } from "@/lib/auth";
+import { getCostCurrency } from "@/lib/settings";
 import { formatDate, formatPercent, formatVND } from "@/lib/format";
 import { loadOwners, loadProfileNames } from "@/lib/owners";
 import { createClient } from "@/lib/supabase/server";
@@ -40,6 +41,7 @@ import { EditItemDialog } from "./edit-item-dialog";
 import { ExpiryBadge } from "./expiry-badge";
 import { ExpiryDialog } from "./expiry-dialog";
 import { loadCollectingBatches } from "./items-view";
+import { RecordCostDialog } from "./record-cost-dialog";
 import { ReopenPriceDialog } from "./reopen-price-dialog";
 
 type Detail = Tables<"v_order_item_details">;
@@ -123,7 +125,10 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
   const itemIds = items.map((i) => i.id);
 
   const canBatch = can(user, "batch.write");
-  const [links, customerRes, addressRes, people, owners, historyRes, batches, expiries] = await Promise.all([
+  // "Ghi giá mua" nhanh: chỉ tải nhà cung cấp khi có quyền và có mục Đã xác nhận đặt.
+  // Ghi giá mua ghi vào order_item_costs: cần cả quyền xem giá vốn (RLS finance.view_cost).
+  const canRecordCost = can(user, "purchase.write") && can(user, "finance.view_cost") && order.status === "OPEN" && items.some((i) => i.status === "CONFIRMED");
+  const [links, customerRes, addressRes, people, owners, historyRes, batches, expiries, costMode, vendors] = await Promise.all([
     loadTransferLinks(supabase, orderId, items, t),
     supabase.from("customers").select("id, code, name, phone").eq("id", order.customer_id).maybeSingle(),
     supabase
@@ -144,6 +149,15 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
       : Promise.resolve({ data: [] as HistoryRow[] }),
     canBatch ? loadCollectingBatches() : Promise.resolve([] as BatchOption[]),
     loadExpiries(itemIds),
+    canRecordCost ? getCostCurrency() : Promise.resolve("VND" as const),
+    canRecordCost
+      ? supabase
+          .from("vendors")
+          .select("id, name")
+          .eq("is_active", true)
+          .order("name")
+          .then((r) => r.data ?? [])
+      : Promise.resolve([] as { id: string; name: string }[]),
   ]);
 
   const customer = customerRes.data;
@@ -244,6 +258,11 @@ export async function OrderDetail({ user, orderId }: { user: CurrentUser; orderI
               {canExpiry && canTrackExpiry(r.status) ? (
                 <ExpiryDialog itemId={r.id} title={r.requested_text} current={expiries.get(r.id)?.date ?? null} />
               ) : null}
+            </div>
+          ) : null}
+          {canRecordCost && r.status === "CONFIRMED" ? (
+            <div className="mt-1">
+              <RecordCostDialog itemId={r.id} title={r.requested_text} currency={costMode} vendors={vendors} />
             </div>
           ) : null}
           {r.needs_review ? (

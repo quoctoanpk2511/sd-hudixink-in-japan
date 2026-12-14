@@ -13,7 +13,8 @@ import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n/client";
-import { formatJPY, formatVND } from "@/lib/format";
+import { COST_CURRENCY_FIELD, costFactor, costSymbol, formatCost, type CostCurrency } from "@/lib/cost-currency";
+import { formatVND } from "@/lib/format";
 import { purchaseFormAction } from "../actions";
 import { purchaseTotals, type LineGroup, type PurchasableLine } from "../_lib/purchase-logic";
 
@@ -23,6 +24,7 @@ export function PurchaseForm({
   groups,
   vendors,
   fxRate,
+  currency,
   today,
   canSettings,
   canMarkOutOfStock,
@@ -31,7 +33,10 @@ export function PurchaseForm({
 }: {
   groups: LineGroup<PurchasableLine>[];
   vendors: VendorOption[];
+  /** Tỷ giá hiện hành (chỉ dùng khi tiền tệ giá mua là JPY). */
   fxRate: number;
+  /** Tiền tệ nhập giá mua hiện hành (cài đặt). */
+  currency: CostCurrency;
   today: string;
   canSettings: boolean;
   canMarkOutOfStock: boolean;
@@ -55,7 +60,7 @@ export function PurchaseForm({
   const chosen = all.filter((l) => selected[l.id]);
   const totals = purchaseTotals(
     chosen.map((l) => ({ qty: l.qty, unitCostJpy: costs[l.id] ?? null })),
-    fxRate,
+    costFactor(currency, fxRate),
   );
   const fieldErrors = state && !state.ok ? (state.fieldErrors ?? {}) : {};
 
@@ -71,6 +76,8 @@ export function PurchaseForm({
       }}
       className="space-y-6 pb-28"
     >
+      <input type="hidden" name={COST_CURRENCY_FIELD} value={currency} />
+      {currency === "JPY" ? (
       <Alert variant="info" title={t("purchases.form.fxTitle", { rate: formatVND(fxRate) })}>
         {t("purchases.form.fxBody")}{" "}
         {canSettings ? (
@@ -85,12 +92,13 @@ export function PurchaseForm({
           t("purchases.form.fxAskAdmin")
         )}
       </Alert>
+      ) : null}
 
       {state && !state.ok ? <Alert variant="error">{state.error}</Alert> : null}
       {state?.ok && state.message ? <Alert variant="success">{state.message}</Alert> : null}
 
       <section className="grid gap-4 rounded-lg border border-line bg-card p-4 shadow-card sm:grid-cols-2">
-        <Field label={t("term.vendor")} required error={fieldErrors.vendorId}>
+        <Field label={t("term.vendor")} hint={t("purchases.form.vendorHint")} error={fieldErrors.vendorId}>
           <Select name="vendorId" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
             <option value="">{t("purchases.form.chooseVendor")}</option>
             {vendors.map((v) => (
@@ -151,12 +159,12 @@ export function PurchaseForm({
                   <div className="flex w-full items-end gap-2 sm:w-auto">
                     <div className="min-w-0 flex-1 sm:w-44">
                       <label htmlFor={`cost-${l.id}`} className="text-xs text-ink-muted">
-                        {t("purchases.form.unitCost")}
+                        {t("purchases.form.unitCost", { symbol: costSymbol(currency) })}
                       </label>
                       <MoneyInput
                         id={`cost-${l.id}`}
                         name={`cost:${l.id}`}
-                        suffix="¥"
+                        suffix={costSymbol(currency)}
                         defaultValue={l.refCostJpy}
                         onValueChange={(v) => setCosts((c) => ({ ...c, [l.id]: v }))}
                       />
@@ -186,8 +194,13 @@ export function PurchaseForm({
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <p className="text-sm" aria-live="polite">
             <strong>{t("ui.selectedCount", { n: chosen.length })}</strong> ·{" "}
-            <strong className="tabular-nums">{formatJPY(totals.jpy)}</strong>{" "}
-            <span className="text-ink-muted tabular-nums">≈ {formatVND(totals.vnd)}</span>
+            <strong className="tabular-nums">{formatCost(totals.amount, currency)}</strong>
+            {currency === "JPY" ? (
+              <>
+                {" "}
+                <span className="text-ink-muted tabular-nums">≈ {formatVND(totals.vnd)}</span>
+              </>
+            ) : null}
             {totals.missingCost > 0 ? (
               <span className="ml-2 text-yamabuki-ink">{t("purchases.form.missingCost", { n: totals.missingCost })}</span>
             ) : null}
@@ -195,7 +208,7 @@ export function PurchaseForm({
           <SubmitButton
             name="intent"
             value="create"
-            disabled={chosen.length === 0 || totals.missingCost > 0 || !vendorId || pending}
+            disabled={chosen.length === 0 || totals.missingCost > 0 || pending}
             pendingLabel={t("purchases.form.submitting")}
             className="max-sm:w-full"
           >

@@ -35,7 +35,10 @@ describe("purchaseTotals", () => {
         ],
         170,
       ),
-    ).toEqual({ jpy: 3960, vnd: 2 * 336_600, missingCost: 1 });
+    ).toEqual({ amount: 3960, vnd: 2 * 336_600, missingCost: 1 });
+  });
+  it("chế độ VND: hệ số 1, tổng VND bằng tổng tiền", () => {
+    expect(purchaseTotals([{ qty: 3, unitCostJpy: 250_000 }], 1)).toEqual({ amount: 750_000, vnd: 750_000, missingCost: 0 });
   });
 });
 
