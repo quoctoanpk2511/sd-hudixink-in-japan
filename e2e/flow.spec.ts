@@ -57,13 +57,13 @@ test("Admin VN tạo đơn: một dòng khớp SKU, một dòng tự do bị g�
   await expect(page.getByLabel("Đổi khách hàng")).toBeVisible();
 
   // Dòng 1: gõ lời khách rồi chọn gợi ý (bí danh "kcn elixir").
-  await page.getByLabel("Lời khách đặt, mục 1").fill("kcn elixir");
+  await page.getByLabel("Mô tả, mục 1").fill("kcn elixir");
   await page.getByRole("list", { name: "Gợi ý sản phẩm" }).getByRole("button", { name: /Elixir Tone up hồng/ }).first().click();
   await expect(page.getByText(/Đã khớp: Kem chống nắng Elixir Tone up hồng/)).toBeVisible();
 
   // Dòng 2: văn bản tự do, không chọn gợi ý.
   await page.getByRole("button", { name: "Thêm mục" }).click();
-  await page.getByLabel("Lời khách đặt, mục 2").fill(unmatchedText);
+  await page.getByLabel("Mô tả, mục 2").fill(unmatchedText);
   await expect(page.getByText(/Chưa khớp SKU: mục sẽ được đánh dấu/)).toBeVisible();
 
   await page.getByRole("button", { name: "Tạo đơn", exact: true }).click();

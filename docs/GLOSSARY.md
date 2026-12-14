@@ -28,6 +28,7 @@
 | carrier | Carrier (Forwarding agent) | Vận chuyển / Đơn vị vận chuyển | Đơn vị vận chuyển | | |
 | material | Material | Sản phẩm | Sản phẩm | | EN dùng "Material" |
 | material_number | Material number (SKU) | SKU / Mã | Mã sản phẩm (SKU) | ✱ | |
+| requested_text | Item description | Lời khách | Mô tả | ✱ | Chữ gõ ở mục đơn (khách nhắn hoặc admin tự nhập); "Mô tả đã nhập: …" khi đã khớp sản phẩm. Cột Excel nhập dữ liệu giữ tên "Lời khách đặt" |
 | variant | Variant | Biến thể | Biến thể | | Màu, dung tích |
 | alias | Alias (customer description) | Bí danh | Tên gọi khác | ✱ | |
 | stock | Stock (returned to stock) | Hàng tồn | Hàng tồn kho | ✱ | Món khách từ chối, chuyển được cho khách khác |

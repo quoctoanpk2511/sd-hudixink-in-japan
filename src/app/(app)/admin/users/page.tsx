@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/layout/page-header";
+import { HeaderSkeleton } from "@/components/layout/page-skeletons";
 import { getT } from "@/i18n/server";
-import { AdminTabs } from "../_components/admin-tabs";
+import { AdminFrame } from "../_components/admin-tabs";
 import { UsersContent, UsersSkeleton } from "./_components/users-content";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,14 +14,17 @@ export default async function Page() {
   const t = await getT();
   return (
     <>
-      <PageHeader
-        title={t("nav.users")}
-        titleJa="利用者"
-        description={t("admin.users.description")}
-      />
-      <AdminTabs active="users" />
-      <Suspense fallback={<UsersSkeleton />}>
-        <UsersContent />
+      <Suspense
+        fallback={
+          <>
+            <HeaderSkeleton />
+            <UsersSkeleton />
+          </>
+        }
+      >
+        <AdminFrame active="users" title={t("nav.users")} titleJa="利用者" description={t("admin.users.description")}>
+          <UsersContent />
+        </AdminFrame>
       </Suspense>
     </>
   );

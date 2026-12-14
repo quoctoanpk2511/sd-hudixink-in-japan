@@ -30,7 +30,7 @@ test("tạo báo giá: chọn SKU thì ẩn ô nhập, bấm X thì hiện lại
   await page.getByLabel("Khách hàng").fill(customerName);
   await page.getByRole("list", { name: "Kết quả tìm khách" }).getByRole("button", { name: new RegExp(customerName) }).click();
 
-  const request = page.getByLabel("Lời khách đặt, mục 1");
+  const request = page.getByLabel("Mô tả, mục 1");
   const pick = () =>
     page.getByRole("list", { name: "Gợi ý sản phẩm" }).getByRole("button", { name: /Elixir Tone up hồng/ }).first().click();
   await request.fill("kcn elixir");
@@ -42,7 +42,7 @@ test("tạo báo giá: chọn SKU thì ẩn ô nhập, bấm X thì hiện lại
   await page.getByLabel("Giá bán đơn vị, mục 1").fill(String(PRICE));
 
   await page.getByRole("button", { name: "Thêm mục" }).click();
-  await page.getByLabel("Lời khách đặt, mục 2").fill(declined);
+  await page.getByLabel("Mô tả, mục 2").fill(declined);
   await page.getByLabel("Giá bán đơn vị, mục 2").fill("100000");
   await page.getByRole("button", { name: "Tạo báo giá" }).click();
 
