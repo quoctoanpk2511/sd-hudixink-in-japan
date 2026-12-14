@@ -8,6 +8,7 @@ import { id as idSchema } from "@/lib/schemas/common";
 import { vendorSchema } from "@/lib/schemas/vendor";
 import { createClient } from "@/lib/supabase/server";
 import { UserError } from "@/lib/user-error";
+import { deleteRecordSchema } from "../products/_lib/delete";
 import { formToObject } from "../products/_lib/form-data";
 import { guard } from "../products/_lib/guard";
 
@@ -51,6 +52,24 @@ export async function saveVendorAction(fd: FormData): Promise<ActionResult<{ id:
     revalidatePath("/vendors");
     revalidatePath(`/vendors/${res.data.id}`);
     if (!vendorId) redirect("/vendors");
+  }
+  return res;
+}
+
+/** Xoá hẳn người bán chưa có chứng từ nào dùng (RPC delete_vendor), xong về danh sách. Quyền: vendor.delete. */
+export async function deleteVendorAction(fd: FormData): Promise<ActionResult> {
+  const auth = await guard("vendor.delete");
+  if (!auth.ok) return auth;
+  const parsed = deleteRecordSchema("người bán").safeParse(formToObject(fd));
+  if (!parsed.success) return zodFail(parsed.error);
+  const res = await runAction(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("delete_vendor", { p_id: parsed.data.id });
+    if (error) throw error;
+  });
+  if (res.ok) {
+    revalidatePath("/vendors");
+    redirect("/vendors");
   }
   return res;
 }

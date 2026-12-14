@@ -573,6 +573,10 @@ Menu và nút chỉ hiện khi người dùng có quyền tương ứng. UI: Tai
 | `order.create` / `order.update` | Tạo / sửa đơn | ✓ | — | ✓ |
 | `order.cancel` | Huỷ dòng / đơn | ✓ | ✓ | ✓ |
 | `order.delete` | Xoá hẳn đơn **đã huỷ** khỏi DB | ✓ | — | — |
+| `product.delete` | Xoá hẳn sản phẩm chưa có chứng từ | ✓ | — | — |
+| `customer.delete` | Xoá hẳn khách hàng chưa có chứng từ | ✓ | — | — |
+| `vendor.delete` | Xoá hẳn nhà cung cấp chưa có chứng từ | ✓ | — | — |
+| `carrier.delete` | Xoá hẳn đơn vị vận chuyển chưa dùng | ✓ | — | — |
 | `purchase.write` | Tạo phiếu mua, nhập giá vốn | ✓ | ✓ | — |
 | `settings.fx` | Sửa tỷ giá hiện hành | ✓ | ✓ | — |
 | `batch.write` | Quản lý đợt, thùng, chi phí | ✓ | ✓ | — |
@@ -695,10 +699,11 @@ Logic tính tiền (giá gợi ý, phân bổ, lợi nhuận) được viết **
 | 22 | Quy trình | **Báo giá → Đơn bán → Đơn mua → Chuyến hàng → Giao hàng → Thu tiền**. Báo giá là chứng từ riêng `QT-`; vẫn được tạo thẳng đơn không qua báo giá, khi đó quyết định #8 giữ nguyên | Bảng `quotations`, `quotation_items`; menu xếp theo quy trình; trang `/deliveries` |
 | 23 | Giá khách đã đồng ý trong báo giá | **Giữ nguyên** khi giá mua thật cao hơn; app chỉ cảnh báo. Muốn đổi thì bấm báo giá lại | Dòng đơn mang sẵn `ACCEPTED` |
 | 24 | Hình thức chuyến hàng | Đơn vị vận chuyển hoặc xách tay | `batches.transport_mode` (§3.6) |
-| 25 | Xoá đơn | Admin chỉ huỷ. Super Admin xoá hẳn được đơn **đã huỷ** | Quyền `order.delete`; ngoại lệ duy nhất của quy tắc không xoá cứng |
+| 25 | Xoá đơn | Admin chỉ huỷ. Super Admin xoá hẳn được đơn **đã huỷ** | Quyền `order.delete`; ngoại lệ của quy tắc không xoá cứng chứng từ (xem thêm #29 cho dữ liệu gốc) |
 | 26 | Xác minh email | Có, **mặc định tắt**; bật khi đã có SMTP | `/verify-email`, `/forgot-password`; Cài đặt → Xác minh email ([DEPLOY.md](DEPLOY.md)) |
 | 27 | Tiền tệ giá mua | **VND** mặc định: Admin JP nhập giá mua bằng ₫. Chế độ **JPY** giữ lại dự phòng, chỉ Super Admin đổi, người dùng không thấy. Hai chế độ cùng quy cách: chứng từ lưu tiền tệ + hệ số (tỷ giá hoặc 1). Phiếu mua tuỳ chọn (nút Ghi giá mua). Thay quyết định cũ "giá mua nhập bằng JPY" | `app_settings.purchase_currency`, `cost_currency()`, `cost_fx_rate()`; migration `20261215000100` |
 | 28 | Import Excel | Thêm sheet **Khach_hang**, **Nha_cung_cap** và cột **Người phụ trách** ở Don_hang. Thứ tự: khách → nhà cung cấp → sản phẩm → đơn. Giá vốn tham khảo theo tiền tệ giá mua hiện hành | `src/lib/excel/*`, `settings/import/*` |
+| 29 | Xoá dữ liệu gốc | Super Admin xoá hẳn được sản phẩm, khách hàng, nhà cung cấp, đơn vị vận chuyển **chưa có chứng từ nào dùng**; đã dùng thì app báo chứng từ và gợi ý ngừng dùng. Mỗi lần xoá ghi bản chụp vào nhật ký (không gồm giá vốn / giá bán) | Quyền `product.delete`, `customer.delete`, `vendor.delete`, `carrier.delete`; RPC `delete_*`; xoá thẳng bảng bị chặn; migration `20261215000200` |
 
 ## 11. Câu hỏi còn mở
 

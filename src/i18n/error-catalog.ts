@@ -75,6 +75,17 @@ const DB: readonly Entry[] = [
   ["Đơn % còn khoản thu chưa huỷ nên không xoá được", "Đơn {1} còn phiếu thu chưa huỷ nên không xoá được.", "Order {1} has payments that are not cancelled, so it cannot be deleted."],
   ["Dòng % khách đã đồng ý giá, không đổi sản phẩm được; hãy huỷ mục này và thêm mục mới", "Khách đã đồng ý giá mục {1} nên không đổi sản phẩm được. Hãy huỷ mục này và thêm mục mới.", "The customer accepted the price of item {1}, so its material cannot be changed. Cancel it and add a new item."],
 
+  // Xoá dữ liệu gốc (sản phẩm, khách hàng, nhà cung cấp, đơn vị vận chuyển)
+  ["Không tìm thấy sản phẩm", "Không tìm thấy sản phẩm.", "Material not found."],
+  ['Sản phẩm "%" đã có trong chứng từ % nên không xoá được; hãy ngừng bán', 'Sản phẩm "{1}" đã có trong chứng từ {2} nên không xoá được. Hãy chuyển sang ngừng bán.', 'Material "{1}" is used in document {2}, so it cannot be deleted. Discontinue it instead.'],
+  ['Khách hàng "%" đã có trong chứng từ % nên không xoá được; hãy chuyển sang ngừng giao dịch', 'Khách hàng "{1}" đã có trong chứng từ {2} nên không xoá được. Hãy chuyển sang ngừng giao dịch.', 'Customer "{1}" is used in document {2}, so it cannot be deleted. Set it to inactive instead.'],
+  ['Khách hàng "%" đã có phiếu thu nên không xoá được; hãy chuyển sang ngừng giao dịch', 'Khách hàng "{1}" đã có phiếu thu nên không xoá được. Hãy chuyển sang ngừng giao dịch.', 'Customer "{1}" has incoming payments, so it cannot be deleted. Set it to inactive instead.'],
+  ['Người bán "%" đã có trong chứng từ % nên không xoá được; hãy chuyển sang ngừng dùng', 'Nhà cung cấp "{1}" đã có trong chứng từ {2} nên không xoá được. Hãy chuyển sang ngừng dùng.', 'Vendor "{1}" is used in document {2}, so it cannot be deleted. Set it to inactive instead.'],
+  ['Đơn vị vận chuyển "%" đang là đơn vị mặc định để ước tính cước; hãy chọn đơn vị mặc định khác trước khi xoá', 'Đơn vị vận chuyển "{1}" đang là đơn vị mặc định để ước tính cước. Hãy chọn đơn vị mặc định khác trước khi xoá.', 'Carrier "{1}" is the default carrier for freight estimates. Choose another default carrier before deleting it.'],
+  ['Đơn vị vận chuyển "%" đã có trong chuyến hàng % nên không xoá được; hãy chuyển sang ngừng dùng', 'Đơn vị vận chuyển "{1}" đã có trong chuyến hàng {2} nên không xoá được. Hãy chuyển sang ngừng dùng.', 'Carrier "{1}" is used in shipment {2}, so it cannot be deleted. Set it to inactive instead.'],
+  ["Dữ liệu này đang được chứng từ khác dùng nên không xoá được; hãy ngừng sử dụng thay vì xoá", "Dữ liệu này đang được chứng từ khác dùng nên không xoá được. Hãy chuyển sang ngừng sử dụng thay vì xoá.", "This record is used by other documents, so it cannot be deleted. Set it to inactive instead."],
+  ["Không xoá thẳng được dữ liệu gốc; hãy dùng chức năng Xoá (cần quyền %)", "Không xoá trực tiếp được dữ liệu gốc. Hãy dùng nút Xoá (cần quyền {1}).", "Master data cannot be deleted directly. Use the Delete function (requires permission {1})."],
+
   // Báo giá
   ["Không tìm thấy báo giá", "Không tìm thấy báo giá.", "Quotation not found."],
   ["Ngày hết hiệu lực phải từ ngày báo giá trở đi", "Ngày hết hiệu lực phải từ ngày báo giá trở đi.", "The valid-until date must be on or after the quotation date."],

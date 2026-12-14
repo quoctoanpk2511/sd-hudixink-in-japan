@@ -2964,6 +2964,10 @@ export type Database = {
       current_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
       customer_group_markup: { Args: { p_group: string }; Returns: number };
       delete_cancelled_order: { Args: { p_order_id: string }; Returns: string };
+      delete_carrier: { Args: { p_id: string }; Returns: string };
+      delete_customer: { Args: { p_id: string }; Returns: string };
+      delete_product: { Args: { p_id: string }; Returns: string };
+      delete_vendor: { Args: { p_id: string }; Returns: string };
       has_permission: { Args: { perm: string }; Returns: boolean };
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       item_status_transition_allowed: { Args: { p_from: string; p_to: string }; Returns: boolean };

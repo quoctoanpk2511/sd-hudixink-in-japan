@@ -191,6 +191,19 @@ function reference(r: Row, ctx: Ctx): { label: string; href?: string } {
       return name("role_id");
     case "profiles":
       return { label: str("full_name") || "—" };
+    // Dữ liệu gốc chỉ có bản chụp khi xoá hẳn: hiện tên, không có liên kết.
+    case "products":
+      return { label: str("name_vi") || "—" };
+    case "product_variants":
+      return { label: str("label") || "—" };
+    case "product_aliases":
+      return { label: str("alias") || "—" };
+    case "customer_addresses":
+      return { label: [str("label"), str("address")].filter(Boolean).join(" · ") || "—" };
+    case "customers":
+    case "vendors":
+    case "carriers":
+      return { label: [str("code"), str("name")].filter(Boolean).join(" · ") || "—" };
   }
 }
 

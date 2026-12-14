@@ -16,10 +16,19 @@ export const masterDataVi = {
     inUse: "Đang dùng",
     notInUse: "Ngừng dùng",
     ownMarkup: "% lợi nhuận cộng thêm riêng",
+    delete: {
+      button: "Xoá hẳn",
+      submit: "Xoá vĩnh viễn",
+      pending: "Đang xoá…",
+    },
   },
   product: {
     onSale: "Đang bán",
     discontinued: "Ngừng bán",
+    delete: {
+      title: "Xoá hẳn {name}?",
+      warning: "“{name}” cùng toàn bộ biến thể và tên gọi khác sẽ bị xoá vĩnh viễn khỏi cơ sở dữ liệu, không khôi phục được. Chỉ xoá được khi chưa có chứng từ nào dùng. Nếu đã có, hãy chuyển sản phẩm sang “Ngừng bán” thay vì xoá.",
+    },
     list: {
       description: "Danh mục sản phẩm mỹ phẩm và thực phẩm chức năng, kèm biến thể và tên gọi khác.",
       searchPlaceholder: "Tìm theo tên, tên gọi khác, thương hiệu, mã SKU…",
@@ -107,6 +116,10 @@ export const masterDataVi = {
   customer: {
     active: "Hoạt động",
     inactive: "Ngừng",
+    delete: {
+      title: "Xoá hẳn {name}?",
+      warning: "“{name}” sẽ bị xoá vĩnh viễn khỏi cơ sở dữ liệu, không khôi phục được. Chỉ xoá được khi chưa có chứng từ nào dùng. Nếu đã có, hãy chuyển khách hàng sang “Ngừng” thay vì xoá.",
+    },
     list: {
       description: "Khách đặt hàng, địa chỉ giao hàng và công nợ.",
       searchPlaceholder: "Tìm theo tên, mã, số điện thoại, Zalo…",
@@ -181,6 +194,10 @@ export const masterDataVi = {
     },
   },
   vendor: {
+    delete: {
+      title: "Xoá hẳn {name}?",
+      warning: "“{name}” sẽ bị xoá vĩnh viễn khỏi cơ sở dữ liệu, không khôi phục được. Chỉ xoá được khi chưa có chứng từ nào dùng. Nếu đã có, hãy chuyển nhà cung cấp sang “Ngừng dùng” thay vì xoá.",
+    },
     list: {
       description: "Cửa hàng và trang web ở Nhật nơi mua hàng.",
       searchPlaceholder: "Tìm theo tên, mã, website…",
@@ -221,6 +238,10 @@ export const masterDataVi = {
     },
   },
   carrier: {
+    delete: {
+      title: "Xoá hẳn {name}?",
+      warning: "“{name}” sẽ bị xoá vĩnh viễn khỏi cơ sở dữ liệu, không khôi phục được. Chỉ xoá được khi chưa có chứng từ nào dùng và không phải đơn vị vận chuyển mặc định. Nếu đã có, hãy chuyển đơn vị sang “Ngừng dùng” thay vì xoá.",
+    },
     days: "{n} ngày",
     list: {
       description: "Đơn vị vận chuyển Nhật - Việt, đơn giá cước và cách tính cân.",
@@ -287,10 +308,19 @@ export const masterDataEn: MessageTree<typeof masterDataVi> = {
     inUse: "In use",
     notInUse: "Inactive",
     ownMarkup: "Own markup %",
+    delete: {
+      button: "Delete permanently",
+      submit: "Delete permanently",
+      pending: "Deleting…",
+    },
   },
   product: {
     onSale: "On sale",
     discontinued: "Discontinued",
+    delete: {
+      title: "Permanently delete {name}?",
+      warning: "“{name}” and all its variants and aliases will be removed from the database. This cannot be undone. It is only possible when no document uses it; otherwise set the material to “Discontinued” instead.",
+    },
     list: {
       description: "Catalog of cosmetics and supplements, with variants and alternative names.",
       searchPlaceholder: "Search by name, alias, brand or SKU…",
@@ -378,6 +408,10 @@ export const masterDataEn: MessageTree<typeof masterDataVi> = {
   customer: {
     active: "Active",
     inactive: "Inactive",
+    delete: {
+      title: "Permanently delete {name}?",
+      warning: "“{name}” will be removed from the database. This cannot be undone. It is only possible when no document uses it; otherwise set the customer to “Inactive” instead.",
+    },
     list: {
       description: "Customers who place orders, their ship-to addresses and balances.",
       searchPlaceholder: "Search by name, code, phone or Zalo…",
@@ -452,6 +486,10 @@ export const masterDataEn: MessageTree<typeof masterDataVi> = {
     },
   },
   vendor: {
+    delete: {
+      title: "Permanently delete {name}?",
+      warning: "“{name}” will be removed from the database. This cannot be undone. It is only possible when no document uses it; otherwise set the vendor to “Inactive” instead.",
+    },
     list: {
       description: "Stores and websites in Japan where goods are purchased.",
       searchPlaceholder: "Search by name, code or website…",
@@ -492,6 +530,10 @@ export const masterDataEn: MessageTree<typeof masterDataVi> = {
     },
   },
   carrier: {
+    delete: {
+      title: "Permanently delete {name}?",
+      warning: "“{name}” will be removed from the database. This cannot be undone. It is only possible when no document uses it and it is not the default carrier; otherwise set the carrier to “Inactive” instead.",
+    },
     days: "{n} d",
     list: {
       description: "Japan-Vietnam carriers, freight rates and how weight is charged.",

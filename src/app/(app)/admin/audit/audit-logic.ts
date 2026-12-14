@@ -10,6 +10,14 @@ export const AUDIT_TABLES = [
   "user_roles",
   "role_permissions",
   "profiles",
+  // Dữ liệu gốc: chỉ có bản chụp khi Super Admin xoá hẳn (delete_product / customer / vendor / carrier).
+  "products",
+  "product_variants",
+  "product_aliases",
+  "customers",
+  "customer_addresses",
+  "vendors",
+  "carriers",
 ] as const;
 export type AuditTable = (typeof AUDIT_TABLES)[number];
 export type AuditAction = "INSERT" | "UPDATE" | "DELETE";
@@ -28,6 +36,13 @@ const SUMMARY: Record<AuditTable, readonly string[]> = {
   purchases: ["vendor_id", "purchase_date", "fx_rate_jpy_vnd"],
   batches: ["name", "carrier_id"],
   payments: ["customer_id", "kind", "amount_vnd", "method"],
+  products: ["name_vi"],
+  product_variants: ["label"],
+  product_aliases: ["alias"],
+  customers: ["code", "name"],
+  customer_addresses: ["label", "address"],
+  vendors: ["code", "name"],
+  carriers: ["code", "name"],
   user_roles: ["user_id", "role_id"],
   role_permissions: ["role_id", "permission_code"],
   profiles: ["full_name"],

@@ -142,7 +142,7 @@ async function main() {
            public.current_fx_rate() as fx,
            (select count(*) from public.profiles)::int as profiles`);
   const c = counts.rows[0];
-  check("30 quyền", c.perms === 30, `got ${c.perms}`);
+  check("34 quyền", c.perms === 34, `got ${c.perms}`);
   check("3 vai trò hệ thống", c.roles === 3, `got ${c.roles}`);
   check("tỷ giá mặc định 170", Number(c.fx) === 170, `got ${c.fx}`);
   check("4 profile được tạo từ auth.users", c.profiles === 4, `got ${c.profiles}`);
@@ -172,7 +172,7 @@ async function main() {
   console.log("Phân quyền:");
   const permsOf = async (u) =>
     (await as(u, "select count(*)::int as n from public.current_permissions()")).rows[0].n;
-  check("super_admin có đủ 30 quyền", (await permsOf(USERS.super)) === 30);
+  check("super_admin có đủ 34 quyền", (await permsOf(USERS.super)) === 34);
   // 11 / 15 quyền theo PLAN §7.3 + quyền xem tạm thời (hợp đồng Giai đoạn 1 §0.1)
   // + finance.view_price (quyết định 2026-12-09, 20261210000200_price_visibility.sql)
   check("admin_jp có 18 quyền (… + settings.markup + order.cancel)", (await permsOf(USERS.jp)) === 18);
@@ -378,6 +378,7 @@ async function main() {
   await auditChecks(db, as);
   await processChecks(db, as, rejects);
   await purchaseCurrencyChecks(db, as, rejects);
+  await masterDataDeleteChecks(db, as, rejects);
 
   await db.close();
   console.log(`\n${passes} đạt, ${failures} lỗi`);
@@ -2719,4 +2720,192 @@ async function purchaseCurrencyChecks(db, as, rejects) {
 
   // Trả lại trạng thái cho các kiểm tra khác (seed dev dùng JPY).
   await sys("update public.app_settings set value = $1::jsonb where key = 'default_carrier_id'", [J(oldCarrier)]);
+}
+
+/**
+ * Xoá hẳn dữ liệu gốc chưa chứng từ nào dùng (migration 20261215000200_master_data_delete.sql):
+ * quyền product/customer/vendor/carrier.delete (chỉ Super Admin), từ chối khi đã có chứng từ,
+ * ghi bản chụp vào nhật ký, chặn DELETE thẳng từ app.
+ */
+async function masterDataDeleteChecks(db, as, rejects) {
+  const sys = async (sql, p = []) => {
+    await db.query("select set_config('request.jwt.claim.sub', '', false)");
+    return (await db.query(sql, p)).rows;
+  };
+  const val = async (u, sql, p = []) => Object.values((await as(u, sql, p)).rows[0] ?? {})[0];
+  const J = JSON.stringify;
+  const errMsg = async (fn) => {
+    try { await fn(); return null; } catch (e) { return String(e?.message ?? e); }
+  };
+  const exists = async (table, id) => (await sys(`select 1 from public.${table} where id = $1`, [id])).length === 1;
+  const audit = async (table, id) =>
+    (await sys("select changed_by, old_data from public.audit_logs where table_name = $1 and record_id = $2 and action = 'DELETE'", [table, id]));
+  const rpc = (u, fn, id) => as(u, `select public.${fn}($1) as n`, [id]);
+
+  // Dữ liệu chưa dùng
+  const prod = (await sys("insert into public.products (name_vi) values ('Sản phẩm thử xoá') returning id"))[0].id;
+  const v1 = (await sys("insert into public.product_variants (product_id, label) values ($1, 'A') returning id", [prod]))[0].id;
+  const v2 = (await sys("insert into public.product_variants (product_id, label) values ($1, 'B') returning id", [prod]))[0].id;
+  await sys("insert into public.product_aliases (variant_id, alias) values ($1, 'thử xoá a'), ($2, 'thử xoá b')", [v1, v2]);
+  const cust = (await sys("insert into public.customers (code, name) values ('DEL-C1', 'Khách thử xoá') returning id"))[0].id;
+  await sys("insert into public.customer_addresses (customer_id, address) values ($1, 'Hà Nội'), ($1, 'Đà Nẵng')", [cust]);
+  const vend = (await sys("insert into public.vendors (name) values ('Người bán thử xoá') returning id"))[0].id;
+  const carr = (await sys("insert into public.carriers (name) values ('Đơn vị thử xoá') returning id"))[0].id;
+  const unused = [["delete_product", prod], ["delete_customer", cust], ["delete_vendor", vend], ["delete_carrier", carr]];
+
+  console.log("Xoá dữ liệu gốc · quyền:");
+  const perms = await sys(`select p.code, p.module, array_agg(r.code order by r.code) filter (where r.code is not null) as roles
+                           from public.permissions p
+                           left join public.role_permissions rp on rp.permission_code = p.code
+                           left join public.roles r on r.id = rp.role_id
+                           where p.code like '%.delete' and p.code <> 'order.delete'
+                           group by p.code, p.module order by p.code`);
+  check("4 quyền xoá theo module, chỉ cấp cho super_admin",
+    J(perms.map((r) => [r.code, r.module, r.roles])) === J([
+      ["carrier.delete", "carrier", ["super_admin"]], ["customer.delete", "customer", ["super_admin"]],
+      ["product.delete", "product", ["super_admin"]], ["vendor.delete", "vendor", ["super_admin"]]]), J(perms));
+  for (const [fn, id] of unused) {
+    const jp = await errMsg(() => rpc(USERS.jp, fn, id));
+    const vn = await errMsg(() => rpc(USERS.vn, fn, id));
+    check(`admin_jp / admin_vn không gọi được ${fn} (thiếu quyền)`,
+      /Bạn không có quyền \w+\.delete/.test(jp ?? "") && /Bạn không có quyền \w+\.delete/.test(vn ?? ""), `${jp} | ${vn}`);
+    check(`anon không gọi được ${fn}`, await rejects(() => rpc(null, fn, id)));
+  }
+  check("không ai bị từ chối làm mất dữ liệu",
+    (await exists("products", prod)) && (await exists("customers", cust)) && (await exists("vendors", vend)) && (await exists("carriers", carr)));
+
+  console.log("Xoá dữ liệu gốc · chặn DELETE thẳng:");
+  for (const [table, id] of [["products", prod], ["product_variants", v1], ["customers", cust], ["vendors", vend], ["carriers", carr]]) {
+    // Có quyền *.write thì guard chặn; thiếu quyền (admin_jp với khách hàng) thì RLS lọc còn 0 dòng.
+    const blocked = async (u) => {
+      try {
+        const r = await as(u, `delete from public.${table} where id = $1 returning id`, [id]);
+        return r.rows.length === 0 ? "0 dòng" : null;
+      } catch (e) {
+        return String(e?.message ?? e).includes("Không xoá thẳng được dữ liệu gốc") ? "guard" : null;
+      }
+    };
+    const res = [await blocked(USERS.jp), await blocked(USERS.vn), await blocked(USERS.super)];
+    check(`${table}: admin_jp / admin_vn / Super Admin không xoá thẳng được`,
+      res.every(Boolean) && res[2] === "guard" && (await exists(table, id)), J(res));
+  }
+  const addr = (await sys("insert into public.customer_addresses (customer_id, address) values ($1, 'Xoá lẻ') returning id", [cust]))[0].id;
+  check("địa chỉ vẫn xoá lẻ được như trước (customer.write)",
+    (await as(USERS.vn, "delete from public.customer_addresses where id = $1 returning id", [addr])).rows.length === 1);
+
+  console.log("Xoá dữ liệu gốc · không tìm thấy:");
+  const ghost = "00000000-0000-4000-8000-00000000beef";
+  for (const [fn, msg] of [["delete_product", "Không tìm thấy sản phẩm"], ["delete_customer", "Không tìm thấy khách hàng"],
+    ["delete_vendor", "Không tìm thấy người bán"], ["delete_carrier", "Không tìm thấy đơn vị vận chuyển"]]) {
+    const m = await errMsg(() => rpc(USERS.super, fn, ghost));
+    check(`${fn}: id lạ → "${msg}"`, m === msg, m ?? "không lỗi");
+  }
+
+  console.log("Xoá dữ liệu gốc · xoá bản ghi chưa dùng:");
+  check("delete_product trả tên sản phẩm", (await val(USERS.super, "select public.delete_product($1)", [prod])) === "Sản phẩm thử xoá");
+  check("sản phẩm, biến thể, bí danh đã xoá",
+    !(await exists("products", prod)) && !(await exists("product_variants", v1)) && !(await exists("product_variants", v2))
+      && (await sys("select 1 from public.product_aliases where variant_id in ($1, $2)", [v1, v2])).length === 0);
+  const aliasAudit = await sys("select 1 from public.audit_logs where table_name = 'product_aliases' and action = 'DELETE' and old_data->>'variant_id' in ($1, $2)", [v1, v2]);
+  const pa = await audit("products", prod);
+  check("nhật ký giữ bản chụp sản phẩm, 2 biến thể, 2 bí danh, đúng người xoá",
+    pa.length === 1 && pa[0].changed_by === USERS.super && pa[0].old_data?.name_vi === "Sản phẩm thử xoá"
+      && (await audit("product_variants", v1)).length === 1 && (await audit("product_variants", v2)).length === 1 && aliasAudit.length === 2);
+
+  check("delete_customer trả tên khách", (await val(USERS.super, "select public.delete_customer($1)", [cust])) === "Khách thử xoá");
+  check("khách và địa chỉ đã xoá, nhật ký giữ khách + 2 địa chỉ",
+    !(await exists("customers", cust))
+      && (await sys("select 1 from public.customer_addresses where customer_id = $1", [cust])).length === 0
+      && (await audit("customers", cust))[0]?.changed_by === USERS.super
+      && (await sys("select 1 from public.audit_logs where table_name = 'customer_addresses' and action = 'DELETE' and old_data->>'customer_id' = $1", [cust])).length === 2);
+
+  check("delete_vendor trả tên, người bán đã xoá, có nhật ký",
+    (await val(USERS.super, "select public.delete_vendor($1)", [vend])) === "Người bán thử xoá"
+      && !(await exists("vendors", vend)) && (await audit("vendors", vend)).length === 1);
+  check("delete_carrier trả tên, đơn vị đã xoá, có nhật ký",
+    (await val(USERS.super, "select public.delete_carrier($1)", [carr])) === "Đơn vị thử xoá"
+      && !(await exists("carriers", carr)) && (await audit("carriers", carr)).length === 1);
+
+  console.log("Xoá dữ liệu gốc · từ chối khi đã có chứng từ:");
+  const auditCount = async () => Number((await sys(`select count(*) as n from public.audit_logs where action = 'DELETE'
+    and table_name in ('products', 'product_variants', 'product_aliases', 'customers', 'customer_addresses', 'vendors', 'carriers')`))[0].n);
+  const before = await auditCount();
+  // Sản phẩm mẫu Elixir nằm trong đơn mẫu của seed.
+  const usedProd = (await sys(`select p.id, p.name_vi, so.so_number from public.products p
+                               join public.product_variants pv on pv.product_id = p.id
+                               join public.order_items oi on oi.variant_id = pv.id
+                               join public.sales_orders so on so.id = oi.sales_order_id
+                               where p.name_vi = 'Kem chống nắng Elixir Tone up hồng' order by so.so_number limit 1`))[0];
+  const mProd = await errMsg(() => rpc(USERS.super, "delete_product", usedProd.id));
+  check("sản phẩm đã có trong đơn bán: báo số chứng từ, gợi ý ngừng bán",
+    mProd === `Sản phẩm "${usedProd.name_vi}" đã có trong chứng từ ${usedProd.so_number} nên không xoá được; hãy ngừng bán`
+      && (await exists("products", usedProd.id)), mProd ?? "không lỗi");
+
+  const usedCust = (await sys(`select c.id, c.name, so.so_number from public.customers c
+                               join public.sales_orders so on so.customer_id = c.id
+                               where c.name = 'Khách mẫu A' order by so.so_number limit 1`))[0];
+  const mCust = await errMsg(() => rpc(USERS.super, "delete_customer", usedCust.id));
+  check("khách đã có đơn bán: báo số chứng từ, gợi ý ngừng giao dịch",
+    mCust === `Khách hàng "${usedCust.name}" đã có trong chứng từ ${usedCust.so_number} nên không xoá được; hãy chuyển sang ngừng giao dịch`
+      && (await exists("customers", usedCust.id)), mCust ?? "không lỗi");
+
+  const usedVend = (await sys(`select v.id, v.name, po.po_number from public.vendors v
+                               join public.purchases po on po.vendor_id = v.id order by po.po_number limit 1`))[0];
+  const mVend = await errMsg(() => rpc(USERS.super, "delete_vendor", usedVend.id));
+  check("người bán đã có đơn mua: báo số chứng từ, gợi ý ngừng dùng",
+    mVend === `Người bán "${usedVend.name}" đã có trong chứng từ ${usedVend.po_number} nên không xoá được; hãy chuyển sang ngừng dùng`
+      && (await exists("vendors", usedVend.id)), mVend ?? "không lỗi");
+
+  const defCarr = (await sys(`select c.id, c.name from public.carriers c
+                              where c.id::text = (select value #>> '{}' from public.app_settings where key = 'default_carrier_id')`))[0];
+  const mDef = await errMsg(() => rpc(USERS.super, "delete_carrier", defCarr.id));
+  check("đơn vị vận chuyển mặc định: không xoá được",
+    mDef === `Đơn vị vận chuyển "${defCarr.name}" đang là đơn vị mặc định để ước tính cước; hãy chọn đơn vị mặc định khác trước khi xoá`
+      && (await exists("carriers", defCarr.id)), mDef ?? "không lỗi");
+
+  const carr2 = (await sys("insert into public.carriers (name) values ('Đơn vị có chuyến') returning id"))[0].id;
+  const bt = await val(USERS.jp, "select public.create_batch('Chuyến thử xoá đơn vị', $1, null)", [carr2]);
+  const btCode = (await sys("select code from public.batches where id = $1", [bt]))[0].code;
+  const mCarr = await errMsg(() => rpc(USERS.super, "delete_carrier", carr2));
+  check("đơn vị vận chuyển đã có chuyến hàng: báo mã chuyến",
+    mCarr === `Đơn vị vận chuyển "Đơn vị có chuyến" đã có trong chuyến hàng ${btCode} nên không xoá được; hãy chuyển sang ngừng dùng`
+      && (await exists("carriers", carr2)), mCarr ?? "không lỗi");
+
+  // Chỉ nằm trong báo giá (chưa thành đơn): vẫn là chứng từ.
+  const prodQ = (await sys("insert into public.products (name_vi) values ('Sản phẩm chỉ báo giá') returning id"))[0].id;
+  const varQ = (await sys("insert into public.product_variants (product_id) values ($1) returning id", [prodQ]))[0].id;
+  const custQ = (await sys("insert into public.customers (code, name) values ('DEL-CQ', 'Khách chỉ báo giá') returning id"))[0].id;
+  const qt = await val(USERS.vn, "select public.save_quotation(null, $1, null, null, null, 'zalo', 0, null, $2::jsonb)",
+    [custQ, J([{ requested_text: "thử xoá", variant_id: varQ, qty: 1 }])]);
+  const qtNo = (await sys("select qt_number from public.quotations where id = $1", [qt]))[0].qt_number;
+  const mProdQ = await errMsg(() => rpc(USERS.super, "delete_product", prodQ));
+  const mCustQ = await errMsg(() => rpc(USERS.super, "delete_customer", custQ));
+  check("sản phẩm / khách chỉ có trong báo giá: báo số báo giá",
+    mProdQ?.includes(`chứng từ ${qtNo} `) === true && mCustQ?.includes(`chứng từ ${qtNo} `) === true
+      && (await exists("products", prodQ)) && (await exists("product_variants", varQ)) && (await exists("customers", custQ)),
+    `${mProdQ} | ${mCustQ}`);
+
+  const custP = (await sys("insert into public.customers (code, name) values ('DEL-CP', 'Khách chỉ có phiếu thu') returning id"))[0].id;
+  await sys("insert into public.payments (customer_id, amount_vnd) values ($1, 100000)", [custP]);
+  const mCustP = await errMsg(() => rpc(USERS.super, "delete_customer", custP));
+  check("khách chỉ có phiếu thu: không xoá được",
+    mCustP === 'Khách hàng "Khách chỉ có phiếu thu" đã có phiếu thu nên không xoá được; hãy chuyển sang ngừng giao dịch'
+      && (await exists("customers", custP)), mCustP ?? "không lỗi");
+
+  check("các lần bị từ chối không ghi nhật ký xoá dữ liệu gốc", (await auditCount()) === before);
+
+  console.log("Xoá dữ liệu gốc · lưới an toàn khoá ngoại:");
+  const vendF = (await sys("insert into public.vendors (name) values ('Người bán có khoá ngoại lạ') returning id"))[0].id;
+  await sys("create table public._fk_probe (vendor_id uuid references public.vendors (id))");
+  try {
+    await sys("insert into public._fk_probe values ($1)", [vendF]);
+    const mF = await errMsg(() => rpc(USERS.super, "delete_vendor", vendF));
+    check("tham chiếu ngoài danh sách kiểm tra: báo lỗi thân thiện, không xoá, không ghi nhật ký",
+      mF === "Dữ liệu này đang được chứng từ khác dùng nên không xoá được; hãy ngừng sử dụng thay vì xoá"
+        && (await exists("vendors", vendF)) && (await audit("vendors", vendF)).length === 0, mF ?? "không lỗi");
+  } finally {
+    await sys("drop table public._fk_probe");
+  }
+  check("cờ ghi tin cậy không rò ra sau khi RPC lỗi",
+    (await errMsg(() => as(USERS.super, "delete from public.vendors where id = $1", [vendF])))?.includes("Không xoá thẳng được") === true);
 }

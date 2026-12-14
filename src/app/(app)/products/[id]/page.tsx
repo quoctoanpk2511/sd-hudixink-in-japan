@@ -13,7 +13,8 @@ import { can } from "@/lib/auth";
 import { recordCurrency, type CostCurrency } from "@/lib/cost-currency";
 import { getCostCurrency } from "@/lib/settings";
 import { createClient } from "@/lib/supabase/server";
-import { addAliasAction, deleteAliasAction, saveProductAction, saveVariantAction } from "../actions";
+import { addAliasAction, deleteAliasAction, deleteProductAction, saveProductAction, saveVariantAction } from "../actions";
+import { DeleteRecordDialog } from "../_components/delete-record-dialog";
 import { DetailSkeleton } from "../_components/skeletons";
 import { ProductForm } from "../_components/product-form";
 import { VariantCard, type VariantView } from "../_components/variant-card";
@@ -116,10 +117,20 @@ async function ProductDetail({ params }: { params: Promise<{ id: string }> }) {
           </span>
         }
         actions={
-          <Link href="/products" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {t("masterData.shared.backToList")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/products" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted hover:text-ink">
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              {t("masterData.shared.backToList")}
+            </Link>
+            {can(user, "product.delete") ? (
+              <DeleteRecordDialog
+                id={product.id}
+                action={deleteProductAction}
+                title={t("masterData.product.delete.title", { name: product.name_vi })}
+                warning={t("masterData.product.delete.warning", { name: product.name_vi })}
+              />
+            ) : null}
+          </div>
         }
       />
       <div className="space-y-6">

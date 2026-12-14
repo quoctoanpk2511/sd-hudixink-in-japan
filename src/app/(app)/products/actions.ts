@@ -10,6 +10,7 @@ import { id as idSchema } from "@/lib/schemas/common";
 import { aliasSchema, productSchema, variantSchema } from "@/lib/schemas/product";
 import { createClient } from "@/lib/supabase/server";
 import { UserError } from "@/lib/user-error";
+import { deleteRecordSchema } from "./_lib/delete";
 import { formToObject, normalizeAlias } from "./_lib/form-data";
 import { guard } from "./_lib/guard";
 
@@ -180,5 +181,23 @@ export async function deleteAliasAction(fd: FormData): Promise<ActionResult> {
     if (error) throw error;
   }, t("masterData.product.action.aliasDeleted"));
   if (res.ok) revalidatePath(`/products/${parsed.data.productId}`);
+  return res;
+}
+
+/** Xoá hẳn sản phẩm chưa có chứng từ nào dùng (RPC delete_product), xong về danh sách. Quyền: product.delete. */
+export async function deleteProductAction(fd: FormData): Promise<ActionResult> {
+  const auth = await guard("product.delete");
+  if (!auth.ok) return auth;
+  const parsed = deleteRecordSchema("sản phẩm").safeParse(formToObject(fd));
+  if (!parsed.success) return zodFail(parsed.error);
+  const res = await runAction(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("delete_product", { p_id: parsed.data.id });
+    if (error) throw error;
+  });
+  if (res.ok) {
+    revalidatePath("/products");
+    redirect("/products");
+  }
   return res;
 }
